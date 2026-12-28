@@ -61,6 +61,7 @@ Perlu root, layar menyala, dan tidak ada game yang berjalan. Dua yang pertama be
 mkdir -p ~/uji
 bash hud/build.sh test ~/uji
 su -c "sh tests/screen.sh $HOME/uji"
+su -c "sh tests/webui.sh $HOME/uji"
 
 pkg install aapt openssl-tool
 bash tests/game/build.sh ~/uji
@@ -68,11 +69,14 @@ su -c "sh tests/newgame.sh /data/adb/modules/rs4_compat_pack $HOME/uji"
 su -c "sh tests/live.sh $HOME/uji"
 ```
 
-- `screen.sh`: overlay sungguhan dengan sentuhan sungguhan, termasuk geser, lempar, panel, dan kunci usapan.
+- `screen.sh`: overlay sungguhan dengan sentuhan sungguhan, termasuk geser, lempar, tiga halaman panel, ganti ukuran, dan
+  kunci usapan. Jangan sentuh layar selama uji ini berjalan.
 - `newgame.sh`: memasang game buatan sendiri dengan mesin yang namanya tidak dikenal siapa pun, lalu memastikan game itu
   mendapat prioritas, mode Performa, overlay, kunci panel, dan catatan riwayat. Mesin gaming lalu dimatikan paksa di tengah
   game, dan penjaganya harus mengembalikan semuanya. Setelah itu game dicopot lagi.
 - `live.sh`: kunci panel terhadap panel notifikasi XOS yang asli, di layar HP selama sekitar 40 detik.
+- `webui.sh`: halaman asli di manager asli, ditutup di berbagai momen. Manager tidak boleh crash dan tidak boleh ada
+  pembacaan yang tertinggal.
 - `start.sh`: kedua proses latar dari paket yang belum dipasang.
 
 ## Gambar dokumentasi
@@ -90,7 +94,7 @@ su -c "sh tools/shots.sh $HOME/uji $HOME/gambar"
 Untuk pengembangan di HP yang modulnya sudah aktif:
 
 ```sh
-su -c "sh tools/live-update.sh $PWD/out/RS4-XOS-Compatibility-Pack-v3.1.zip"
+su -c "sh tools/live-update.sh $PWD/out/RS4-XOS-Compatibility-Pack-v3.2.zip"
 ```
 
 Versi lama disimpan, dan dikembalikan sendiri kalau mesin baru tidak mau berjalan. Bagian yang hanya dibaca saat boot

@@ -30,6 +30,8 @@ CLASSPATH=$dir/hud-test.dex app_process /system/bin --nice-name=rs4-screen local
 ask 'layar virtual' '[ -s "$T/vd/id" ]'; D=$(cat "$T/vd/id")
 sed -i -e "s|^run=/dev/rs4-[a-z-]*|run=$T/run|" -e "s|^cpu_run=.*|cpu_run=$T/run|" -e "s|^tb_run=.*|tb_run=$T/run|" -e "s|^pl_run=.*|pl_run=$T/run|" -e "s|^pl_set=.*|pl_set=$T/set|" -e "s|^tb_hist=.*|tb_hist=$T/hist|" \
     -e "s|\"-Drs4.run=\$pl_run\"|\"-Drs4.run=\$pl_run\" -Drs4.display=$D|" -e "s|^shade_flag() .*|shade_flag() { echo \"\$1\" >> $T/shade; }|" -e "s|^shade_shown() {|shade_shown() { return 1; }; was_shown() {|" -e "s|cmd statusbar \"\$what\" |echo \"\$what\" >> $T/opened; : |" -e 's|^clean_apps() {|clean_apps() { :; }; was_clean() {|' "$T"/*.sh
+# Performance in the private copy, whatever XArena is set to on this phone.
+sed -i "s|cmd settings --user 0 get secure transsion_game_function_mode </dev/null|echo 2|" "$T/focus.sh"; grep -q 'case "$(echo 2)" in' "$T/focus.sh" || bad 'salinan uji' 'focus.sh berubah'
 grep -q "rs4.display=$D" "$T/play.sh" && grep -q "$T/shade" "$T/play.sh" && grep -q "$T/opened" "$T/play.sh" && ! grep -qE 'cmd statusbar "|cmd statusbar expand' "$T/play.sh" || bad 'salinan uji' 'play.sh berubah'
 : > "$T/shade"; [ -z "$live" ] || kill -STOP "$live"
 sh "$T/focus.sh" </dev/null >/dev/null 2>&1 & w=$!
@@ -44,7 +46,7 @@ of() { sed 's/.*) //' "/proc/$pid/task/$1/stat" | cut -d' ' -f17; }
 nices() { for t in /proc/$pid/task/*; do c=$(cat "$t/comm" 2>/dev/null); case "$c" in zz.gambar) ;; zz.*) echo "$c=$(of "${t##*/}")" ;; esac; done | sort | tr '\n' ' '; r=$(awk -v p="$pid" '$3==p {print $1; exit}' /sys/kernel/fpsgo/common/render_info); [ -z "$r" ] || echo "gambar=$(of "$r")"; }
 ask 'thread tersibuk' 'x=$(nices); case "$x" in "zz.fisika=-6 zz.logika=-6 zz.santai=0 gambar="*) [ "${x##*=}" -le -6 ] ;; *) false ;; esac' 70 nices; echo "prioritas: $(nices)"
 echo "governor: $before-> $(gov)| batas panas: $(heat)"
-[ "$(cat "$T/run/last_mode")" != Performa ] || { [ "$(gov)" = 'performance performance ' ] && [ "$(heat)" = rs4_game.conf ]; } || bad 'mode Performa' "$(gov) $(heat)"
+[ "$(cat "$T/run/last_mode")" = Performa ] && [ "$(gov)" = 'performance performance ' ] && [ "$(heat)" = rs4_game.conf ] || bad 'mode Performa' "$(gov) $(heat)"
 ask 'overlay' '[ "$(dumpsys SurfaceFlinger --list 2>/dev/null | grep -c "{RS4 HUD#")" = 1 ]'; ask 'kunci panel' '[ "$(cat "$T/shade")" = statusbar-expansion ]'
 # Three swipes from the edge open the panel, and the game has felt every one.
 for i in 1 2 3; do input -d "$D" swipe 700 3 700 420 130; sleep 0.2; done

@@ -4,7 +4,7 @@ Untuk yang ingin tahu cara kerjanya, atau ingin memindahkan bagian tertentu ke H
 (`itel-S666LN`, MT6789, XOS 17 build `000470054`, kernel Aetherium 4.5) di bulan Desember 2026.
 
 - [Susunan](#susunan) · [Mesin gaming](#mesin-gaming) · [Mode XArena](#mode-xarena) · [Panas](#panas)
-- [Overlay](#overlay) · [Kunci panel](#kunci-panel-notifikasi) · [Resolusi](#resolusi-game) · [Saran match](#riwayat-dan-saran-match)
+- [Overlay](#overlay) · [Kunci panel](#kunci-panel-notifikasi) · [Anti salah sentuh](#anti-salah-sentuh) · [Resolusi](#resolusi-game) · [Saran match](#riwayat-dan-saran-match)
 - [Bypass](#bypass-charging) · [Voice changer](#voice-changer) · [Layanan XOS](#nfc-trancharge-dan-batas-pengisian)
 - [Kernel](#pelacak-ram-kernel) · [Boot image](#boot-dan-kode-android) · [Aplikasi](#aplikasi-siap-pakai) · [Pengaman boot](#pengaman-boot) · [WebUI](#webui)
 
@@ -88,8 +88,11 @@ WindowManager untuk proses seperti ini.
   paling baru aktif dan bukan port web. Tidak ada paket yang dikirim. Dibandingkan dengan `ss`: 57 dan 57,0 ms, 45 dan
   45,2 ms. Biayanya 1,4 ms CPU tiap 5 detik.
 - **Sisa waktu** dari `charge_counter` dibagi rata-rata arus tiga menit terakhir, dikurangi 2%.
-- **Beban**: sekitar 0,9% satu inti kecil dan 41 MB RAM. 23 MB di antaranya salinan boot image yang tidak bisa dibagi oleh
-  proses mandiri. Pengaruhnya ke FPS di dalam game belum diukur.
+- **Beban**, diukur 20 detik per keadaan di layar uji: versi mini 0,85% satu inti kecil (v3.1: 0,90%), halaman FPS 1,35%,
+  Kondisi 1,15%, Alat 0,90% (panel v3.1: 1,30%). Sensor yang tidak sedang ditampilkan tidak dibaca. RAM 41 MB, 23 MB di
+  antaranya salinan boot image yang tidak bisa dibagi oleh proses mandiri. Pengaruhnya ke FPS di dalam game belum diukur.
+- **Mode XArena** hanya ditampilkan, dari berkas yang ditulis mesin gaming begitu modenya berganti. Tombol yang juga ada di
+  XArena sengaja tidak dipasang di sini, lihat [XARENA.md](XARENA.md).
 - Sentuhan lewat saluran InputDispatcher sendiri yang ditandai tepercaya, jadi game tidak menganggap layarnya tertutup.
 
 ## Kunci panel notifikasi
@@ -112,6 +115,20 @@ shell sampai dilepas atau HP dinyalakan ulang.
   dan tersambung lagi setelah sekitar 4 detik.
 - Memasang dan melepas bisa terjadi bersamaan saat game ditutup. Setelah memasang, catatan dan status game diperiksa lagi,
   dan mesin gaming melepas sekali lagi setelah game dinyatakan selesai. Kedua urutan diuji di `tests/settings.sh`.
+
+## Anti salah sentuh
+
+Chip sentuh FocalTech FT8057S punya register `0x8C` yang memilih sepasang sisi tempat telapak diabaikan: 0 untuk posisi tegak,
+1 dan 2 untuk kedua posisi mendatar. Drivernya menerima rotasi layar Android (`0`, `1`, `3`) lewat `/proc/tp_rotate`.
+
+- Di ROM ini tidak ada yang menulis ke berkas itu. Dicari di framework, layanan, HAL, dan berkas init. Nilainya terbaca 0
+  juga saat game mendatar.
+- Overlay sudah tahu rotasi layar dari pembacaan layar tiap detik, jadi ia yang menulis, hanya saat arahnya berubah.
+- Kalau overlay mati mendadak, mesin gaming mengembalikannya ke 0 paling lambat 20 detik, dan selalu saat game ditutup.
+- "Pencegahan Salah Sentuh" milik XArena menulis daftar area ke `/proc/custom_mistouch`. Lapisan umum drivernya meneruskan
+  itu sebagai perintah `0x6c`, sedangkan fungsi penerima di driver FT8057S hanya mengenal `0x64` sampai `0x67`. Perintahnya
+  dibuang tanpa pesan. Mode game untuk layar sentuh (`0x68`) bernasib sama.
+- Layar RS4 dengan chip Omnivision TD4160 tidak punya berkas ini, jadi sakelarnya disembunyikan.
 
 ## Resolusi game
 
@@ -194,7 +211,9 @@ detik tanpanya.
   baris, dengan barisnya sendiri disambung karakter `\x1f`.
 - Tiap program luar makan sampai 20 ms saat CPU santai, jadi `action.sh` memakai kemampuan bawaan shell sebanyak mungkin.
   Diukur di dalam WebView sampai semua bagian lengkap: Beranda 1.569–1.739 → 586–630 ms, Gaming 1.039–1.082 → 469–604 ms.
-- Beranda dan Monitor diperbarui lewat satu aliran yang berhenti sendiri kalau tidak ada yang mendengarkan.
+- Beranda dan Monitor diperbarui lewat satu aliran. Manager (diuji di ReSukiSU 4.2.0-rc3) meneruskan setiap baris dan akhir
+  setiap perintah ke halamannya, juga setelah halaman itu ditutup, lalu crash. Karena itu halaman menghentikan alirannya saat
+  mulai tersembunyi, sekitar 0,4 detik sebelum dihancurkan, dan aliran lama langsung dihentikan saat pindah halaman.
 - Hanya transform, opacity, dan garis yang dianimasikan, dan semuanya mengikuti setelan kurangi animasi Android.
 - Semua warna diturunkan dari dua sudut warna OKLCH di `style.css`.
 - Perintah hanya boleh berisi kata biasa, dan setiap nama serta nilai diperiksa lagi di `control.sh` terhadap daftarnya sendiri.

@@ -28,6 +28,8 @@ final class Sensors {
     long amps = Node.MISSING, charge;
     /** Filled in by Hud: milliseconds to the server, minutes until the battery is empty. */
     int ping = NONE, minutes = NONE;
+    /** What the small view shows. Anything else is read only for the page about the device. */
+    String shown = " cpu gpu chip board ram ";
 
     private final String root;
     private final int pid;
@@ -73,26 +75,31 @@ final class Sensors {
     /** all: also what only the full panel shows. */
     void sample(boolean all) {
         readFps();
-        readCpu();
-        gpu = busy.read() ? percent(busy.number()) : NONE;
-        gpuMhz = 0;
-        if (clock.read()) {
-            clock.number();
-            gpuMhz = whole(clock.number(), 1000);
-        }
-        chip = degrees(soc, 1000);
-        board = degrees(skin, 1000);
+        if (all || needs("cpu")) readCpu();
+        if (all || needs("gpu")) gpu = busy.read() ? percent(busy.number()) : NONE;
+        if (all || needs("chip")) chip = degrees(soc, 1000);
+        if (all || needs("board")) board = degrees(skin, 1000);
+        if (all || needs("ram")) readMemory();
+        // These also feed the warnings and the time that is left.
         battery = degrees(temp, 10);
         level = capacity.read() ? percent(capacity.number()) : NONE;
-        readMemory();
         amps = current.read() ? current.number() : Node.MISSING;
         charge = counter.read() ? Math.max(0, counter.number()) : 0;
         long volts = voltage.read() ? voltage.number() : Node.MISSING;
         // Microampere and microvolt at the battery, positive while charging.
         watts = amps == Node.MISSING || volts <= 0 ? Float.NaN : (float) (amps * (double) volts / 1e12);
         if (!all) return;
+        gpuMhz = 0;
+        if (clock.read()) {
+            clock.number();
+            gpuMhz = whole(clock.number(), 1000);
+        }
         littleMhz = little.read() ? whole(little.number(), 1000) : 0;
         bigMhz = big.read() ? whole(big.number(), 1000) : 0;
+    }
+
+    private boolean needs(String item) {
+        return shown.contains(" " + item + " ");
     }
 
     private static int percent(long value) {

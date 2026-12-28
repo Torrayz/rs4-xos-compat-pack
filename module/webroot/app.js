@@ -26,7 +26,7 @@ const governorHints = {
 const controls = {
   refresh: 'Layar', color: 'Warna', anim: 'Animasi', dns: 'DNS', swap: 'Swap', io: 'Penjadwal', dark: 'Gelap', saver: 'Hemat',
   quiet: 'Senyap', scan: 'Pindai', bypass: 'Bypass', overlay: 'Overlay', fastwifi: 'Wi-Fi main', silent: 'Senyap main',
-  firstdata: 'Data main', lock: 'Kunci panel',
+  firstdata: 'Data main', lock: 'Kunci panel', grip: 'Anti salah sentuh',
 };
 const presets = {
   save: { saver: 'on', refresh: '60', anim: '1' },
@@ -70,16 +70,16 @@ const titles = {
 const hudViews = {
   edge: 'Hanya angka FPS, menempel di sisi kiri atau kanan. Ketuk untuk panel lengkap, tarik ke dalam untuk mini.',
   mini: 'FPS dan info pilihanmu. Geser ke mana saja, atau dorong ke tepi untuk menyembunyikan.',
-  full: 'Grafik, gauge, mode XArena dan tombol cepat. Ketuk di luar panel untuk menutup.',
+  full: 'Tiga halaman: FPS, kondisi HP, dan alat. Ketuk atau geser untuk pindah, ketuk di luar untuk menutup.',
 };
 const hudCells = { cpu: ['42%', 'CPU'], gpu: ['71%', 'GPU'], chip: ['62°', 'CHIP'], board: ['45°', 'PAPAN'], batt: ['56%', 'BAT 38°'], ram: ['3,2G', 'BEBAS'], power: ['2,1W', 'PAKAI'], hz: ['120', 'TARGET'], ping: ['38', 'PING'] };
 const news = [
+  'Panel overlay lebih kecil dan rapi dengan tiga halaman: FPS, Kondisi, dan Alat. Mode, bypass, jangan ganggu, dan pembersihan memori cukup dari XArena.',
+  'Anti salah sentuh yang benar-benar sampai ke chip layar. Punya XArena berhenti di drivernya, jadi tidak berpengaruh di HP ini.',
+  'Ukuran overlay bisa diganti langsung dari dalam game.',
   'Panel notifikasi terkunci saat main. Kalau darurat, usap dari atas tiga kali beruntun.',
   'Semua game diperlakukan sama: game yang baru dipasang langsung ikut mode XArena, tanpa pengaturan tambahan.',
   'Saran dari match terakhir, lengkap dengan perbandingan sebelum dan sesudah supaya terlihat apakah perubahannya membantu.',
-  'Overlay menampilkan ping dan sisa waktu main, serta mengingatkan saat baterai menipis atau panas.',
-  'Data seluler bisa diutamakan untuk game selama main.',
-  'Resolusi khusus game, tidak bisa lagi dipasang ke aplikasi biasa, dan kembali sendiri kalau modul dicopot.',
   'Pengaman boot: kalau HP dua kali gagal menyala, modul mematikan dirinya sendiri.',
 ];
 // What two sessions can be compared by, and how each value reads.
@@ -248,11 +248,20 @@ function run(...words) {
 }
 // Answers of a page or a stream, one line each: "@@name code text". The lines of
 // the text itself are joined with \x1f, see action.sh.
+let talking = 0;
 function listen(words, part, done) {
+  talking++;
   spawn(words, line => {
     const answer = /^@@([a-z]+) (\d+) ([^]*)$/.exec(line);
     if (answer) part(answer[1], Number(answer[2]), answer[3].replaceAll('\x1f', '\n').trim());
-  }, done);
+  }, (code, error) => { talking--; done(code, error); });
+}
+// The manager writes every line into this page, also when it is already gone, and
+// then it crashes. So whatever is still talking has to end before the page does.
+// exec() without a callback waits for its command, which is right just this once.
+function hush() {
+  if (!talking || !window.ksu?.spawn) return;
+  try { window.ksu.exec('/system/bin/sh /data/adb/modules/rs4_compat_pack/action.sh quiet'); } catch {}
 }
 
 // ---- theme
@@ -332,6 +341,8 @@ function paintControls() {
     const name = box.dataset.switch || 'overlay';
     box.checked = state.get(name) === 'on';
     box.disabled = !fresh || pending.has(name);
+    // Not every phone has the part that this one needs.
+    box.closest('.row').hidden = state.get(name) === 'none';
   }
   for (const b of el('presets').children) {
     b.setAttribute('aria-pressed', String(Object.entries(presets[b.dataset.preset]).every(([name, value]) => state.get(name) === value)));
@@ -822,7 +833,7 @@ function advise(match) {
     if (choices.get('Bersih') === 'off') return tip('warm', 'CPU penuh', 'Banyak aplikasi bekerja bersamaan dengan game.', ['Tutup aplikasi latar saat main', ['clean', 'on']]);
     return tip('warm', 'CPU penuh', 'Tutup unduhan, perekam layar, atau aplikasi lain sebelum main.');
   }
-  if (!/^(Performa|Ekstrem)/.test(match.mode)) return tip('warm', `Mode ${match.mode} menahan tenaga`, 'Pakai mode Performa dari overlay atau XArena, lalu bandingkan hasilnya.');
+  if (!/^(Performa|Ekstrem)/.test(match.mode)) return tip('warm', `Mode ${match.mode} menahan tenaga`, 'Pakai mode Performa dari panel XArena, lalu bandingkan hasilnya.');
   if (slow) return network(match, tip);
   return tip('', 'Bukan dari HP', 'CPU dan GPU masih longgar saat FPS turun. Biasanya lobi, loading, atau batas FPS dari gamenya sendiri.');
 }
@@ -1300,12 +1311,18 @@ main.addEventListener('touchend', event => {
   if (quick && flat && Math.abs(dx) > 70 && next) select(next);
 }, { passive: true });
 
+// Answers that are still on their way no longer count: load() asks again.
+function leave() {
+  stream++;
+  loads++;
+  hush();
+}
 document.addEventListener('visibilitychange', () => {
   document.body.toggleAttribute('data-still', document.hidden);
-  if (document.hidden) stream++;
+  if (document.hidden) leave();
   else load();
 });
-window.addEventListener('pagehide', () => { suspended = true; stream++; });
+window.addEventListener('pagehide', () => { suspended = true; leave(); });
 window.addEventListener('pageshow', () => {
   if (!suspended) return;
   suspended = false;

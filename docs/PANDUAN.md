@@ -15,20 +15,19 @@ samping. Semua pilihan langsung berlaku kecuali ditulis lain.
 | --- | --- | --- |
 | Tepi | Angka FPS saja | Dorong atau lempar versi mini ke tepi layar |
 | Mini | FPS dan sampai empat info | Tarik dari tepi ke dalam |
-| Lengkap | Grafik, CPU, GPU, RAM, suhu, baterai, ping, mode, tombol | Ketuk tepi atau mini |
+| Panel | Tiga halaman kecil di bawah ini | Ketuk tepi atau mini |
 
-Panel lengkap menutup sendiri setelah 25 detik, atau saat kamu mengetuk di luarnya. Pin supaya tetap terbuka.
+Panel menutup sendiri setelah 25 detik, atau saat kamu mengetuk di luarnya. Pin supaya tetap terbuka. Pindah halaman dengan
+mengetuk ikon di sisinya atau menggeser ke samping. Halaman terakhir diingat selama gamenya terbuka.
 
-**Tombol di panel**
-
-| Tombol | Fungsi |
+| Halaman | Isi |
 | --- | --- |
-| Hemat · Seimbang · Performa | Mengganti mode XArena |
-| Bypass | Baterai berhenti diisi selama main. Butuh adaptor minimal 18 W dan baterai minimal 20% |
-| Senyap | Jangan ganggu sampai game ditutup |
-| Kunci | Kunci panel notifikasi |
-| Wi-Fi atau Data | Mengikuti jaringan yang dipakai: Wi-Fi latensi rendah, atau data seluler untuk game dulu |
-| Bersih | Menutup aplikasi yang menganggur |
+| **FPS** | FPS sekarang, ping, mode XArena yang sedang aktif, grafik satu menit, rata-rata, terendah, dan persen waktu stabil |
+| **Kondisi** | CPU, GPU, RAM, suhu chip dan papan, beban tiap inti, baterai, daya, dan sisa waktu main |
+| **Alat** | Kunci panel, Wi-Fi responsif atau utamakan data, anti salah sentuh, dan ukuran overlay |
+
+Mode, bypass, jangan ganggu, dan pembersihan memori diatur dari panel **XArena**. Pembagiannya ada di [XARENA.md](XARENA.md).
+Bypass butuh adaptor minimal 18 W dan baterai minimal 20%.
 
 **Warna angka FPS**: hijau minimal 90% dari target, kuning minimal 70%, merah di bawah itu.
 **Ping** adalah perkiraan dari koneksi TCP yang dibuka game, jadi bisa sedikit berbeda dari angka di dalam game.
@@ -44,9 +43,20 @@ Aktif sendiri begitu game tampil, dan lepas begitu game ditutup atau layar mati.
 - Usap **3 kali beruntun**, dengan jeda paling lama 2,5 detik, untuk membukanya. Dari sisi kiri terbuka notifikasi, dari sisi
   kanan terbuka pusat kontrol.
 - Setelah kamu menutup panelnya, kuncinya terpasang lagi.
-- Jumlah usapan bisa diganti 2, 3, atau 4 di **Gaming**. Matikan sementara lewat tombol **Kunci** di panel overlay.
+- Jumlah usapan bisa diganti 2, 3, atau 4 di **Gaming**. Matikan sementara lewat halaman **Alat** di panel overlay.
 
 Telepon masuk dan alarm tetap muncul seperti biasa. Game tetap menerima semua sentuhanmu.
+
+## Anti salah sentuh
+
+Chip layar bisa mengabaikan telapak yang menempel di sisi kiri dan kanan saat HP dipegang mendatar, asal diberi tahu arah
+layarnya. ROM ini tidak pernah memberi tahu, jadi yang dijaga selalu dua sisi untuk posisi tegak.
+
+1. Nyalakan di halaman **Alat** saat berada di dalam game, atau di **Gaming**.
+2. Main satu match seperti biasa. Perhatikan tombol yang letaknya paling pinggir.
+3. Kalau ada tombol yang jadi susah ditekan, matikan lagi. Berlaku saat itu juga.
+
+Kembali ke bawaan begitu game ditutup. Sakelarnya tidak muncul di RS4 dengan layar jenis lain, yang chip-nya berbeda.
 
 ## Saran dari match terakhir
 
@@ -78,6 +88,7 @@ Game digambar lebih kecil lalu dibesarkan ke layar penuh. GPU lebih ringan, gamb
 | Wi-Fi latensi rendah | Nyala | Hemat daya Wi-Fi dimatikan selama main |
 | Utamakan data untuk game | Mati | Memakai Penghemat Data Android. Pesan masuk bisa terlambat |
 | Jangan ganggu | Mati | Telepon dan alarm mengikuti aturan prioritasmu |
+| Anti salah sentuh | Mati | Lihat penjelasan di atas |
 | Longgarkan batas panas | Nyala | Lihat tabel di bawah |
 | Tutup aplikasi latar | Nyala | Sekali di awal main, hanya yang benar-benar menganggur |
 | Voice changer lebih cepat | Nyala | Jeda suara turun sekitar 0,1 detik |

@@ -13,7 +13,9 @@ cp "$here"/../module/webroot/* "$M/webroot/"; cp "$here/demo-action.sh" "$M/acti
 printf 'id=rs4_demo_ui\nname=RS4 contoh\nversion=v0\nversionCode=1\nauthor=contoh\ndescription=Folder sementara untuk gambar dokumentasi\n' > "$M/module.prop"
 sed -i -e 's|/data/adb/modules/rs4_compat_pack/|/data/adb/modules/rs4_demo_ui/|' -e "s|'rs4.' + key|'rs4demo.' + key|g" -e "s|keep.get('mode', 'auto')|'dark'|" -e "s|keep.get('palette', 'aurora')|'${3:-aurora}'|" "$M/webroot/app.js"
 chmod 755 "$M" "$M/webroot" "$M/action.sh"; chmod 644 "$M"/webroot/* "$M/module.prop"
-end() { : > "$T/quit"; sleep 0.4; rm -rf "$M" "$T"; }
+# Leave the page first: the manager does not like its display or the module to vanish.
+D=
+end() { [ -z "$D" ] || { input -d "$D" keyevent 4; sleep 1; }; : > "$T/quit"; sleep 0.4; rm -rf "$M" "$T"; }
 trap end EXIT; trap 'exit 1' HUP INT TERM
 CLASSPATH=$dir/hud-test.dex app_process /system/bin --nice-name=rs4-screen local.rs4.hud.Screen 720 1612 320 "$T" </dev/null >/dev/null 2>&1 &
 n=0; until [ -s "$T/id" ]; do n=$((n+1)); [ $n -lt 60 ] || exit 1; sleep 0.1; done; D=$(cat "$T/id")

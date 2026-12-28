@@ -37,13 +37,13 @@ answer() {
     case "$1" in
         live) live ;;
         status)
-            printf '%s\n' 'RS4 XOS Compatibility Pack • v3.1' 'NFC: layanan tersedia' 'TranCharge: terhubung • 3 mode' 'Batas pengisian: 90%' 'GVoice: 4 model terpasang' 'Ringankan kernel: Aktif' 'Pengaman boot: aktif, boot terakhir lancar' \
+            printf '%s\n' 'RS4 XOS Compatibility Pack • v3.2' 'NFC: layanan tersedia' 'TranCharge: terhubung • 3 mode' 'Batas pengisian: 90%' 'GVoice: 4 model terpasang' 'Ringankan kernel: Aktif' 'Pengaman boot: aktif, boot terakhir lancar' \
                 'Mesin gaming: Siaga: menunggu game' 'Bypass: Siaga: menunggu game' 'Charger: Tidak terhubung' 'Suhu papan: 38.4 °C' 'Suhu baterai: 34.2 °C' 'RAM tersedia: 3560 MB' 'Sakelar bypass: Nyala' 'Jeda pengisian: Tidak aktif' 'Kapasitas: 4900' 'Baterai: 72% • -520 mA'; match1 ;;
         gaming)
             printf '%s\n' 'GVoice: 4 model terpasang' 'Mesin gaming: Siaga: menunggu game' 'Bypass: Siaga: menunggu game' 'Panas: open' 'Bersih: on' 'Otomatis: on' 'Suara: fast' 'Mode: Performa' 'Transisi: performance → schedutil' 'Latar: 6 aplikasi • RAM tersedia 2900 → 3480 MB' 'Termal: thermal.conf'; matches ;;
         hud) printf '%s\n' on=1 running=0 size=100 alpha=80 items=cpu,gpu,chip,ping lock=1 swipes=3 warn=1 ;;
         control)
-            printf '%s\n' 'Animasi: 0.5' 'Hemat: off' 'Senyap: off' 'Pindai: off' 'Bypass: on' 'DNS: adguard' 'Layar: 120' 'Gelap: on' 'Warna: 112' 'Swap: 100' 'Penjadwal pilihan: mq-deadline kyber bfq none' 'Penjadwal: mq-deadline' 'Wi-Fi main: on' 'Senyap main: off' 'Data main: off' 'Kunci panel: on' 'Overlay: on' ;;
+            printf '%s\n' 'Animasi: 0.5' 'Hemat: off' 'Senyap: off' 'Pindai: off' 'Bypass: on' 'DNS: adguard' 'Layar: 120' 'Gelap: on' 'Warna: 112' 'Swap: 100' 'Penjadwal pilihan: mq-deadline kyber bfq none' 'Penjadwal: mq-deadline' 'Wi-Fi main: on' 'Senyap main: off' 'Data main: off' 'Kunci panel: on' 'Anti salah sentuh: off' 'Overlay: on' ;;
         games) printf '%s\n' 'Layar asli: 720x1612' 'Game: com.mobile.legends 80 1' 'Game: com.dts.freefireth 100 1' 'Game: com.tencent.ig 100 1' ;;
         profile)
             printf '%s\n' 'Harian: schedutil' 'Pilihan0: sugov_ext schedutil reflex conservative powersave performance' 'CPU0: schedutil' 'Pilihan6: sugov_ext schedutil reflex conservative powersave performance' 'CPU6: schedutil' \

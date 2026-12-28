@@ -22,6 +22,7 @@ public final class Checks {
 
     public static void main(String[] args) throws Exception {
         root = new File(args[0]);
+        System.setProperty("rs4.grip", root + "/tp_rotate");
         try {
             sensors();
             stats();
@@ -31,6 +32,7 @@ public final class Checks {
             power();
             alerts();
             ping();
+            grip();
             System.out.println("Overlay OK");
         } catch (AssertionError error) {
             System.out.println("GAGAL " + error.getMessage() + " (" + error.getStackTrace()[1] + ")");
@@ -80,10 +82,18 @@ public final class Checks {
         stat = new StringBuilder("cpu  250 0 175 875 0 0 0 0 0 0\n");
         for (int i = 0; i < 8; i++) stat.append("cpu").append(i).append(i == 0 ? " 10 0 10 120 0 0 0 0 0 0\n" : i == 7 ? " 50 0 10 80 0 0 0 0 0 0\n" : " 20 0 10 80 10 0 0 0 0 0\n");
         write("/proc/stat", stat.toString());
+        now.sample(false);
+        is(now.load[0] + " " + now.load[1] + " " + now.load[2] + " " + now.load[8], "75 0 50 100", "beban");
+        // What nobody looks at is not read: the small view shows only the chip here.
+        now.shown = " chip ";
+        write("/sys/kernel/ged/hal/gpu_utilization", "13 0 87\n");
+        write(zone + "0/temp", "70000\n");
+        now.sample(false);
+        is(now.gpu + " " + now.chip + " " + now.load[0], "71 70 75", "hanya yang tampil");
+        now.shown = " cpu gpu chip board ram ";
         // Only the view is left, then nothing at all, then an absent sensor.
         write("/sys/kernel/fpsgo/fstb/fpsgo_status", HEAD + row(500, "x", 120, 120, 0) + row(77, "MLBB", 60, 60, 1));
         now.sample(false);
-        is(now.load[0] + " " + now.load[1] + " " + now.load[2] + " " + now.load[8], "75 0 50 100", "beban");
         is(now.fps + "/" + now.goal, "60/60", "FPS tampilan");
         write("/sys/kernel/fpsgo/fstb/fpsgo_status", HEAD);
         write(zone + "14/temp", "-274000\n");
@@ -118,11 +128,11 @@ public final class Checks {
         Config config = new Config(root.getPath());
         is(config.refresh(), true, "bacaan pertama");
         is(config.size + " " + config.alpha + " " + config.rate + " " + config.capture + " " + config.items, "100 80 1000 true [cpu, gpu, chip]", "bawaan");
-        is(config.on + " " + config.lock + " " + config.warn + " " + config.swipes, "true true true 3", "bawaan kunci");
+        is(config.on + " " + config.lock + " " + config.warn + " " + config.swipes + " " + config.grip, "true true true 3 false", "bawaan kunci");
         is(config.refresh(), false, "tidak berubah");
         // The lock is no reason to draw everything again.
-        write("/hud", "on=0\nlock=0\nwarn=0\nswipes=9\n");
-        is(config.refresh() + " " + config.on + " " + config.lock + " " + config.warn + " " + config.swipes, "false false false false 4", "kunci");
+        write("/hud", "on=0\nlock=0\nwarn=0\nswipes=9\ngrip=1\n");
+        is(config.refresh() + " " + config.on + " " + config.lock + " " + config.warn + " " + config.swipes + " " + config.grip, "false false false false 4 true", "kunci");
         write("/hud", "on=1\nsize=125\nalpha=999\nrate=abc\ncapture=0\nitems=ram,jahat,power,ram,ping,batt,cpu\ncolor=ff8a7a-ffc46b-1a0d10\nrusak\n");
         is(config.refresh(), true, "berubah");
         is(config.size + " " + config.alpha + " " + config.rate + " " + config.capture + " " + config.items, "125 100 1000 false [ram, power, ping, batt]", "setelan");
@@ -139,6 +149,23 @@ public final class Checks {
         write("/hud.pos", "9 9 9999 -5\n");
         again = new Config(root.getPath());
         is(again.view + " " + again.side + " " + again.upright + " " + again.wide, "1 1 1000 0", "posisi dibatasi");
+    }
+
+    /** What the driver of the touch chip is told, and what the worker finds if this process dies. */
+    private static void grip() throws IOException {
+        File node = new File(root, "tp_rotate"), mark = new File(root, "grip");
+        is(Grip.able(), false, "layar lain");
+        write("/tp_rotate", "");
+        is(Grip.able(), true, "chip dikenal");
+        Grip grip = new Grip(root.getPath());
+        String said = "";
+        int[][] all = {{0, 1}, {1, 0}, {1, 1}, {1, 1}, {1, 3}, {1, 2}, {1, 3}, {0, 3}, {0, 0}};
+        for (int[] one : all) {
+            write("/tp_rotate", "-");
+            grip.follow(one[0] == 1, one[1]);
+            said += Config.lines(node).get(0) + (mark.exists() ? "* " : " ");
+        }
+        is(said, "- - 1* -* 3* 0 3* 0 - ", "arah layar");
     }
 
     private static void names() {

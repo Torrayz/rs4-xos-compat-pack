@@ -15,16 +15,17 @@ CLASSPATH=$dex app_process /system/bin --nice-name=rs4-screen local.rs4.hud.Scre
 i=0; until [ -s "$T/vd/id" ]; do i=$((i+1)); [ $i -lt 60 ] || bad layar 'tidak dibuat'; sleep 0.1; done; D=$(<"$T/vd/id")
 # Something below the overlay, as a game would be.
 am start --display "$D" -a android.settings.SETTINGS >/dev/null 2>&1; sleep 2
-printf '%s\n' '#!/system/bin/sh' "echo \"\$*\" >> $T/pressed" 'case "$2" in clean) echo "2 ditutup • RAM +500 MB" ;; esac' 'm=2; [ "$2" != mode ] || m=$3; w=off; [ "$2$3" != wifion ] || w=on' '[ "$1" = play ] || exit 0' 'echo mode=$m; echo bypass=off; echo quiet=off; echo wifi=$w; echo lock=on; echo net=wifi' > "$T/control.sh"; : > "$T/pressed"
+printf '%s\n' '#!/system/bin/sh' "echo \"\$*\" >> $T/pressed" "[ \"\$2\" != size ] || echo size=\$3 > $T/set/hud" 'w=off; [ "$2$3" != wifion ] || { w=on; echo "Wi-Fi latensi rendah aktif"; }' '[ "$1" = play ] || exit 0' 'echo wifi=$w; echo lock=on; echo net=wifi' > "$T/control.sh"; : > "$T/pressed"; echo Performa > "$T/run/last_mode"
 echo "10301 com.mobile.legends $$ x" > "$T/run/game"; i=0; while [ $i -lt 20 ]; do echo "$((i*5+1)) $((110+i%9)) 120 45 38 70 40 0 - 754"; i=$((i+1)); done > "$T/run/trace"
-start() { CLASSPATH=$dex app_process -Drs4.display="$D" -Drs4.run="$T/run" /system/bin --nice-name=rs4-hud local.rs4.hud.Hud game "$$" "$T" "$T/set" com.mobile.legends </dev/null >/dev/null 2>&1 & hud=$!; sleep 2.5; }
+start() { CLASSPATH=$dex app_process -Drs4.display="$D" -Drs4.run="$T/run" -Drs4.grip=/dev/null /system/bin --nice-name=rs4-hud local.rs4.hud.Hud game "$$" "$T" "$T/set" com.mobile.legends </dev/null >/dev/null 2>&1 & hud=$!; sleep 2.5; }
 # "left top right bottom" of the small view or the panel, empty while hidden.
 win() { dumpsys -t 3 input </dev/null 2>/dev/null | grep -E "name=RS4 HUD$1, id=.*displayId=$D," | grep -v NOT_VISIBLE | sed -nE 's/.*frame=\[([0-9-]+),([0-9-]+)\]\[([0-9-]+),([0-9-]+)\].*/\1 \2 \3 \4/p' | tail -n 1; }
-look() { sleep 0.7; set -- $(win ''); L=${1:-} R=${3:-} X=$(( (${1:-0}+${3:-0})/2 )) Y=$(( (${2:-0}+${4:-0})/2 )) W=$(( ${3:-0}-${1:-0} )); set -- $(win ' panel'); P=${1:-} Q=${2:-}; }
+look() { sleep 0.7; set -- $(win ''); L=${1:-} R=${3:-} X=$(( (${1:-0}+${3:-0})/2 )) Y=$(( (${2:-0}+${4:-0})/2 )) W=$(( ${3:-0}-${1:-0} )); set -- $(win ' panel'); P=${1:-} Q=${2:-} V=$(( ${3:-0}-${1:-0} )); }
 drag() { input -d "$D" swipe "$X" "$Y" "$1" "$2" "$3"; look; }
 tap() { input -d "$D" tap "$1" "$2"; look; }
-# A place in the panel, in its own units of two pixels.
+# A place in the panel, in its own units of two pixels, and a swipe across it.
 hit() { tap $((P+$1*2)) $((Q+$2*2)); }
+flick() { input -d "$D" swipe $((P+$1*2)) $((Q+110*2)) $((P+$2*2)) $((Q+116*2)) 120; look; }
 layers() { dumpsys SurfaceFlinger --list 2>/dev/null | grep -c "{RS4 HUD $1#"; }
 # A swipe down from the top edge, X position first.
 top() { input -d "$D" swipe "$1" 3 "$1" "${2:-420}" 130; sleep 0.15; }
@@ -50,10 +51,16 @@ drag 1598 $((Y+60)) 900; [ "$R" = 1612 ] && [ "$W" = 92 ] || bad 'bawa tepi ke s
 [ "$(cut -d' ' -f1-2 "$T/set/hud.pos")" = '0 1' ] || bad 'posisi tersimpan' "$(cat "$T/set/hud.pos")"
 # The panel: opens, its buttons work, stays when pinned, closes outside.
 tap "$X" "$Y"; [ -n "$P" ] || bad 'buka panel' tertutup; [ -z "$picture" ] || { sleep 1.2; echo "$picture" > "$T/vd/shot"; sleep 0.6; }
-hit 48 202; hit 373 202; hit 331 202; hit 415 202; [ "$(said)" = 'play|play mode 0|play wifi on|play lock off|play clean now|' ] || bad 'tombol' "$(said)"
-hit 344 25; tap 200 600; [ -n "$P" ] || bad 'pin' tertutup; hit 344 25; tap 200 600; [ -z "$P" ] && [ "$W" = 92 ] || bad 'ketuk di luar' terbuka
-tap "$X" "$Y"; hit 412 25; [ -z "$P" ] || bad 'tombol tutup' terbuka
-drag $((X-200)) "$Y" 500; tap "$X" "$Y"; hit 378 25; [ -z "$P" ] && [ "$W" = 92 ] || bad 'tombol sembunyi' "$W"
+# The pages are on the side of the screen edge, here the right one. The third has the buttons.
+[ "$V" = 608 ] || bad 'lebar panel' "$V"; hit 120 57; [ "$(said)" = 'play|' ] || bad 'halaman FPS tanpa tombol' "$(said)"
+hit 276 159; hit 120 57; hit 120 94; hit 120 131; [ "$(said)" = 'play|play|play lock off|play wifi on|play grip on|' ] || bad 'tombol' "$(said)"
+[ -z "$picture" ] || { echo "${picture%.png}-alat.png" > "$T/vd/shot"; sleep 0.6; }
+: > "$T/pressed"; flick 70 200; hit 120 57; [ -z "$(said)" ] || bad 'geser ke Kondisi' "$(said)"; [ -z "$picture" ] || { echo "${picture%.png}-kondisi.png" > "$T/vd/shot"; sleep 0.6; }
+flick 200 70; hit 120 57; [ "$(said)" = 'play|play lock off|' ] || bad 'geser ke Alat' "$(said)"; flick 200 70; [ -n "$P" ] || bad 'geser di halaman terakhir' tertutup
+hit 213 168; [ "$V" = 729 ] || bad 'ukuran besar' "$V"; rm "$T/set/hud"; sleep 1.2; look; [ "$V" = 608 ] || bad 'ukuran kembali' "$V"
+hit 177 21; tap 200 600; [ -n "$P" ] || bad 'pin' tertutup; hit 177 21; tap 200 600; [ -z "$P" ] && [ "$W" = 92 ] || bad 'ketuk di luar' terbuka
+tap "$X" "$Y"; hit 233 21; [ -z "$P" ] || bad 'tombol tutup' terbuka
+drag $((X-200)) "$Y" 500; tap "$X" "$Y"; hit 205 21; [ -z "$P" ] && [ "$W" = 92 ] || bad 'tombol sembunyi' "$W"
 # Settings are followed while it runs, and the place survives a restart.
 printf 'size=150\nitems=none\n' > "$T/set/hud"; sleep 1; look; [ "$W" = 138 ] || bad 'ukuran 150%' "$W"; rm "$T/set/hud"; sleep 1.2
 kill "$hud"; sleep 0.5; look; [ -z "$L" ] || bad 'sisa layer' "$L"; start; look; [ "$R" = 1612 ] && [ "$W" = 92 ] || bad 'mulai lagi' "$R $W"

@@ -14,13 +14,11 @@ final class Controls {
     interface Listener { void changed(); }
     interface Answer { void come(String text, boolean good); }
 
-    /** 0 saving, 1 balanced, 2 performance, -1 not read yet. */
-    int mode = -1;
-    boolean bypass, quiet, wifi, data, lock;
+    boolean wifi, data, lock;
     /** On mobile data: offer to keep that for the game instead of the Wi-Fi switch. */
     boolean mobile;
-    /** Button being applied, and the answer of the last one. */
-    String pending = "", note = "";
+    /** Button being applied, the last one that was pressed, and its answer. */
+    String pending = "", last = "", note = "";
 
     private final String script;
     private final Handler handler;
@@ -39,6 +37,7 @@ final class Controls {
     void press(String name, String value) {
         if (pending.length() > 0) return;
         note = "";
+        last = name;
         start(name, "play", name, value);
         listener.changed();
     }
@@ -90,10 +89,7 @@ final class Controls {
             int cut = line.indexOf('=');
             String key = cut > 0 ? line.substring(0, cut) : "", value = line.substring(cut + 1);
             boolean on = "on".equals(value);
-            if ("mode".equals(key)) mode = Config.number(value, -1, 2, -1);
-            else if ("bypass".equals(key)) bypass = on;
-            else if ("quiet".equals(key)) quiet = on;
-            else if ("wifi".equals(key)) wifi = on;
+            if ("wifi".equals(key)) wifi = on;
             else if ("data".equals(key)) data = on;
             else if ("lock".equals(key)) lock = on;
             else if ("net".equals(key)) mobile = "data".equals(value);

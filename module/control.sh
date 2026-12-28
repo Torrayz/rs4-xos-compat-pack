@@ -138,6 +138,12 @@ ct_set() {
             if [ "$2" = on ]; then key=1; else key=0; fi
             if ct_hud_save lock "$key"; then done=1; ct_hud_follow; fi
             if [ "$2" = on ]; then say="Panel notifikasi terkunci saat main"; else say="Panel notifikasi terbuka seperti biasa"; fi ;;
+        grip)
+            ct_switch "$2"
+            [ -e "$pl_proc/tp_rotate" ] || ct_fail "Layar HP ini tidak punya fitur itu."
+            if [ "$2" = on ]; then key=1; else key=0; fi
+            if ct_hud_save grip "$key"; then done=1; ct_hud_follow; fi
+            if [ "$2" = on ]; then say="Telapak di sisi layar diabaikan"; else say="Sentuhan kembali seperti bawaan"; fi ;;
         *) ct_fail "Kontrol tidak dikenal." ;;
     esac
     [ "$done" = 1 ] || ct_fail "Belum berhasil diterapkan. Sistem menolak perubahan ini."
@@ -177,6 +183,8 @@ ct_status() {
     pl_pref quiet off; echo "Senyap main: $pref"
     pl_pref data off; echo "Data main: $pref"
     hud_pref lock 1; if [ "$pref" = 0 ]; then echo "Kunci panel: off"; else echo "Kunci panel: on"; fi
+    if [ ! -e "$pl_proc/tp_rotate" ]; then echo "Anti salah sentuh: none"
+    else hud_pref grip 0; if [ "$pref" = 1 ]; then echo "Anti salah sentuh: on"; else echo "Anti salah sentuh: off"; fi; fi
     hud_pref on 1; if [ "$pref" = 0 ]; then echo "Overlay: off"; else echo "Overlay: on"; fi
     [ ! -s "$pl_set/hud" ] || sed -n 's/^color=/Overlay warna: /p' "$pl_set/hud"
     return 0
@@ -199,6 +207,7 @@ ct_hud_follow() {
     if ! hud_wanted; then
         hud_hide
         shade_lock off
+        grip_off
     elif ! hud_alive; then
         read -r uid name pid rest < "$pl_run/game"
         hud_start game "$pid" "$name"
@@ -211,7 +220,7 @@ ct_hud_set() {
         size) ct_range "$2" 70 150 ;;
         alpha) ct_range "$2" 20 100 ;;
         rate) case "$2" in 1000|2000|3000) ;; *) false ;; esac ;;
-        capture|lock|warn) case "$2" in 0|1) ;; *) false ;; esac ;;
+        capture|lock|warn|grip) case "$2" in 0|1) ;; *) false ;; esac ;;
         swipes) case "$2" in 2|3|4) ;; *) false ;; esac ;;
         items)
             rest=$2,
@@ -252,20 +261,11 @@ ct_hud() {
         *) exit 2 ;;
     esac
 }
-# Called by the overlay's own buttons. The answer ends with the new state.
+# Called by the overlay's own buttons. The answer ends with the new state. What
+# XArena offers in the game (mode, bypass, do not disturb, memory) is not here.
 ct_play() {
-    local mode
     case "${1:-}" in
         '') ;;
-        mode)
-            case "$2" in 0|1|2) ;; *) exit 2 ;; esac
-            ct_put secure transsion_game_function_mode "$2" || ct_fail "Mode belum berganti."
-            case "$2" in 0) echo "Mode Hemat Daya" ;; 1) echo "Mode Seimbang" ;; 2) echo "Mode Performa" ;; esac ;;
-        bypass) ct_set bypass "$2" ;;
-        quiet)
-            ct_switch "$2"
-            quiet_set "$2" || ct_fail "Belum berhasil."
-            if [ "$2" = on ]; then echo "Notifikasi disenyapkan sampai game ditutup"; else echo "Notifikasi kembali biasa"; fi ;;
         wifi)
             ct_switch "$2"
             wifi_fast "$2" || ct_fail "Belum berhasil."
@@ -274,15 +274,12 @@ ct_play() {
             ct_switch "$2"
             data_first "$2" || ct_fail "Belum berhasil."
             if [ "$2" = on ]; then echo "Data seluler diutamakan untuk game"; else echo "Data kembali dibagi biasa"; fi ;;
-        lock) ct_set lock "$2" ;;
-        clean) ct_clean ;;
+        lock|grip) ct_set "$1" "$2" ;;
+        size)
+            case "$2" in 85|100|120) ;; *) exit 2 ;; esac
+            ct_hud_save size "$2" || ct_fail "Belum berhasil." ;;
         *) exit 2 ;;
     esac
-    mode=$(ct_get secure transsion_game_function_mode)
-    case "$mode" in 0|1|2) ;; 3) mode=2 ;; *) mode=-1 ;; esac
-    echo "mode=$mode"
-    if [ "$(ct_get global game_bypass_charging)" = 1 ]; then echo bypass=on; else echo bypass=off; fi
-    if [ "$(quiet_zen)" != 0 ]; then echo quiet=on; else echo quiet=off; fi
     if [ -e "$pl_run/wifi" ]; then echo wifi=on; else echo wifi=off; fi
     hud_pref lock 1; if [ "$pref" = 0 ]; then echo lock=off; else echo lock=on; fi
     net_now; echo "net=$net"

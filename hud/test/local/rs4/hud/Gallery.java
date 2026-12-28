@@ -20,6 +20,7 @@ import java.io.FileOutputStream;
 /**
  * Pictures for docs/preview, drawn by the overlay's own code with sample values:
  *   Gallery overlay OUT SETTINGS
+ *   Gallery pages OUT SETTINGS      the three pages of the panel, side by side
  *   Gallery phone IN OUT            a screenshot in a phone frame
  *   Gallery banner PHONE1 PHONE2 PHONE3 OUT SETTINGS
  */
@@ -30,6 +31,7 @@ public final class Gallery {
         Looper.prepareMainLooper();
         Hud.fonts();
         if ("overlay".equals(args[0])) overlay(args[1], args[2]);
+        else if ("pages".equals(args[0])) pages(args[1], args[2]);
         else if ("phone".equals(args[0])) save(frame(BitmapFactory.decodeFile(args[1]), 14, 46), args[2]);
         else banner(args);
         System.exit(0);
@@ -127,28 +129,38 @@ public final class Gallery {
         return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
     }
 
+    private static Stats stats() {
+        Stats stats = new Stats();
+        int[] dip = {118, 117, 112, 101, 93, 96, 108, 115};
+        for (int i = 0; i < 60; i++) stats.add(i >= 30 && i < 38 ? dip[i - 30] : 116 + (i * 7) % 5, 120, 1);
+        return stats;
+    }
+
+    private static Panel panel(Style style, int page, int side) {
+        Controls controls = new Controls("", new Handler(Looper.myLooper()), null);
+        controls.wifi = controls.lock = true;
+        Panel panel = new Panel(style, sensors(), stats(), controls, "Neon Racer", side);
+        panel.page = page;
+        panel.seconds = 761;
+        panel.refresh = 120;
+        panel.mode = "Performa";
+        return panel;
+    }
+
     private static Bitmap play(String settings) {
         Config config = new Config(settings);
         config.refresh();
         Style style = new Style(config, 2);
         Sensors now = sensors();
-        Stats stats = new Stats();
-        int[] dip = {118, 117, 112, 101, 93, 96, 108, 115};
-        for (int i = 0; i < 60; i++) stats.add(i >= 30 && i < 38 ? dip[i - 30] : 116 + (i * 7) % 5, 120, 1);
         Handler handler = new Handler(Looper.myLooper());
-        Controls controls = new Controls("", handler, null);
-        controls.mode = 2;
-        controls.wifi = controls.lock = true;
         int w = 1612, h = 720;
         Bitmap all = paint(w, h);
         Canvas canvas = new Canvas(all);
         scene(canvas, w, h);
         Chip chip = new Chip(style, now, Config.MINI, Config.LEFT);
         canvas.drawBitmap(part(chip.width(), chip.height(), chip, null, null), 28, 132, null);
-        Panel panel = new Panel(style, now, stats, controls, "Neon Racer", true, Config.RIGHT);
-        panel.seconds = 761;
-        panel.refresh = 120;
-        int across = (int) style.px(Panel.unitsWide(true)), down = (int) style.px(Panel.unitsHigh(true));
+        Panel panel = panel(style, Panel.SPEED, Config.RIGHT);
+        int across = (int) style.px(Panel.WIDE), down = (int) style.px(Panel.HIGH);
         canvas.drawBitmap(part(across, down, null, panel, null), w - across - 26, 170, null);
         Note note = new Note(handler);
         int width = note.set(style, w, Note.LOCK, "Panel terkunci · usap 2x lagi untuk membuka", config.accent);
@@ -181,6 +193,19 @@ public final class Gallery {
 
     private static void overlay(String out, String settings) throws Exception {
         save(frame(play(settings), 20, 54), out);
+    }
+
+    private static void pages(String out, String settings) throws Exception {
+        Config config = new Config(settings);
+        config.refresh();
+        Style style = new Style(config, 2);
+        int across = (int) style.px(Panel.WIDE), down = (int) style.px(Panel.HIGH), gap = 40, w = 3 * across + 4 * gap, h = down + 2 * gap;
+        Bitmap all = paint(w, h);
+        Canvas canvas = new Canvas(all);
+        canvas.drawRoundRect(new RectF(0, 0, w, h), 54, 54, fade(0, 0, w, h, 0xff2c6e58, 0xff3d2f7c, 0xffb4527f));
+        for (int page = 0; page < Panel.PAGES; page++)
+            canvas.drawBitmap(part(across, down, null, panel(style, page, Config.LEFT), null), gap + page * (across + gap), gap, null);
+        save(all, out);
     }
 
     private static void banner(String[] args) throws Exception {

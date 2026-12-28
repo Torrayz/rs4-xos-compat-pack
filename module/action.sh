@@ -14,7 +14,22 @@ section() {
     code=$?
     printf '@@%s %s %s\n' "$1" "$code" "$(printf %s "$text" | tr '\n' '\037')"
 }
+# The manager hands every line, and the end of every command, to the page that
+# asked. Is that page closed by then, the manager crashes. So a page or stream that
+# is no longer wanted ends at once instead of noticing it seconds later.
+# $1: how often to look, in steps of 20 ms, until it is gone.
+hush() {
+    local job= step=0
+    { read -r job < "$live"; } 2>/dev/null
+    case "$job" in ''|*[!0-9]*|0|1|$$) return 0 ;; esac
+    case "$({ tr '\000' ' ' < "/proc/$job/cmdline"; } 2>/dev/null)" in
+        *"/action.sh page "*|*"/action.sh stream "*) kill -TERM "$job" 2>/dev/null ;;
+        *) return 0 ;;
+    esac
+    while [ "$step" -lt "${1:-0}" ] && [ -d "/proc/$job" ]; do sleep 0.02; step=$((step+1)); done
+}
 case "${1:-status}" in
+    quiet) hush 15; exit 0 ;;
     page)
         case "${2:-}" in
             home) set -- live control status then live 0 ;;
@@ -23,7 +38,7 @@ case "${1:-status}" in
             monitor) set -- monitor then monitor 0.8 ;;
             *) exit 2 ;;
         esac
-        # A stream left over from the previous page ends here.
+        hush
         echo "$$" > "$live"
         # All parts at the same time, then their answers in this order. What comes
         # after "then" is a second reading: it only means something after the first.
@@ -35,22 +50,25 @@ case "${1:-status}" in
             shift
         done
         trap 'rm -f "$live.$$".*' EXIT
+        trap 'kill $(jobs -p) 2>/dev/null; exit 3' TERM
         part=0
         for job in $(jobs -p); do
             part=$((part+1))
             wait "$job"
             printf '%s\n' "$(<"$live.$$.$part")" || exit 1
         done
-        [ "$#" -lt 2 ] || { sleep "$3"; section "$2"; }
+        [ "$#" -lt 2 ] || { sleep "$3" & wait "$!"; section "$2"; }
         exit 0 ;;
     stream)
         # Fresh readings for the page that is open. Never more than one, and it
         # ends by itself within a minute or two if nobody listens any more.
         case "${2:-}:${3:-}" in home:3) part=live ;; monitor:2|monitor:5|monitor:15) part=monitor ;; *) exit 2 ;; esac
+        hush
         echo "$$" > "$live"
+        trap 'kill $(jobs -p) 2>/dev/null; exit 3' TERM
         count=0
         while [ "$count" -lt 20 ]; do
-            sleep "$3"
+            sleep "$3" & wait "$!"
             [ "$(<"$live")" = "$$" ] || exit 3
             section "$part" || exit 1
             count=$((count+1))

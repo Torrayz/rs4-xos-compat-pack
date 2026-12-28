@@ -1,5 +1,28 @@
 # Perubahan
 
+## v3.2
+
+**Baru**
+
+- Panel overlay dirancang ulang. Luasnya turun hampir separuh, dengan tiga halaman: FPS, Kondisi, dan Alat. Pindah
+  dengan mengetuk atau menggeser. Halaman terakhir diingat selama game terbuka.
+- Anti salah sentuh yang sampai ke chip layar saat HP mendatar. Fitur serupa di XArena berhenti di driver, jadi tidak
+  berpengaruh di RS4. Bawaannya mati.
+- Ukuran overlay bisa diganti dari dalam game.
+- [Daftar fitur XArena](docs/XARENA.md) yang benar-benar jalan di RS4, dan yang tidak.
+
+**Berubah**
+
+- Mode, bypass, jangan ganggu, dan pembersihan memori tidak lagi ada di panel overlay, karena sudah ada di XArena. Mode yang
+  sedang aktif tetap terlihat.
+- Grafik FPS dimulai dari setengah target, jadi penurunan lebih mudah terlihat.
+- Overlay hanya membaca sensor yang sedang ditampilkan.
+
+**Diperbaiki**
+
+- Manager tidak lagi crash beberapa detik setelah WebUI ditutup. Di v3.1 itu terjadi di 4 dari 6 cara menutup yang diuji,
+  sekarang tidak sama sekali.
+
 ## v3.1
 
 **Baru**

@@ -6,6 +6,7 @@
   <a href="#pasang">Pasang</a> ·
   <a href="#kalau-hp-bermasalah">Penyelamatan</a> ·
   <a href="docs/PANDUAN.md">Panduan</a> ·
+  <a href="docs/XARENA.md">Fitur XArena</a> ·
   <a href="docs/TEKNIS.md">Teknis</a> ·
   <a href="CHANGELOG.md">Perubahan</a>
 </p>
@@ -27,6 +28,8 @@ NFC, TranCharge 45 W, batas pengisian, bypass charging, dan voice changer. Semua
 
 <p align="center"><img src="docs/preview/overlay.webp" alt="Overlay di dalam game: versi mini, panel lengkap, dan pesan kunci panel" width="100%"></p>
 
+<p align="center"><img src="docs/preview/halaman.webp" alt="Tiga halaman panel overlay: FPS, Kondisi, dan Alat" width="100%"></p>
+
 | Beranda | Overlay dan kunci panel | Saran dari match |
 | :---: | :---: | :---: |
 | <img src="docs/preview/beranda.webp" alt="Beranda: baterai, suhu, beban, kontrol cepat" width="250"> | <img src="docs/preview/gaming.webp" alt="Gaming: overlay FPS dan kunci panel notifikasi" width="250"> | <img src="docs/preview/saran.webp" alt="Gaming: saran dan perbandingan sebelum sesudah" width="250"> |
@@ -40,8 +43,9 @@ Angka di gambar adalah data contoh, dan latar game di gambar pertama dibuat untu
 | Fitur | Yang dilakukan |
 | --- | --- |
 | **Semua game** | Game apa pun yang terdaftar di XArena atau berkategori game langsung dikenali, termasuk yang baru dipasang. Mode Hemat, Seimbang, dan Performa mengikuti XArena |
-| **Overlay FPS** | Hanya angka di tepi, versi mini, atau panel lengkap dengan grafik, CPU, GPU, suhu, ping, dan sisa waktu main |
+| **Overlay FPS** | Hanya angka di tepi, versi mini, atau panel kecil tiga halaman: grafik FPS, kondisi HP, dan alat yang tidak ada di XArena |
 | **Kunci panel** | Usapan tak sengaja dari atas tidak membuka notifikasi. Darurat? Usap 2, 3, atau 4 kali beruntun |
+| **Anti salah sentuh** | Telapak di sisi layar diabaikan chip sentuh saat HP mendatar. Punya XArena tidak sampai ke chip di RS4. Bawaannya mati |
 | **Saran match** | Membaca penyebab FPS turun, memberi satu langkah, lalu membandingkan hasil sebelum dan sesudahnya |
 | **Resolusi game** | Per game, memakai fitur resmi Android. Layar HP dan aplikasi lain tidak ikut berubah |
 | **Jaringan** | Wi-Fi latensi rendah selama main, dan pilihan mengutamakan data seluler untuk game |
@@ -68,11 +72,11 @@ Magisk dan APatch tidak didukung. Kalau satu saja berbeda, pemasang berhenti tan
 ## Pasang
 
 1. Cadangkan data penting, dan pastikan kamu bisa masuk ke Fastboot atau Recovery.
-2. Unduh `RS4-XOS-Compatibility-Pack-v3.1.zip` dari [halaman rilis](https://github.com/Torrayz/rs4-xos-compat-pack/releases/latest).
+2. Unduh `RS4-XOS-Compatibility-Pack-v3.2.zip` dari [halaman rilis](https://github.com/Torrayz/rs4-xos-compat-pack/releases/latest).
    Jangan memakai `Source code (zip)` dari GitHub, itu bukan modul.
 3. Cocokkan sidik berkasnya dengan `SHA256SUMS` di halaman rilis:
    ```sh
-   sha256sum RS4-XOS-Compatibility-Pack-v3.1.zip
+   sha256sum RS4-XOS-Compatibility-Pack-v3.2.zip
    ```
 4. Buka ReSukiSU → **Modul** → **Pasang**, lalu pilih ZIP itu.
 5. Restart, buka kunci HP, lalu tunggu sekitar satu menit.
@@ -125,7 +129,13 @@ modul mundur sendiri di papan 58 °C atau baterai 48 °C. Kalau tidak perlu, pak
 
 <details><summary><b>Panel notifikasi tidak mau terbuka di dalam game?</b></summary>
 
-Itu kuncinya bekerja. Usap dari atas tiga kali beruntun, atau matikan tombol **Kunci** di panel overlay.
+Itu kuncinya bekerja. Usap dari atas tiga kali beruntun, atau matikan **Kunci panel** di halaman **Alat** panel overlay.
+</details>
+
+<details><summary><b>Kenapa mode dan bypass tidak ada lagi di panel overlay?</b></summary>
+
+Karena sudah ada di XArena, dan dua tombol untuk satu hal hanya membingungkan. Panel overlay sekarang hanya berisi yang tidak
+dimiliki XArena. Fitur XArena mana yang benar-benar jalan di RS4 dirangkum di [docs/XARENA.md](docs/XARENA.md).
 </details>
 
 <details><summary><b>FPS pasti naik?</b></summary>
@@ -146,7 +156,7 @@ Semua diukur di satu HP, jadi angka di HP lain bisa berbeda. Cara ukurnya ada di
 | Kunci panel terhadap panel XOS asli | satu dan dua usapan tertahan, tiga usapan membuka 5 dari 5 kali |
 | Terkunci lagi setelah panel ditutup | 0,8 sampai 1,5 detik |
 | Tambahan waktu boot dari pengaman boot | sekitar 0,06 detik |
-| Beban overlay di luar game | sekitar 0,9% satu inti kecil |
+| Beban overlay di luar game | versi mini 0,85% satu inti kecil, panel terbuka 0,9 sampai 1,35% |
 | Membaca ping | 1,4 ms CPU tiap 5 detik, cocok dengan `ss` |
 | Memuat Beranda WebUI sampai lengkap | 1,6 → 0,6 detik (v3.0 → v3.1) |
 | Memuat halaman Gaming sampai lengkap | 1,06 → 0,5 detik |
@@ -157,6 +167,7 @@ Semua diukur di satu HP, jadi angka di HP lain bisa berbeda. Cara ukurnya ada di
 
 - Pengaruh overlay dan resolusi terhadap FPS di dalam game belum diukur dengan perbandingan yang cukup.
 - Game selain MLBB baru diuji dengan game buatan sendiri.
+- Anti salah sentuh: chip menerima perintahnya dan nilainya terbaca balik. Rasanya di tangan belum dinilai banyak orang.
 - Pengaman boot diuji dengan boot tiruan dan `ksud` asli. Boot yang sungguh-sungguh gagal belum pernah terjadi.
 
 Laporan dari HP lain sangat membantu.

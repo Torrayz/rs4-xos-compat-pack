@@ -140,12 +140,19 @@ sleep() { rm -f "$pl_run/shade"; }; shade_open left; is "$(v shown) $(shade)" 'e
 try ct_set lock on; is "$code" 0 90h; shade_lock on; try ct_hud off; [ -e "$pl_run/hud" ] || bad 90h '' 'overlay tetap menghitung'; try ct_set lock off; is "$(shade)" none 90i; [ ! -e "$pl_run/hud" ] || bad 90j overlay ''
 rm "$pl_run/game"; try ct_hud on; try ct_set lock on; is "$(field 'Kunci panel') $(field Overlay)" 'on on' 90k; play_end; dumpsys() { :; }
 
-# Buttons of the overlay end with the whole state.
-echo 1 > "$tmp/db/secure.transsion_game_function_mode"; is "$(ct_play | tr '\n' ' ')" 'mode=1 bypass=off quiet=off wifi=off lock=on net=wifi ' 90
-is "$(ct_play mode 2 | tr '\n' ' ')" 'Mode Performa mode=2 bypass=off quiet=off wifi=off lock=on net=wifi ' 91; has "$(ct_play wifi on)" wifi=on 92; ct_play wifi off >/dev/null
+# Buttons of the overlay end with the whole state. Nothing of XArena is among them.
+is "$(ct_play | tr '\n' ' ')" 'wifi=off lock=on net=wifi ' 90; is "$(ct_play wifi on | tr '\n' ' ')" 'Wi-Fi latensi rendah aktif wifi=on lock=on net=wifi ' 91; ct_play wifi off >/dev/null
+is "$(ct_play size 120 | tr '\n' ' ')$(grep size= "$pl_set/hud")" 'wifi=off lock=on net=wifi size=120' 92; ct_play size 100 >/dev/null
+for bad in 'size 90' 'size' 'mode 2' 'bypass on' 'quiet on' 'clean now' reboot 'wifi x' 'grip 1' 'lock;id on'; do try ct_play $bad; [ "$code" != 0 ] || bad 93 "$bad" ditolak; done
 echo down > "$pl_net/wlan0/operstate"; is "$(ct_play data on | tail -n 2 | tr '\n' ' ')" 'net=data data=on ' 92b; has "$(ct_play data off)" data=off 92c; is "$(ct_play lock off | tail -n 3 | head -n 1)" lock=off 92d; ct_play lock on >/dev/null; echo up > "$pl_net/wlan0/operstate"
-try ct_play mode 3; is "$code" 2 93; try ct_play mode '1;id'; is "$code" 2 94; try ct_play reboot; is "$code" 2 95; echo 3 > "$tmp/db/secure.transsion_game_function_mode"; is "$(ct_play | head -n 1)" mode=2 96
-echo 'MemAvailable: 2048000 kB' > "$tb_mem"; is "$(ct_play clean now | head -n 1)" '2 ditutup • RAM +500 MB' 97
+echo 'MemAvailable: 2048000 kB' > "$tb_mem"; is "$(ct_clean)" '2 ditutup • RAM +500 MB' 97
+# Palms at the sides. The other screen of this phone has no such chip. The overlay
+# writes the rotation and a note; whoever ends the game puts the chip back.
+is "$(field 'Anti salah sentuh')" none 98a; try ct_set grip on; is "$code" 1 98b; echo 1 > "$pl_proc/tp_rotate"
+is "$(field 'Anti salah sentuh')" off 98c; try ct_set grip on; is "$code $(field 'Anti salah sentuh') $(grep grip= "$pl_set/hud")" '0 on grip=1' 98d
+try ct_hud off; try ct_set lock off; hud_wanted || bad 98e '' 'sentuhan butuh overlay'; has "$(ct_play grip off)" 'Sentuhan kembali seperti bawaan' 98f; hud_wanted && bad 98g '' 'tidak ada yang butuh'
+try ct_hud on; try ct_set lock on; sleeper 4242 rs4-hud; grip_off; is "$(cat "$pl_proc/tp_rotate")" 1 98h; echo 1 > "$pl_run/grip"; play_watch; is "$(cat "$pl_proc/tp_rotate")" 1 98i
+rm "$pl_run/hud"; play_watch; is "$(cat "$pl_proc/tp_rotate")" 0 98j; [ ! -e "$pl_run/grip" ] || bad 98k catatan ''; echo 3 > "$pl_proc/tp_rotate"; echo 1 > "$pl_run/grip"; play_end; is "$(cat "$pl_proc/tp_rotate")" 0 98l; rm "$pl_proc/tp_rotate"
 # Games and their resolution. It belongs to one game: never to the screen, never to
 # another app, and the uninstaller knows whom to put back.
 all() { ct_games | tr '\n' '|'; }

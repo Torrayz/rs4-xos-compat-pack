@@ -31,6 +31,7 @@
       <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
       <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5.500 12.800a10 10 0 0 1 13 0M9 16.500a5 5 0 0 1 6 0"/><path stroke-width="3" d="M12 20h.02"/></symbol>
       <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.500 14.500A9 9 0 0 1 9.500 3.500a9 9 0 1 0 11 11Z"/></symbol>
+      <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 13V6.500a1.500 1.500 0 0 1 3 0V11M11 10.500V4.500a1.500 1.500 0 0 1 3 0v6M14 11V6a1.500 1.500 0 0 1 3 0v8.500a6.500 6.500 0 0 1-6.500 6.500c-2 0-3.500-1-4.500-2.500l-3-4.500a1.500 1.500 0 0 1 2.400-1.800L8 15"/></symbol>
       <symbol id="i-quiet" viewBox="0 0 24 24"><path d="M6 17h12l-1.500-2.500V10a4.500 4.500 0 0 0-9 0v4.500ZM10 20h4M4 4l16 16"/></symbol>
       <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5 19C3 9 10 4 20 4c0 10-5 16-13 14M5 19c2-5 5-8 9-10"/></symbol>
       <symbol id="i-broom" viewBox="0 0 24 24"><path d="m14 4 6 6M11 7l6 6-5 7H4l-1-3 8-10ZM8 20l3-5"/></symbol>
@@ -127,8 +128,10 @@
           <div class="hud edge" aria-hidden="true"><b>118</b></div>
           <div class="hud pill" aria-hidden="true"><b>118</b><small>FPS</small><span id="hudCells"></span></div>
           <div class="hud full" aria-hidden="true">
-            <div><b>118</b><small>FPS</small><svg viewBox="0 0 100 26" preserveAspectRatio="none"><path class="area" d="M0 6 12 5l10 2 10-3 10 9 10-8 12 2 12-3 12 2 12-1v22H0Z"/><path class="curve" d="M0 6 12 5l10 2 10-3 10 9 10-8 12 2 12-3 12 2 12-1"/></svg></div>
-            <p><i></i><i></i><i></i><i></i></p><p class="bars"><span>Hemat</span><span>Seimbang</span><span>Performa</span></p>
+            <span class="rail"><svg class="icon"><use href="#i-chart"/></svg><svg class="icon"><use href="#i-chip"/></svg><svg class="icon"><use href="#i-sliders"/></svg></span>
+            <div><p><b>118</b><small>FPS</small><i>Performa<small>XARENA</small></i></p>
+              <svg viewBox="0 0 100 26" preserveAspectRatio="none"><path class="area" d="M0 6 12 5l10 2 10-3 10 13 10-12 12 2 12-3 12 2 12-1v18H0Z"/><path class="curve" d="M0 6 12 5l10 2 10-3 10 13 10-12 12 2 12-3 12 2 12-1"/></svg>
+              <p class="facts3"><i>112<small>RATA-RATA</small></i><i>85<small>TERENDAH</small></i><i>91%<small>STABIL</small></i></p></div>
           </div>
         </div>
         <div class="seg" id="hudView" role="group" aria-label="Contoh bentuk overlay"><button data-value="edge">Tepi</button><button data-value="mini">Mini</button><button data-value="full">Lengkap</button></div>
@@ -161,7 +164,7 @@
             <dt>Boros</dt><dd><meter id="modeCost" min="0" max="4" aria-label="Pemakaian baterai"></meter></dd>
           </dl>
         </div>
-        <p class="caption">Ini penjelasan. Ganti modenya dari panel overlay atau XArena di dalam game.</p>
+        <p class="caption">Ini penjelasan. Ganti modenya dari panel XArena di dalam game.</p>
       </section>
 
       <h2>Resolusi game</h2>
@@ -174,6 +177,7 @@
         <label class="row switch"><span class="badge b4"><svg class="icon"><use href="#i-wifi"/></svg></span><span>Wi-Fi latensi rendah<em>Mematikan hemat daya Wi-Fi selama main supaya ping lebih stabil</em></span><input id="fastwifi" data-switch="fastwifi" type="checkbox" role="switch" disabled></label>
         <label class="row switch"><span class="badge b4"><svg class="icon"><use href="#i-data"/></svg></span><span>Utamakan data untuk game<em>Aplikasi latar menunggu sampai game ditutup. Pesan masuk bisa terlambat, jadi bawaannya mati</em></span><input id="firstdata" data-switch="firstdata" type="checkbox" role="switch" disabled></label>
         <label class="row switch"><span class="badge b5"><svg class="icon"><use href="#i-quiet"/></svg></span><span>Jangan ganggu<em>Notifikasi disenyapkan dan dikembalikan saat game ditutup</em></span><input id="silent" data-switch="silent" type="checkbox" role="switch" disabled></label>
+        <label class="row switch"><span class="badge b2"><svg class="icon"><use href="#i-hand"/></svg></span><span>Anti salah sentuh<em>Telapak di sisi kiri dan kanan layar diabaikan saat HP mendatar. Coba dulu satu match, bisa dimatikan dari overlay</em></span><input id="grip" data-switch="grip" type="checkbox" role="switch" disabled></label>
         <label class="row switch"><span class="badge b3"><svg class="icon"><use href="#i-temp"/></svg></span><span>Longgarkan batas panas<em>Performa tanpa batas panas papan, Seimbang versi lite. Pengaman darurat di papan 58 °C atau baterai 48 °C</em></span><input id="heat" type="checkbox" role="switch" disabled></label>
         <label class="row switch"><span class="badge b2"><svg class="icon"><use href="#i-broom"/></svg></span><span>Tutup aplikasi latar<em>Sekali di awal main, hanya yang tidak terpakai. Yang sedang bekerja dijaga</em></span><input id="clean" type="checkbox" role="switch" disabled></label>
         <label class="row switch"><span class="badge b5"><svg class="icon"><use href="#i-mic"/></svg></span><span>Voice changer lebih cepat<em>Jeda suara turun sekitar 0,1 detik di Seimbang dan Performa</em></span><input id="voice-fast" type="checkbox" role="switch" disabled></label>
@@ -324,7 +328,7 @@
         <button id="memory" class="row"><span class="badge b4"><svg class="icon"><use href="#i-chip"/></svg></span><span>Pemakaian RAM modul<em>Ukur proses latar sekarang</em></span><svg class="icon next"><use href="#i-next"/></svg></button>
         <button id="news" class="row"><span class="badge b2"><svg class="icon"><use href="#i-info"/></svg></span><span>Yang baru di v3.1<em>Kunci panel, semua game, saran match dan pengaman boot</em></span><svg class="icon next"><use href="#i-next"/></svg></button>
       </section>
-      <p class="caption about">RS4 XOS Compatibility Pack v3.1 · XOS 17 · DWYOR</p>
+      <p class="caption about">RS4 XOS Compatibility Pack v3.2 · XOS 17 · DWYOR</p>
     </div>
     <footer id="updated"></footer>
   </main>

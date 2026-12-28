@@ -18,7 +18,7 @@ public final class Preview {
         Hud.fonts();
         Config config = new Config(args[1]);
         config.refresh();
-        Style style = new Style(config, 2);
+        Style style = new Style(config, args.length > 3 ? Float.parseFloat(args[3]) : 2);
         Sensors now = new Sensors("/nothing", 0);
         now.fps = 118; now.goal = 120; now.gpu = 71; now.gpuMhz = 754; now.chip = 62; now.board = 45; now.battery = 38;
         int[] load = {42, 31, 28, 44, 22, 35, 18, 76, 64};
@@ -27,14 +27,14 @@ public final class Preview {
         Stats stats = new Stats();
         for (int i = 0; i < 60; i++) stats.add(i > 38 && i < 44 ? 84 + i - 38 : 114 + (i * 7) % 7, 120, 1);
         Controls controls = new Controls("", new Handler(Looper.myLooper()), null);
-        controls.mode = 2; controls.wifi = controls.lock = true;
+        controls.wifi = controls.lock = true;
         now.ping = 38; now.minutes = 214;
-        if (args.length > 2) controls.note = args[2];
-        Bitmap all = Bitmap.createBitmap(1640, 860, Bitmap.Config.ARGB_8888);
+        if (args.length > 2) { controls.last = "wifi"; controls.note = args[2]; }
+        Bitmap all = Bitmap.createBitmap(1960, 1250, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(all);
         Paint sky = new Paint();
-        sky.setShader(new LinearGradient(0, 0, 1640, 860, 0xff2c6e58, 0xff7a4b2a, Shader.TileMode.CLAMP));
-        canvas.drawRect(0, 0, 1640, 860, sky);
+        sky.setShader(new LinearGradient(0, 0, 1960, 1250, 0xff2c6e58, 0xff7a4b2a, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, 1960, 1250, sky);
         int y = 20;
         for (int side = 0; side < 2; side++) for (int view = 0; view < 2; view++) {
             Chip chip = new Chip(style, now, view, side);
@@ -43,14 +43,14 @@ public final class Preview {
         now.fps = 92; put(canvas, 20, 220, 0, 0, new Chip(style, now, 1, 0), null);
         now.fps = 61; put(canvas, 20, 310, 0, 0, new Chip(style, now, 1, 0), null);
         now.fps = 118;
-        Panel flat = new Panel(style, now, stats, controls, "MLBB", true, 0);
-        flat.seconds = 761; flat.refresh = 120;
-        put(canvas, 20, 370, (int) style.px(Panel.unitsWide(true)), (int) style.px(Panel.unitsHigh(true)), null, flat);
         Controls away = new Controls("", new Handler(Looper.myLooper()), null);
-        away.mode = 1; away.mobile = away.data = away.quiet = true;
-        Panel tall = new Panel(style, now, stats, away, "Free Fire MAX", false, 1);
-        tall.seconds = 4210; tall.refresh = 120; tall.pinned = true;
-        put(canvas, 960, 20, (int) style.px(Panel.unitsWide(false)), (int) style.px(Panel.unitsHigh(false)), null, tall);
+        away.mobile = away.data = true;
+        int across = (int) style.px(Panel.WIDE), down = (int) style.px(Panel.HIGH);
+        for (int page = 0; page < Panel.PAGES; page++) for (int side = 0; side < 2; side++) {
+            Panel panel = new Panel(style, now, stats, side == 0 ? controls : away, side == 0 ? "MLBB" : "PUBG Mobile Lite Indonesia", side);
+            panel.page = page; panel.seconds = side == 0 ? 761 : 4210; panel.refresh = 120; panel.pinned = side == 1; panel.mode = side == 0 ? "Performa" : "Hemat Daya";
+            put(canvas, 20 + page * (across + 30), 410 + side * (down + 20), across, down, null, panel);
+        }
         String[][] notes = {{Note.LOCK, "Panel terkunci · usap 2x lagi untuk membuka"}, {Note.BATTERY, "Baterai 15% · cukup sekitar 45 m"}, {Note.HEAT, "Baterai 47° · terlalu panas, istirahat dulu"}};
         int[] colors = {config.accent, Style.WARM, Style.HOT};
         for (int i = 0; i < notes.length; i++) {

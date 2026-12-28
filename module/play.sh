@@ -134,6 +134,14 @@ shade_open() {
     return 0
 }
 
+# Written by the overlay while the screen is turned, see hud/src/.../Grip.java. The
+# chip knows three positions; 0 is upright, which is where it starts.
+grip_off() {
+    [ -e "$pl_run/grip" ] || return 0
+    { echo 0 > "$pl_proc/tp_rotate"; } 2>/dev/null
+    rm -f "$pl_run/grip"
+}
+
 # The overlay: one small process that exists only while a game is in front. It
 # reads kernel counters and draws a layer of its own. The game is not touched.
 # $1: key in its settings file, $2: default. The answer is in $pref.
@@ -145,12 +153,15 @@ hud_pref() {
         [ "$key" != "$1" ] || pref=$val
     done < "$pl_set/hud"
 }
-# Also needed, without showing anything, to count the swipes of the lock.
+# Also needed, without showing anything, to count the swipes of the lock and to
+# follow the rotation of the screen for the touch chip.
 hud_wanted() {
     hud_pref on 1
     [ "$pref" = 0 ] || return 0
     hud_pref lock 1
-    [ "$pref" != 0 ]
+    [ "$pref" = 0 ] || return 0
+    hud_pref grip 0
+    [ "$pref" = 1 ]
 }
 hud_alive() {
     local name=
@@ -189,12 +200,14 @@ play_begin() {
 }
 # Every twenty seconds: a lock without anyone who counts would shut the user out.
 play_watch() {
-    [ ! -e "$pl_run/shade" ] || hud_alive || shade_lock off
+    [ -e "$pl_run/shade" ] || [ -e "$pl_run/grip" ] || return 0
+    hud_alive || { shade_lock off; grip_off; }
     return 0
 }
 play_end() {
     hud_hide
     shade_lock off
+    grip_off
     wifi_fast off
     quiet_set off
     data_first off

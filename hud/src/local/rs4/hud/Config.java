@@ -20,6 +20,8 @@ final class Config {
     int size, alpha, rate;
     /** on: show the readings. lock: guard the notification panel, open after this many swipes. */
     boolean on, lock, warn, capture;
+    /** Tell the touch chip how the screen is turned while playing. */
+    boolean grip;
     int swipes;
     int accent, accent2, base;
     final List<String> items = new ArrayList<>();
@@ -44,6 +46,7 @@ final class Config {
         alpha = 80;
         rate = 1000;
         on = lock = warn = capture = true;
+        grip = false;
         swipes = 3;
         accent = 0xffa5adff;
         accent2 = 0xffee9aff;
@@ -76,6 +79,7 @@ final class Config {
         else if ("on".equals(key)) on = !"0".equals(value);
         else if ("lock".equals(key)) lock = !"0".equals(value);
         else if ("warn".equals(key)) warn = !"0".equals(value);
+        else if ("grip".equals(key)) grip = "1".equals(value);
         else if ("swipes".equals(key)) swipes = number(value, 2, 4, swipes);
         else if ("capture".equals(key)) capture = !"0".equals(value);
         else if ("items".equals(key)) {

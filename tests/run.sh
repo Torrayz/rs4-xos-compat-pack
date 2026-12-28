@@ -2,7 +2,7 @@
 # Every test that needs neither root nor the screen. Run it in Termux:
 #   pkg install ecj dx bun && bash tests/run.sh
 # tests/ui.js reads real answers from this phone, so it asks for root (read only).
-# tests/screen.sh, newgame.sh, live.sh and start.sh need root and an idle phone: see
+# tests/screen.sh, webui.sh, newgame.sh, live.sh and start.sh need root and an idle phone: see
 # docs/BUILD.md.
 set -u
 cd "$(dirname "$0")/.."
