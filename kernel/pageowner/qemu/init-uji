@@ -1,0 +1,16 @@
+#!/bin/busybox sh
+/bin/busybox --install -s /bin; export PATH=/bin
+mount -t proc proc /proc; mount -t sysfs sysfs /sys; mount -t devtmpfs dev /dev 2>/dev/null; mount -t debugfs debugfs /sys/kernel/debug; mount -t tmpfs tmpfs /tmp
+st() { if head -c 1 /sys/kernel/debug/page_owner >/dev/null 2>&1; then echo HIDUP; else echo MATI; fi; }
+det() { cut -d. -f1 /proc/uptime; }
+sw() { awk '/^pswpout/{o=$2} /^pswpin/{i=$2} END{print "swap keluar "o" masuk "i" halaman"}' /proc/vmstat; }
+echo "[C] mulai: page_owner $(st), $(awk '/MemTotal|MemAvailable/{printf "%s %d MB ", $1, $2/1024}' /proc/meminfo)"
+for m in zsmalloc zram transsion_tranlog tran_rhi memfusion; do insmod /mod/$m.ko 2>/dev/null || echo "[C] GAGAL muat $m"; done; echo "[C] driver asli termuat: $(lsmod | grep -cE '^(zsmalloc|zram|transsion_tranlog|tran_rhi|memfusion) ')/5"
+echo lz4 > /sys/block/zram0/comp_algorithm; echo 160M > /sys/block/zram0/disksize; mkswap /dev/zram0 >/dev/null; swapon /dev/zram0; echo 100 > /proc/sys/vm/swappiness; echo 0 > /proc/sys/vm/page-cluster
+B=$(( $(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo) + 24 )); H=$((B/2))
+(n=0; while [ ! -e /tmp/stop ]; do insmod /mod/rs4_pageowner.ko && n=$((n+1)); usleep 1500000; rmmod rs4_pageowner; usleep 1500000; done; echo $n > /tmp/n) & T=$!
+echo "[C] detik $(det): 2 proses x $H MB, page_owner dinyala-matikan tiap 1,5 detik"; /bin/memtest stress 6 $H 2 | sed "s/^/[C] /"; touch /tmp/stop; wait $T; echo "[C] detik $(det): $(cat /tmp/n) siklus, $(sw), page_owner $(st)"
+insmod /mod/rs4_pageowner.ko; echo "[C] dimatikan tetap: $(st)"; /bin/memtest stress 4 $H 2 | sed "s/^/[C] /"; echo "[C] detik $(det): $(sw)"
+echo "[C] memfusion: $(head -c 200 /proc/memfusion/dump_info | tr '\n' '|')"
+echo "[C] peringatan kernel: $(dmesg | grep -iE "warning:|bug:|oops|call trace|unable to handle|cfi fail|corrupt|bad page|lockup|stall|out of memory" | wc -l)"; dmesg | grep -iE "warning:|bug:|oops|unable to handle|cfi fail|corrupt|bad page|lockup|stall|out of memory" | head -5 | sed 's/^/[C] LOG: /'
+echo "[C] SELESAI"; echo 1 > /proc/sys/kernel/sysrq; echo b > /proc/sysrq-trigger; sleep 5

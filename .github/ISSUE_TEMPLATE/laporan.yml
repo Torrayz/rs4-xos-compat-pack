@@ -1,0 +1,30 @@
+name: Laporan masalah
+description: Sesuatu tidak bekerja seperti yang tertulis
+body:
+  - type: markdown
+    attributes:
+      value: |
+        HP tidak mau menyala? Baca [docs/PENYELAMATAN.md](https://github.com/Torrayz/rs4-xos-compat-pack/blob/main/docs/PENYELAMATAN.md) dulu.
+        Periksa isi log sebelum dikirim. Jangan sertakan data pribadi.
+  - type: input
+    id: versi
+    attributes: { label: Versi modul, placeholder: v3.1 }
+    validations: { required: true }
+  - type: input
+    id: rom
+    attributes: { label: Perangkat dan build ROM, description: "Hasil dari: getprop ro.product.vendor.device; getprop ro.build.version.incremental", placeholder: "itel-S666LN, 000470054" }
+    validations: { required: true }
+  - type: input
+    id: manager
+    attributes: { label: Manager dan versinya, placeholder: ReSukiSU 4.2.0-rc3 }
+    validations: { required: true }
+  - type: textarea
+    id: masalah
+    attributes: { label: Apa yang terjadi, description: Yang kamu lakukan, yang kamu harapkan, dan yang muncul }
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes:
+      label: Status dan log
+      description: "su -c 'sh /data/adb/modules/rs4_compat_pack/action.sh status; logcat -d -s RS4BootGuard RS4MLFocus RS4XArenaBypass RS4Hud RS4TranCharge | tail -40'"
+      render: text

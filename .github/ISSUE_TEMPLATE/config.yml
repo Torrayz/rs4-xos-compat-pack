@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Penyelamatan HP
+    url: https://github.com/Torrayz/rs4-xos-compat-pack/blob/main/docs/PENYELAMATAN.md
+    about: Langkah kalau HP tidak mau menyala

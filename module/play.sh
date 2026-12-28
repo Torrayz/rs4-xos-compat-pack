@@ -1,0 +1,199 @@
+#!/system/bin/sh
+# Sourced by focus.sh, its recovery guard and control.sh: what comes and goes
+# with a game besides CPU and heat. Each change leaves a journal, so whoever ends
+# the session can undo it, also after a crash. What Android forgets at a reboot
+# is noted in RAM. What it remembers is noted on storage ("undo.*"), so that a
+# phone that goes down in the middle of a game puts it back at the next start.
+pl_run=/dev/rs4-ml-focus
+pl_set=/data/adb/rs4-compat-settings
+pl_proc=/proc
+pl_net=/sys/class/net
+
+# $1: file name, $2: default. The answer is in $pref.
+pl_pref() {
+    pref=$2
+    if [ -s "$pl_set/$1" ]; then read -r pref < "$pl_set/$1"; fi
+}
+
+# Android's resolution setting for one game, in percent. The answer is in $scale.
+# It belongs to that package only: the screen itself is never resized.
+game_scale() {
+    local line
+    scale=100
+    line=$(cmd game list-configs "$1" </dev/null 2>/dev/null)
+    case "$line" in *caling:0.[0-9]*) ;; *) return 0 ;; esac
+    line=${line#*caling:0.}
+    line=${line%%[!0-9]*}
+    case "$line" in ?) scale=${line}0 ;; ??*) scale=${line%"${line#??}"} ;; esac
+}
+# Wi-Fi wins whenever it is connected. The answer is in $net: wifi, data, none.
+net_now() {
+    net=none
+    if [ "$(<"$pl_net/wlan0/operstate")" = up ]; then net=wifi; return 0; fi
+    # The interface for calls over LTE has no IPv4 route, unlike mobile data.
+    case "$(<"$pl_proc/net/route")" in *ccmni*) net=data ;; esac
+    return 0
+} 2>/dev/null
+
+# Android's own switch for games and calls: no Wi-Fi power saving, no scans.
+# Measured on this phone against the router, see docs/TEKNIS.md.
+wifi_fast() {
+    if [ "$1" = on ]; then
+        [ ! -e "$pl_run/wifi" ] || return 0
+        : > "$pl_run/wifi" || return 1
+        cmd wifi force-low-latency-mode enabled </dev/null >/dev/null 2>&1 && return 0
+        rm -f "$pl_run/wifi"
+        return 1
+    fi
+    [ -e "$pl_run/wifi" ] || return 0
+    cmd wifi force-low-latency-mode disabled </dev/null >/dev/null 2>&1
+    rm -f "$pl_run/wifi"
+}
+
+# Android's Data Saver: on metered networks, apps in the background wait until
+# the game is over. The game itself is in front and keeps its connection. Never
+# taken over when the user already has it on.
+data_state() { cmd netpolicy get restrict-background </dev/null 2>/dev/null; }
+data_first() {
+    if [ "$1" = on ]; then
+        [ ! -e "$pl_set/undo.data" ] || return 0
+        case "$(data_state)" in *disabled*) ;; *) return 0 ;; esac
+        mkdir -p "$pl_set" && : > "$pl_set/undo.data" || return 1
+        cmd netpolicy set restrict-background true </dev/null >/dev/null 2>&1
+        case "$(data_state)" in *enabled*) return 0 ;; esac
+        rm -f "$pl_set/undo.data"
+        return 1
+    fi
+    [ -e "$pl_set/undo.data" ] || return 0
+    cmd netpolicy set restrict-background false </dev/null >/dev/null 2>&1
+    rm -f "$pl_set/undo.data"
+}
+
+# Do not disturb, only while nobody else has switched it on. Calls and alarms
+# follow the user's own priority rules.
+quiet_zen() { cmd settings --user 0 get global zen_mode </dev/null 2>/dev/null; }
+quiet_set() {
+    if [ "$1" = on ]; then
+        [ ! -e "$pl_set/undo.quiet" ] && [ "$(quiet_zen)" = 0 ] || return 0
+        mkdir -p "$pl_set" && : > "$pl_set/undo.quiet" || return 1
+        cmd notification set_dnd priority </dev/null >/dev/null 2>&1 && return 0
+        rm -f "$pl_set/undo.quiet"
+        return 1
+    fi
+    [ -e "$pl_set/undo.quiet" ] || return 0
+    # 1: still our priority mode. Anything else was chosen by the user since.
+    [ "$(quiet_zen)" != 1 ] || cmd notification set_dnd off </dev/null >/dev/null 2>&1
+    rm -f "$pl_set/undo.quiet"
+}
+
+# The notification panel stays shut while playing. The flag is Android's own:
+# system_server keeps it for the shell and forgets it at every reboot. Only the
+# overlay asks for it, once it is ready to count the swipes that open the panel.
+shade_flag() { cmd statusbar send-disable-flag "$1" </dev/null >/dev/null 2>&1; }
+shade_shown() {
+    case "$(dumpsys -t 2 window </dev/null 2>/dev/null | grep -m1 mCurrentFocus)" in
+        *NotificationShade*|*StatusBar*|*ControlCenter*|*QuickSettings*) return 0 ;;
+    esac
+    return 1
+}
+shade_lock() {
+    if [ "$1" = on ]; then
+        [ -s "$pl_run/game" ] || return 1
+        [ ! -e "$pl_run/shade" ] || return 0
+        : > "$pl_run/shade" || return 1
+        # Both files must still be there afterwards. If not, the game ended in
+        # the meantime, and whoever ended it may have unlocked before us.
+        if shade_flag statusbar-expansion && [ -s "$pl_run/game" ] && [ -e "$pl_run/shade" ]; then return 0; fi
+        shade_flag none
+        rm -f "$pl_run/shade"
+        return 1
+    fi
+    [ -e "$pl_run/shade" ] || return 0
+    shade_flag none
+    rm -f "$pl_run/shade"
+}
+# $1: left for notifications, right for the control centre. The lock would close
+# an open panel, so it comes back only after the user has closed it.
+shade_open() {
+    local count=0 what=expand-notifications
+    [ "$1" != right ] || what=expand-settings
+    shade_flag none
+    cmd statusbar "$what" </dev/null >/dev/null 2>&1
+    while [ -e "$pl_run/shade" ] && [ "$count" -lt 300 ]; do
+        sleep 1
+        count=$((count+1))
+        shade_shown || { sleep 0.4; shade_shown || break; }
+    done
+    [ -e "$pl_run/shade" ] || return 0
+    shade_flag statusbar-expansion
+    # The game ended in between: whoever ended it must have the last word.
+    [ -e "$pl_run/shade" ] || shade_flag none
+    return 0
+}
+
+# The overlay: one small process that exists only while a game is in front. It
+# reads kernel counters and draws a layer of its own. The game is not touched.
+# $1: key in its settings file, $2: default. The answer is in $pref.
+hud_pref() {
+    local key val
+    pref=$2
+    [ -s "$pl_set/hud" ] || return 0
+    while IFS='=' read -r key val; do
+        [ "$key" != "$1" ] || pref=$val
+    done < "$pl_set/hud"
+}
+# Also needed, without showing anything, to count the swipes of the lock.
+hud_wanted() {
+    hud_pref on 1
+    [ "$pref" = 0 ] || return 0
+    hud_pref lock 1
+    [ "$pref" != 0 ]
+}
+hud_alive() {
+    local name=
+    [ -s "$pl_run/hud" ] && read -r hud_pid < "$pl_run/hud" || return 1
+    case "$hud_pid" in ''|*[!0-9]*|0|1) return 1 ;; esac
+    [ -r "$pl_proc/$hud_pid/cmdline" ] && IFS= read -r -d '' name < "$pl_proc/$hud_pid/cmdline" || return 1
+    # It starts as taskset, becomes app_process and then names itself.
+    case "$name" in rs4-hud|*app_process*|*taskset*) return 0 ;; esac
+    return 1
+}
+# $1: game or demo, $2: pid or seconds, $3: title or package.
+hud_start() {
+    [ -s "$dir/hud.dex" ] || return 1
+    hud_hide
+    # Small cores only. The two big ones belong to the game.
+    CLASSPATH=$dir/hud.dex taskset 3f /system/bin/app_process -Xmx32m "-Drs4.run=$pl_run" /system/bin --nice-name=rs4-hud \
+        local.rs4.hud.Hud "$1" "$2" "$dir" "$pl_set" "$3" </dev/null >/dev/null 2>&1 &
+    echo "$!" > "$pl_run/hud"
+}
+hud_hide() {
+    if hud_alive; then kill "$hud_pid" 2>/dev/null; fi
+    rm -f "$pl_run/hud"
+}
+
+# $1: pid of the game, $2: its package.
+play_begin() {
+    rm -f "$pl_run/ping"
+    if hud_wanted; then hud_start game "$1" "$2"; fi
+    pl_pref wifi on
+    if [ "$pref" = on ]; then wifi_fast on; fi
+    pl_pref quiet off
+    if [ "$pref" = on ]; then quiet_set on; fi
+    pl_pref data off
+    if [ "$pref" = on ]; then data_first on; fi
+    return 0
+}
+# Every twenty seconds: a lock without anyone who counts would shut the user out.
+play_watch() {
+    [ ! -e "$pl_run/shade" ] || hud_alive || shade_lock off
+    return 0
+}
+play_end() {
+    hud_hide
+    shade_lock off
+    wifi_fast off
+    quiet_set off
+    data_first off
+    return 0
+}

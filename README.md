@@ -1,0 +1,192 @@
+<p align="center"><img src="docs/preview/banner.webp" alt="RS4 XOS Compatibility Pack" width="100%"></p>
+
+<p align="center">
+  <a href="https://github.com/Torrayz/rs4-xos-compat-pack/releases/latest"><b>Unduh</b></a> ·
+  <a href="#persyaratan">Persyaratan</a> ·
+  <a href="#pasang">Pasang</a> ·
+  <a href="#kalau-hp-bermasalah">Penyelamatan</a> ·
+  <a href="docs/PANDUAN.md">Panduan</a> ·
+  <a href="docs/TEKNIS.md">Teknis</a> ·
+  <a href="CHANGELOG.md">Perubahan</a>
+</p>
+
+Modul KernelSU untuk **itel RS4 (`itel-S666LN`) dengan ROM port XOS 17**. Isinya mode performa yang mengikuti XArena
+untuk **semua game**, overlay FPS, kunci panel notifikasi saat main, dan perbaikan fitur XOS yang rusak di port ini:
+NFC, TranCharge 45 W, batas pengisian, bypass charging, dan voice changer. Semuanya diatur dari satu WebUI.
+
+> [!CAUTION]
+> **DWYOR: Do With Your Own Risk.** Modul ini berjalan sebagai root. Kamu sendiri yang bertanggung jawab atas HP, data,
+> dan akunmu. Cadangkan data dulu, baca [Persyaratan](#persyaratan), dan pastikan kamu tahu cara
+> [mengembalikan HP](#kalau-hp-bermasalah) sebelum memasang. Tidak ada jaminan dalam bentuk apa pun.
+
+> [!IMPORTANT]
+> Paket ini **hanya** untuk satu model dan satu build ROM. Pemasang memeriksanya dan menolak perangkat lain, jadi jangan
+> menghapus pemeriksaan itu. Edisi untuk ROM lain belum ada.
+
+## Tampilan
+
+<p align="center"><img src="docs/preview/overlay.webp" alt="Overlay di dalam game: versi mini, panel lengkap, dan pesan kunci panel" width="100%"></p>
+
+| Beranda | Overlay dan kunci panel | Saran dari match |
+| :---: | :---: | :---: |
+| <img src="docs/preview/beranda.webp" alt="Beranda: baterai, suhu, beban, kontrol cepat" width="250"> | <img src="docs/preview/gaming.webp" alt="Gaming: overlay FPS dan kunci panel notifikasi" width="250"> | <img src="docs/preview/saran.webp" alt="Gaming: saran dan perbandingan sebelum sesudah" width="250"> |
+| **Kontrol** | **Monitor** | **Tema** |
+| <img src="docs/preview/kontrol.webp" alt="Kontrol: profil, layar, CPU harian" width="250"> | <img src="docs/preview/monitor.webp" alt="Monitor: grafik beban, suhu, daya, inti CPU" width="250"> | <img src="docs/preview/tema.webp" alt="Tema: 16 palet, mode, dan latar" width="250"> |
+
+Angka di gambar adalah data contoh, dan latar game di gambar pertama dibuat untuk dokumentasi ini.
+
+## Yang didapat
+
+| Fitur | Yang dilakukan |
+| --- | --- |
+| **Semua game** | Game apa pun yang terdaftar di XArena atau berkategori game langsung dikenali, termasuk yang baru dipasang. Mode Hemat, Seimbang, dan Performa mengikuti XArena |
+| **Overlay FPS** | Hanya angka di tepi, versi mini, atau panel lengkap dengan grafik, CPU, GPU, suhu, ping, dan sisa waktu main |
+| **Kunci panel** | Usapan tak sengaja dari atas tidak membuka notifikasi. Darurat? Usap 2, 3, atau 4 kali beruntun |
+| **Saran match** | Membaca penyebab FPS turun, memberi satu langkah, lalu membandingkan hasil sebelum dan sesudahnya |
+| **Resolusi game** | Per game, memakai fitur resmi Android. Layar HP dan aplikasi lain tidak ikut berubah |
+| **Jaringan** | Wi-Fi latensi rendah selama main, dan pilihan mengutamakan data seluler untuk game |
+| **Bypass charging** | Sakelar XArena berfungsi di RS4: baterai berhenti diisi selama main |
+| **Perbaikan XOS** | NFC, tiga mode TranCharge 45 W, batas pengisian, dan model suara GVoice |
+| **Sistem** | Refresh rate, warna layar, animasi, DNS, ZRAM, governor, cache, dan menu daya dari WebUI |
+| **Pengaman boot** | HP dua kali gagal menyala? Modul mematikan dirinya sendiri pada percobaan ketiga |
+
+Semua yang diubah saat main dikembalikan begitu game ditutup, juga kalau proses modul mati di tengah jalan.
+
+## Persyaratan
+
+| | Yang dibutuhkan | Cek di Termux |
+| --- | --- | --- |
+| Perangkat | itel RS4 `itel-S666LN`, MediaTek MT6789 | `getprop ro.product.vendor.device` |
+| ROM | Port XOS 17, Android 17, build `000470054` | `getprop ro.build.version.incremental` |
+| Root | ReSukiSU atau KernelSU dengan dukungan WebUI. Diuji di ReSukiSU 4.2.0-rc3 | `su -c '/data/adb/ksud --version'` |
+| SELinux | Enforcing | `su -c getenforce` |
+| Modul lama | Modul terpisah NFC, TranCharge, bypass, dan sejenisnya harus dimatikan | Pemasang memberi tahu |
+| Kernel | Bebas. Penghemat kernel hanya aktif di Aetherium 4.5 yang diuji, sisanya tetap jalan | `uname -r` |
+
+Magisk dan APatch tidak didukung. Kalau satu saja berbeda, pemasang berhenti tanpa mengubah apa pun.
+
+## Pasang
+
+1. Cadangkan data penting, dan pastikan kamu bisa masuk ke Fastboot atau Recovery.
+2. Unduh `RS4-XOS-Compatibility-Pack-v3.1.zip` dari [halaman rilis](https://github.com/Torrayz/rs4-xos-compat-pack/releases/latest).
+   Jangan memakai `Source code (zip)` dari GitHub, itu bukan modul.
+3. Cocokkan sidik berkasnya dengan `SHA256SUMS` di halaman rilis:
+   ```sh
+   sha256sum RS4-XOS-Compatibility-Pack-v3.1.zip
+   ```
+4. Buka ReSukiSU → **Modul** → **Pasang**, lalu pilih ZIP itu.
+5. Restart, buka kunci HP, lalu tunggu sekitar satu menit.
+6. Buka **RS4 XOS Compatibility Pack** → **WebUI**. Di Beranda, semua layanan harus bertanda hijau.
+
+Memperbarui caranya sama. Setelan dan riwayat match tetap tersimpan.
+
+## Kalau HP bermasalah
+
+Tiga lapis, dari yang otomatis sampai manual. Langkah lengkap ada di [docs/PENYELAMATAN.md](docs/PENYELAMATAN.md).
+
+1. **Otomatis.** Setiap kali HP menyala, modul mencatatnya dulu. Kalau dua kali berturut-turut Android tidak sampai
+   menyala stabil, modul mematikan dirinya sendiri sebelum melakukan apa pun.
+2. **Safe Mode KernelSU.** Tekan tombol volume bawah berkali-kali (lebih dari 3 kali) begitu logo muncul. Semua modul
+   dilewati untuk boot itu, lalu matikan modul ini dari manager.
+3. **Recovery atau ADB.** Buat berkas kosong bernama `disable`:
+   ```sh
+   touch /data/adb/modules/rs4_compat_pack/disable
+   ```
+
+Tidak ada partisi sistem yang ditulis. Tanpa modul ini, HP menyala seperti sebelum modul dipasang.
+
+## Tanya jawab
+
+<details><summary><b>Resolusinya bisa nyangkut setelah game ditutup?</b></summary>
+
+Tidak. Yang dikecilkan hanya gambar game itu, lewat fitur resmi Android yang disimpan per aplikasi. Ukuran layar tidak
+pernah diubah, dan Android sendiri menolak setelan ini untuk aplikasi yang bukan game. Ukuran layar saat ini tertulis di
+bawah kartu Resolusi game. Kalau modul dicopot, semua game kembali ke resolusi asli.
+</details>
+
+<details><summary><b>Game yang baru saya unduh perlu diatur dulu?</b></summary>
+
+Tidak perlu. Begitu gamenya tampil, modul mengenalinya dari daftar XArena atau dari kategori yang ditulis pembuatnya, lalu
+memakai mode XArena yang sedang dipilih. Game tanpa kategori cukup ditambahkan ke XArena sekali.
+</details>
+
+<details><summary><b>Apakah aman dari banned?</b></summary>
+
+Modul tidak menyentuh proses, memori, atau berkas game. Overlay adalah gambar terpisah, dan datanya dibaca dari kernel.
+Meski begitu, sebagian game melarang HP yang di-root, dan itu di luar kendali modul ini. Risiko akun ada padamu.
+</details>
+
+<details><summary><b>Kenapa HP lebih hangat di mode Performa?</b></summary>
+
+Karena CPU diminta tetap di kecepatan tertinggi dan batas panas papan dilonggarkan. Batas chip 85 °C tetap berlaku, dan
+modul mundur sendiri di papan 58 °C atau baterai 48 °C. Kalau tidak perlu, pakai Seimbang, atau matikan
+**Longgarkan batas panas** di halaman Gaming.
+</details>
+
+<details><summary><b>Panel notifikasi tidak mau terbuka di dalam game?</b></summary>
+
+Itu kuncinya bekerja. Usap dari atas tiga kali beruntun, atau matikan tombol **Kunci** di panel overlay.
+</details>
+
+<details><summary><b>FPS pasti naik?</b></summary>
+
+Tidak ada yang bisa menjanjikan itu. Kalau penyebabnya GPU penuh, resolusi game biasanya paling berpengaruh. Kartu
+**Saran dari match terakhir** membandingkan match sebelum dan sesudah perubahan, dan mengatakan apa adanya kalau tidak ada
+bedanya.
+</details>
+
+## Hasil uji
+
+Semua diukur di satu HP, jadi angka di HP lain bisa berbeda. Cara ukurnya ada di [docs/TEKNIS.md](docs/TEKNIS.md).
+
+| Yang diukur | Hasil |
+| --- | --- |
+| Boot, dari logo sampai siap | sekitar 155 detik → 41 detik |
+| Biaya kernel per halaman RAM, inti besar | 2.957 → 2.043 ns (−31%) |
+| Beban overlay di luar game | sekitar 0,9% satu inti kecil |
+| Membaca ping | 1,4 ms CPU tiap 5 detik, cocok dengan `ss` |
+| Memuat Beranda WebUI sampai lengkap | 1,6 → 0,6 detik (v3.0 → v3.1) |
+| Memuat halaman Gaming sampai lengkap | 1,06 → 0,5 detik |
+| Game baru dengan mesin tak dikenal, dari dibuka sampai dikenali | 1 sampai 3 detik |
+| Satu match MLBB 6 menit di mode Performa | rata-rata 114 dari 120 FPS |
+
+**Yang belum terbukti:**
+
+- Pengaruh overlay dan resolusi terhadap FPS di dalam game belum diukur dengan perbandingan yang cukup.
+- Game selain MLBB baru diuji dengan game buatan sendiri.
+- Pengaman boot diuji dengan boot tiruan dan `ksud` asli. Boot yang sungguh-sungguh gagal belum pernah terjadi.
+
+Laporan dari HP lain sangat membantu.
+
+## Mencopot
+
+Hapus dari manager, lalu restart. Setelan, riwayat, dan profil panas ikut terhapus, dan resolusi semua game dikembalikan.
+Kalau hanya mau berhenti sebentar, matikan modulnya lalu restart. Resolusi game yang pernah diubah tetap tersimpan di
+Android, jadi pilih **Asli** dulu.
+
+## Membangun sendiri
+
+```sh
+git clone https://github.com/Torrayz/rs4-xos-compat-pack && cd rs4-xos-compat-pack
+bash build.sh        # ZIP di out/
+bash tests/run.sh    # uji tanpa mengubah HP
+```
+
+Sumber yang sama selalu menghasilkan ZIP yang sama. Overlay (Java), modul kernel (C), dan game uji punya langkah
+sendiri di [docs/BUILD.md](docs/BUILD.md).
+
+## Lisensi
+
+[GPL-3.0](LICENSE), kecuali modul kernel di [`kernel/pageowner`](kernel/pageowner) yang GPL-2.0. Tidak ada berkas milik
+itel, Transsion, MediaTek, atau pembuat game di repo ini. Semua merek milik pemiliknya masing-masing.
+
+<details><summary><b>English</b></summary>
+
+A KernelSU module for the **itel RS4 (`itel-S666LN`) running the XOS 17 port, build `000470054`** and nothing else. It
+applies the XArena performance mode to every game, adds an FPS overlay with a notification-panel lock, explains why a
+match lost frames, and repairs NFC, TranCharge 45 W, the charge limit, bypass charging and the voice changer on this port.
+
+**Do With Your Own Risk.** The installer refuses any other phone or ROM. If the phone fails to boot twice in a row, the
+module disables itself. To disable it by hand, press volume-down repeatedly at the boot logo (KernelSU Safe Mode), or
+create `/data/adb/modules/rs4_compat_pack/disable` from recovery. The WebUI and documentation are in Indonesian.
+</details>

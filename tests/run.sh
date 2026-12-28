@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Every test that needs neither root nor the screen. Run it in Termux:
+#   pkg install ecj dx bun && bash tests/run.sh
+# tests/ui.js reads real answers from this phone, so it asks for root (read only).
+# tests/screen.sh, newgame.sh, live.sh and start.sh need root and an idle phone: see
+# docs/BUILD.md.
+set -u
+cd "$(dirname "$0")/.."
+failed=0
+for test in settings games turbo bridge cpu boot apps engine tracer; do
+    /system/bin/sh "tests/$test.sh" | tail -n 1
+    [ "${PIPESTATUS[0]}" = 0 ] || { echo "GAGAL: tests/$test.sh"; failed=1; }
+done
+bash tests/hud.sh || { echo "GAGAL: tests/hud.sh"; failed=1; }
+if command -v bun >/dev/null; then bun tests/ui.js || { echo "GAGAL: tests/ui.js"; failed=1; }; fi
+exit "$failed"

@@ -1,0 +1,9 @@
+# The vendor starts this HAL in late-init, long before the port gives it a
+# service label. It then exits every 5 seconds, and at the fifth crash Android
+# blames a pending Google Play system update, reverts it and boots again.
+# Hold it back until post-fs-data.sh has put the label in place.
+on early-fs
+    stop vendor.hardware.trancharge-service
+
+on zygote-start && property:rs4.trancharge.label=1
+    start vendor.hardware.trancharge-service

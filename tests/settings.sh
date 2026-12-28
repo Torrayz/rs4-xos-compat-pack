@@ -1,0 +1,158 @@
+#!/system/bin/sh
+# Run unprivileged in Termux. Android's commands and the kernel nodes are fixtures.
+set -u
+[ "$(id -u)" != 0 ] || exit 1
+cd "${0%/*}/.."
+tmp=$(mktemp -d "${TMPDIR:?}/rs4-control.XXXXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+dir=$PWD/module
+. ./module/play.sh; . ./module/turbo.sh; . ./module/control.sh
+pl_run=$tmp/run pl_set=$tmp/set pl_proc=$tmp/proc pl_net=$tmp/net ct_vm=$tmp/swap ct_io=$tmp/io ct_online=$tmp/online tb_mem=$tmp/mem
+mkdir "$pl_run" "$tmp/db"; echo 100 > "$ct_vm"; echo '[mq-deadline] kyber none' > "$ct_io"; echo 0 > "$ct_online"; : > "$tmp/calls"
+echo 'MemAvailable: 2048000 kB' > "$tb_mem"
+log() { :; }; sleep() { :; }; idle_apps() { echo com.idle.one; echo com.idle.two; }
+mkdir -p "$tmp/net/wlan0" "$tmp/proc/net"; echo up > "$tmp/net/wlan0/operstate"; echo Iface > "$tmp/proc/net/route"
+stubborn= reach=0
+v() { cat "$tmp/db/$1" 2>/dev/null || echo null; }
+cmd() {
+    echo "$*" >> "$tmp/calls"
+    case "$*" in
+        'settings --user 0 get '*) v "$5.$6" ;;
+        'settings --user 0 put '*) [ -n "$stubborn" ] || echo "$7" > "$tmp/db/$5.$6" ;;
+        'settings --user 0 list global') for f in "$tmp"/db/global.*; do echo "${f##*global.}=$(cat "$f")"; done; echo 'game_space_com.game.one=1'; echo 'game_space_com.gone=1'; echo 'game_space_x;reboot=1' ;;
+        'power set-mode '*) [ -n "$stubborn" ] || echo "$3" > "$tmp/db/global.low_power" ;;
+        'notification set_dnd priority') echo 1 > "$tmp/db/global.zen_mode" ;;
+        'notification set_dnd off') echo 0 > "$tmp/db/global.zen_mode" ;;
+        'uimode night') echo "Night mode: $(v night)" ;;
+        'uimode night '*) echo "$3" > "$tmp/db/night"; echo "Night mode: $3" ;;
+        'wifi set-scan-always-available '*) case "$3" in enabled) echo 1 ;; *) echo 0 ;; esac > "$tmp/db/global.wifi_scan_always_enabled" ;;
+        'wifi force-low-latency-mode '*) [ -z "$stubborn" ] ;;
+        'activity kill '*) echo 'MemAvailable: 2560000 kB' > "$tb_mem" ;;
+        'activity force-stop '*) ;;
+        'package list packages --user 0') echo package:com.user.app; echo package:com.game.one; echo package:com.game.onetwo ;;
+        'package path --user 0 com.game.one'|'package path --user 0 com.user.app') echo 'package:/data/app/x/base.apk' ;;
+        'package path --user 0 com.android.phone') echo 'package:/system/priv-app/x.apk' ;;
+        'game set --downscale '*) [ -n "$stubborn" ] || echo "[Name:$5 Modes: {4=[Game Mode:4,Scaling:$4,Use Angle:false]}]" > "$tmp/db/scale.$5" ;;
+        'game reset '*) rm -f "$tmp/db/scale.$3" ;;
+        'game list-configs '*) v "scale.$3" ;;
+        'game list-modes com.game.'*) echo "$3 current mode: standard, available game modes: [standard,custom]" ;;
+        'game list-modes '*) echo "Package $3 is not of game type, to use the game mode commands, it must specify game category in the manifest" ;;
+        'window size') echo 'Physical size: 720x1612'; [ ! -e "$tmp/db/override" ] || echo 'Override size: 540x1209' ;;
+        'netpolicy get restrict-background') echo "Restrict background status: $(v data)" ;;
+        'netpolicy set restrict-background '*) [ -n "$stubborn" ] || case "$4" in true) echo enabled ;; *) echo disabled ;; esac > "$tmp/db/data" ;;
+        'statusbar send-disable-flag '*) echo "$3" > "$tmp/db/shade"; [ ! -e "$tmp/leaves" ] || . "$tmp/leaves" ;;
+        'statusbar expand-'*) echo "$2" > "$tmp/db/shown" ;;
+    esac
+}
+service() { echo "service $*" >> "$tmp/calls"; echo 'Result: Parcel(NULL)'; }
+svc() { echo "svc $*" >> "$tmp/calls"; }
+nc() { return "$reach"; }
+bad() { echo "GAGAL baris $1: '$2', harusnya '$3'"; exit 1; }
+is() { [ "$1" = "$2" ] || bad "$3" "$1" "$2"; }
+has() { case "$1" in *"$2"*) ;; *) bad "$3" "$1" "$2" ;; esac; }
+# ct_fail exits: run in a subshell and keep the code.
+try() { out=$( ( "$@" ) 2>&1 ); code=$?; }
+field() { ct_status | sed -n "s/^$1: //p"; }
+
+# Unknown names, values and anything a shell could misread never reach Android.
+for bad in 'refresh 75' 'refresh 60;id' 'color 101' 'color -1' 'anim 2' 'dark yes' 'saver 1' 'dns 1.1.1.1' 'swap 0' 'swap 200' 'io $(id)' 'io Bfq' 'foo on' ' '; do
+    : > "$tmp/calls"; set -f; try ct_set ${bad:-x}; set +f
+    [ "$code" != 0 ] && [ ! -s "$tmp/calls" ] || bad 1 "$bad: $code $(cat "$tmp/calls")" ditolak
+done
+# Each control answers only after reading its value back.
+try ct_set refresh 120; is "$code$(v system.tran_refresh_mode)" 0120 2; is "$(field Layar)" 120 3
+try ct_set anim 0.5; is "$code$(v global.animator_duration_scale)" 00.5 4; is "$(field Animasi)" 0.5 5; has "$out" '0,5x' 6
+try ct_set dark on; is "$code$(field Gelap)" 0on 7; try ct_set dark off; is "$code$(field Gelap)" 0off 8
+try ct_set scan off; is "$code$(field Pindai)" 0off 9; try ct_set scan on; is "$code$(field Pindai)" 0on 10
+try ct_set bypass on; is "$code$(field Bypass)" 0on 11; try ct_set bypass off; is "$code$(field Bypass)" 0off 12
+try ct_set saver on; is "$code$(field Hemat)" 0on 13; try ct_set saver off; is "$code$(field Hemat)" 0off 14
+echo 1 > "$ct_online"; try ct_set saver on; is "$code" 1 15; has "$out" 'charger dicabut' 16; echo 0 > "$ct_online"
+stubborn=1; try ct_set refresh 60; is "$code" 1 17; try ct_set saver on; is "$code" 1 18; try ct_set anim 1; is "$code" 1 19; stubborn=
+# Kernel and SurfaceFlinger values are saved and set again at boot.
+try ct_set swap 160; is "$code$(cat "$ct_vm")$(cat "$pl_set/swap")" 0160160 20
+( echo() { case "$1" in kyber) builtin echo '[kyber] mq-deadline none' ;; *) builtin echo "$@" ;; esac; }; ct_set io kyber ) >/dev/null 2>&1; is "$?" 0 21; is "$(cat "$pl_set/io")" kyber 22; is "$(field Penjadwal)" kyber 23; is "$(field 'Penjadwal pilihan')" 'kyber mq-deadline none' 24
+try ct_set io ssg; is "$code" 1 25; is "$(cat "$pl_set/io")" kyber 26
+: > "$tmp/calls"; for c in '0 0.00' '100 1.00' '112 1.12' '140 1.40'; do ct_color ${c% *}; has "$(tail -n 1 "$tmp/calls")" "1022 f ${c#* }" 27; done
+try ct_set color 125; is "$code$(cat "$pl_set/color")" 0125 28
+echo 100 > "$ct_vm"; : > "$tmp/calls"; ct_boot; is "$(cat "$ct_vm")" 160 29; has "$(cat "$tmp/calls")" '1022 f 1.25' 30
+# DNS: an unreachable server must leave the phone as it was.
+try ct_set dns adguard; is "$code$(field DNS)" 0adguard 31; reach=1; try ct_set dns google; is "$code$(field DNS)" 1adguard 32; has "$out" 'Tidak ada yang diubah' 33
+try ct_set dns off; is "$code$(field DNS)" 0off 34; try ct_set dns auto; is "$(field DNS)" auto 35; reach=0; try ct_set dns cloudflare; is "$(field DNS)" cloudflare 36
+echo hostname > "$tmp/db/global.private_dns_mode"; echo dns.punyaku.id > "$tmp/db/global.private_dns_specifier"; is "$(field DNS)" lain 37
+
+# Do not disturb belongs to whoever switched it on.
+echo 0 > "$tmp/db/global.zen_mode"
+quiet_set on; is "$(v global.zen_mode)" 1 40; [ -e "$pl_set/undo.quiet" ] || bad 41 '' jurnal; quiet_set off; is "$(v global.zen_mode)" 0 42; [ ! -e "$pl_set/undo.quiet" ] || bad 43 jurnal ''
+echo 1 > "$tmp/db/global.zen_mode"; quiet_set on; quiet_set off; is "$(v global.zen_mode)" 1 44
+echo 0 > "$tmp/db/global.zen_mode"; quiet_set on; echo 2 > "$tmp/db/global.zen_mode"; quiet_set off; is "$(v global.zen_mode)" 2 45
+echo 0 > "$tmp/db/global.zen_mode"; quiet_set on; try ct_set quiet on; is "$code" 0 46; quiet_set off; is "$(v global.zen_mode)" 1 47; echo 0 > "$tmp/db/global.zen_mode"
+# Mobile data for the game: Android's own Data Saver, never taken over from the user.
+echo disabled > "$tmp/db/data"; data_first on; is "$(v data)" enabled 52; [ -e "$pl_set/undo.data" ] || bad 53 '' jurnal; data_first off; is "$(v data)" disabled 54; [ ! -e "$pl_set/undo.data" ] || bad 55 jurnal ''
+echo enabled > "$tmp/db/data"; data_first on; [ ! -e "$pl_set/undo.data" ] || bad 56 jurnal ''; data_first off; is "$(v data)" enabled 57; echo disabled > "$tmp/db/data"
+stubborn=1; data_first on && bad 58 '' gagal; [ ! -e "$pl_set/undo.data" ] || bad 59 jurnal ''; stubborn=
+# The phone went down in the middle of a game. RAM is empty, storage is not.
+data_first on; quiet_set on; rm -rf "$pl_run"; mkdir "$pl_run"; ( . ./module/play.sh; pl_run=$tmp/run pl_set=$tmp/set pl_proc=$tmp/proc; play_end ); is "$(v data) $(v global.zen_mode)" 'disabled 0' 59b
+# Which network: Wi-Fi first, mobile data by its route, calls over LTE do not count.
+nets() { net_now; echo "$net"; }; is "$(nets)" wifi 59c; echo down > "$pl_net/wlan0/operstate"; is "$(nets)" none 59d; echo 'ccmni2 0000000A 00000000' > "$pl_proc/net/route"; is "$(nets)" data 59e; echo up > "$pl_net/wlan0/operstate"
+# Wi-Fi: one command per change, none without a journal.
+: > "$tmp/calls"; wifi_fast off; wifi_fast on; wifi_fast on; is "$(wc -l < "$tmp/calls")" 1 48; wifi_fast off; wifi_fast off; is "$(wc -l < "$tmp/calls")" 2 49
+stubborn=1; wifi_fast on && bad 50 '' gagal; [ ! -e "$pl_run/wifi" ] || bad 51 jurnal ''; stubborn=
+
+# Overlay settings: only listed keys and values, one line per key.
+try ct_hud on; is "$code" 0 60; try ct_hud set size 120; try ct_hud set size 90; try ct_hud set items cpu,power; try ct_hud set color 0a1b2c-ffffff-101010; try ct_hud set items none; is "$code" 0 61
+is "$(sort "$pl_set/hud" | tr '\n' ' ')" 'color=0a1b2c-ffffff-101010 items=none on=1 size=90 ' 62; is "$(field 'Overlay warna')" 0a1b2c-ffffff-101010 63
+for bad in 'size 20' 'size 1000' 'size x' 'alpha 5' 'rate 100' 'capture 2' 'lock 2' 'swipes 1' 'swipes 5' 'warn on' 'items cpu,rm' 'items ,' 'color 0a1b2c' 'color 0A1B2C-ffffff-101010' 'color ../../-ffffff-101010' 'on 5' 'x y'; do try ct_hud set $bad; [ "$code" != 0 ] || bad 64 "$bad" ditolak; done
+is "$(wc -l < "$pl_set/hud")" 4 65
+# The overlay itself: started once with its arguments, checked before it is killed.
+taskset() { echo "$CLASSPATH $*" > "$tmp/started"; }
+: > "$tmp/none"; dir=$tmp; hud_start game 80 MLBB && bad 66 '' 'tanpa dex'; echo dex > "$tmp/hud.dex"
+hud_start game 80 MLBB; wait; has "$(cat "$tmp/started")" "$tmp/hud.dex 3f /system/bin/app_process" 67; has "$(cat "$tmp/started")" "-Drs4.run=$pl_run /system/bin --nice-name=rs4-hud local.rs4.hud.Hud game 80 $tmp $pl_set MLBB" 68
+sleeper() { mkdir -p "$pl_proc/$1"; printf '%s\0' "$2" > "$pl_proc/$1/cmdline"; echo "$1" > "$pl_run/hud"; }
+kill() { echo "$1" >> "$tmp/killed"; }; : > "$tmp/killed"
+sleeper 4242 rs4-hud; hud_alive || bad 69 '' hidup; hud_hide; is "$(cat "$tmp/killed")" 4242 70; [ ! -e "$pl_run/hud" ] || bad 71 catatan ''
+sleeper 4243 com.other.app; hud_hide; sleeper '1' rs4-hud; hud_hide; sleeper 'x;y' rs4-hud; hud_hide; is "$(cat "$tmp/killed")" 4242 72
+# A whole game: defaults, then everything switched off, then the guard after a crash.
+: > "$tmp/calls"; rm -f "$tmp/started" "$pl_set/wifi"; echo old > "$pl_run/ping"; play_begin 80 MLBB; wait; [ -s "$tmp/started" ] && [ -e "$pl_run/wifi" ] && [ ! -e "$pl_set/undo.quiet" ] && [ ! -e "$pl_set/undo.data" ] && [ ! -e "$pl_run/ping" ] || bad 73 '' bawaan
+play_end; [ ! -e "$pl_run/wifi" ] && [ ! -e "$pl_run/hud" ] || bad 74 sisa ''; is "$(tail -n 1 "$tmp/calls")" 'wifi force-low-latency-mode disabled' 75
+rm -f "$tmp/started"; try ct_hud off; is "$code" 0 76; try ct_set lock off; is "$code$(field 'Kunci panel')" 0off 76b; try ct_set fastwifi off; try ct_set silent on; : > "$tmp/calls"; play_begin 80 MLBB; wait; [ ! -e "$tmp/started" ] && [ ! -e "$pl_run/wifi" ] && [ -e "$pl_set/undo.quiet" ] || bad 77 '' 'hanya senyap'
+is "$(field Overlay)$(field 'Wi-Fi main')$(field 'Senyap main')" offoffon 78; ( . ./module/play.sh; pl_run=$tmp/run pl_set=$tmp/set pl_proc=$tmp/proc; play_end ); is "$(v global.zen_mode)" 0 79
+# A preference changed during a game follows at once.
+echo '10301 com.game.one 80 x' > "$pl_run/game"; try ct_set fastwifi on; [ -e "$pl_run/wifi" ] || bad 80 '' langsung; try ct_set firstdata on; is "$code$(v data)" 0enabled 80b; try ct_set firstdata off; is "$(v data) $(field 'Data main')" 'disabled off' 80c; try ct_hud on; wait; has "$out" 'Overlay tampil' 81; try ct_hud demo; is "$code" 1 82; rm "$pl_run/game"; play_end
+
+# The panel lock. It needs a game and somebody who counts the swipes.
+sleeper 4242 rs4-hud; shade() { v shade; }; rm -f "$tmp/db/shade"
+shade_lock on && bad 83 '' 'tanpa game'; is "$(shade)" null 84; echo '10301 com.game.one 80 x' > "$pl_run/game"
+shade_lock on; is "$(shade)" statusbar-expansion 85; play_watch; is "$(shade)" statusbar-expansion 86; shade_lock off; is "$(shade)" none 87; [ ! -e "$pl_run/shade" ] || bad 88 jurnal ''
+# The overlay died: the next look opens the panel again.
+shade_lock on; rm "$pl_run/hud"; play_watch; is "$(shade)" none 89; sleeper 4242 rs4-hud
+# The game ends while the lock is being asked for, at each of the two moments.
+echo 'rm -f "$tmp/leaves" "$pl_run/shade"' > "$tmp/leaves"; shade_lock on && bad 90a '' 'permainan selesai'; is "$(shade)" none 90b
+echo 'rm -f "$tmp/leaves" "$pl_run/game"' > "$tmp/leaves"; shade_lock on && bad 90c '' 'permainan selesai'; is "$(shade)" none 90d; [ ! -e "$pl_run/shade" ] || bad 90e jurnal ''
+echo '10301 com.game.one 80 x' > "$pl_run/game"
+# Opened on purpose: stays open until the user closes it, then locks again.
+looks=0; dumpsys() { looks=$(($(cat "$tmp/looks" 2>/dev/null || echo 0)+1)); echo $looks > "$tmp/looks"; if [ $looks -le 3 ]; then echo '  mCurrentFocus=Window{1 u0 NotificationShade}'; else echo '  mCurrentFocus=Window{2 u0 com.game.one/x}'; fi; }
+shade_lock on; shade_open right; is "$(v shown) $(shade) $(cat "$tmp/looks")" 'expand-settings statusbar-expansion 5' 90f; rm "$tmp/looks"
+# The game ended meanwhile: the panel stays free.
+sleep() { rm -f "$pl_run/shade"; }; shade_open left; is "$(v shown) $(shade)" 'expand-notifications none' 90g; sleep() { :; }
+# Switched off by hand in the middle of a game: with the overlay gone as well, nobody is left.
+try ct_set lock on; is "$code" 0 90h; shade_lock on; try ct_hud off; [ -e "$pl_run/hud" ] || bad 90h '' 'overlay tetap menghitung'; try ct_set lock off; is "$(shade)" none 90i; [ ! -e "$pl_run/hud" ] || bad 90j overlay ''
+rm "$pl_run/game"; try ct_hud on; try ct_set lock on; is "$(field 'Kunci panel') $(field Overlay)" 'on on' 90k; play_end; dumpsys() { :; }
+
+# Buttons of the overlay end with the whole state.
+echo 1 > "$tmp/db/secure.transsion_game_function_mode"; is "$(ct_play | tr '\n' ' ')" 'mode=1 bypass=off quiet=off wifi=off lock=on net=wifi ' 90
+is "$(ct_play mode 2 | tr '\n' ' ')" 'Mode Performa mode=2 bypass=off quiet=off wifi=off lock=on net=wifi ' 91; has "$(ct_play wifi on)" wifi=on 92; ct_play wifi off >/dev/null
+echo down > "$pl_net/wlan0/operstate"; is "$(ct_play data on | tail -n 2 | tr '\n' ' ')" 'net=data data=on ' 92b; has "$(ct_play data off)" data=off 92c; is "$(ct_play lock off | tail -n 3 | head -n 1)" lock=off 92d; ct_play lock on >/dev/null; echo up > "$pl_net/wlan0/operstate"
+try ct_play mode 3; is "$code" 2 93; try ct_play mode '1;id'; is "$code" 2 94; try ct_play reboot; is "$code" 2 95; echo 3 > "$tmp/db/secure.transsion_game_function_mode"; is "$(ct_play | head -n 1)" mode=2 96
+echo 'MemAvailable: 2048000 kB' > "$tb_mem"; is "$(ct_play clean now | head -n 1)" '2 ditutup • RAM +500 MB' 97
+# Games and their resolution. It belongs to one game: never to the screen, never to
+# another app, and the uninstaller knows whom to put back.
+all() { ct_games | tr '\n' '|'; }
+is "$(all)" 'Layar asli: 720x1612|Game: com.game.one 100 1|' 100; try ct_scale com.game.one 80; is "$code$(cat "$pl_set/scaled")" 0com.game.one 101; is "$(all)" 'Layar asli: 720x1612|Game: com.game.one 80 1|' 102
+try ct_scale com.game.one 70; is "$(cat "$pl_set/scaled")" com.game.one 102b; try ct_scale com.game.one 100; is "$(all)" 'Layar asli: 720x1612|Game: com.game.one 100 1|' 103; [ ! -s "$pl_set/scaled" ] || bad 103b "$(cat "$pl_set/scaled")" kosong
+: > "$tmp/calls"; for app in com.user.app com.android.phone com.android.systemui; do try ct_scale $app 60; is "$code" 1 103c; has "$out" 'hanya untuk game' 103d; done; grep -qE 'game (set|reset)|window|density' "$tmp/calls" && bad 103e "$(cat "$tmp/calls")" 'tidak ada perubahan'
+stubborn=1; try ct_scale com.game.one 90; is "$code" 1 103f; stubborn=; : > "$tmp/db/override"; has "$(all)" 'Layar diubah: 540x1209' 103g; rm "$tmp/db/override"
+for bad in 'com.game.one 85' 'com.game.one 50;id' '-x 80' 'nodots 80' 'a.b/c 80'; do : > "$tmp/calls"; try ct_scale $bad; [ "$code" != 0 ] && [ ! -s "$tmp/calls" ] || bad 104 "$bad" ditolak; done
+# Stopping an app: the user's own ones, never this page's host.
+try ct_stop com.user.app; is "$code" 0 110; for bad in com.android.phone com.resukisu.resukisu com.tidak.ada '--user'; do : > "$tmp/calls"; try ct_stop $bad; [ "$code" != 0 ] && ! grep -q force-stop "$tmp/calls" || bad 111 "$bad" ditolak; done
+: > "$tmp/calls"; try ct_power restart; try ct_power recovery; try ct_power off; is "$(tr '\n' ' ' < "$tmp/calls")" 'svc power reboot svc power reboot recovery svc power shutdown ' 112; try ct_power 'recovery;id'; is "$code" 2 113
+echo "Control OK"

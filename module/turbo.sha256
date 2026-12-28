@@ -1,0 +1,4 @@
+10756c855e2cac98be49578f4c4c1cc76d1945a8cf17370b0ccedbc0ebf77e8a  /vendor/bin/thermal_core
+7743767fab4620d11dd8388f0f48347c852700c8273ff3e1520f9e371abd5ec7  /vendor/bin/thermal_intf
+53927189abb0dac08971e774547e1490dfbcfad42bc9db62288171f7a3b757be  /vendor/etc/thermal/thermal.conf
+23f1feedfb75b428ddefada250a5dde24b948606ac4a439430dbb148361b4a14  /vendor/etc/thermal/thermal_policy_08.conf

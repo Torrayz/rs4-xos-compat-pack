@@ -1,0 +1,77 @@
+package local.rs4.hud;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Shader;
+import android.os.Handler;
+import android.os.Looper;
+import java.io.File;
+import java.io.FileOutputStream;
+
+/** Draws every view into one PNG, without a layer: Preview OUT SETTINGS [note]. */
+public final class Preview {
+    public static void main(String[] args) throws Exception {
+        Looper.prepareMainLooper();
+        Hud.fonts();
+        Config config = new Config(args[1]);
+        config.refresh();
+        Style style = new Style(config, 2);
+        Sensors now = new Sensors("/nothing", 0);
+        now.fps = 118; now.goal = 120; now.gpu = 71; now.gpuMhz = 754; now.chip = 62; now.board = 45; now.battery = 38;
+        int[] load = {42, 31, 28, 44, 22, 35, 18, 76, 64};
+        System.arraycopy(load, 0, now.load, 0, 9);
+        now.level = 56; now.watts = -2.13f; now.ramFree = 3280; now.ramTotal = 7692; now.bigMhz = 2200; now.littleMhz = 2000;
+        Stats stats = new Stats();
+        for (int i = 0; i < 60; i++) stats.add(i > 38 && i < 44 ? 84 + i - 38 : 114 + (i * 7) % 7, 120, 1);
+        Controls controls = new Controls("", new Handler(Looper.myLooper()), null);
+        controls.mode = 2; controls.wifi = controls.lock = true;
+        now.ping = 38; now.minutes = 214;
+        if (args.length > 2) controls.note = args[2];
+        Bitmap all = Bitmap.createBitmap(1640, 860, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(all);
+        Paint sky = new Paint();
+        sky.setShader(new LinearGradient(0, 0, 1640, 860, 0xff2c6e58, 0xff7a4b2a, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, 1640, 860, sky);
+        int y = 20;
+        for (int side = 0; side < 2; side++) for (int view = 0; view < 2; view++) {
+            Chip chip = new Chip(style, now, view, side);
+            put(canvas, side == 0 ? 0 : 460 - chip.width(), y + view * 90, chip.width(), chip.height(), chip, null);
+        }
+        now.fps = 92; put(canvas, 20, 220, 0, 0, new Chip(style, now, 1, 0), null);
+        now.fps = 61; put(canvas, 20, 310, 0, 0, new Chip(style, now, 1, 0), null);
+        now.fps = 118;
+        Panel flat = new Panel(style, now, stats, controls, "MLBB", true, 0);
+        flat.seconds = 761; flat.refresh = 120;
+        put(canvas, 20, 370, (int) style.px(Panel.unitsWide(true)), (int) style.px(Panel.unitsHigh(true)), null, flat);
+        Controls away = new Controls("", new Handler(Looper.myLooper()), null);
+        away.mode = 1; away.mobile = away.data = away.quiet = true;
+        Panel tall = new Panel(style, now, stats, away, "Free Fire MAX", false, 1);
+        tall.seconds = 4210; tall.refresh = 120; tall.pinned = true;
+        put(canvas, 960, 20, (int) style.px(Panel.unitsWide(false)), (int) style.px(Panel.unitsHigh(false)), null, tall);
+        String[][] notes = {{Note.LOCK, "Panel terkunci · usap 2x lagi untuk membuka"}, {Note.BATTERY, "Baterai 15% · cukup sekitar 45 m"}, {Note.HEAT, "Baterai 47° · terlalu panas, istirahat dulu"}};
+        int[] colors = {config.accent, Style.WARM, Style.HOT};
+        for (int i = 0; i < notes.length; i++) {
+            Note note = new Note(new Handler(Looper.myLooper()));
+            int width = note.set(style, 1500, notes[i][0], notes[i][1], colors[i]);
+            Bitmap one = Bitmap.createBitmap(width, Math.round(style.px(Note.HIGH)), Bitmap.Config.ARGB_8888);
+            note.paint(new Canvas(one));
+            canvas.drawBitmap(one, 480, 20 + i * 90, null);
+        }
+        try (FileOutputStream out = new FileOutputStream(new File(args[0]))) {
+            all.compress(Bitmap.CompressFormat.PNG, 100, out);
+        }
+        System.out.println("drawn");
+        System.exit(0);
+    }
+
+    private static void put(Canvas canvas, int x, int y, int width, int height, Chip chip, Panel panel) {
+        if (width == 0) { width = chip.width(); height = chip.height(); }
+        Bitmap one = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        Canvas own = new Canvas(one);
+        if (chip != null) chip.paint(own); else panel.paint(own);
+        canvas.drawBitmap(one, x, y, null);
+    }
+}

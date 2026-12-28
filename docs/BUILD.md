@@ -1,0 +1,97 @@
+# Membangun dan menguji
+
+Semuanya bisa dikerjakan di HP lewat Termux. Tidak ada langkah yang butuh PC.
+
+## Modul
+
+```sh
+pkg install git zip unzip
+bash build.sh
+```
+
+Hasilnya ada di `out/`: ZIP modul dan `SHA256SUMS`. Tanggal, urutan, dan izin berkas dikunci, jadi sumber yang sama selalu
+menghasilkan ZIP yang sama. Bandingkan dengan `SHA256SUMS` di halaman rilis. `build.sh` berhenti kalau sumber overlay lebih
+baru dari `hud.dex`, atau kalau versi di `update.json` berbeda dari `module.prop`.
+
+## Overlay
+
+```sh
+pkg install ecj dx
+bash hud/build.sh
+```
+
+`hud/stubs` hanya berisi tanda tangan kelas tersembunyi Android untuk kompilasi dan tidak pernah ikut ke `hud.dex`.
+
+## Profil panas
+
+`module/rs4_game.conf` dan `rs4_lite.conf` dibuat ulang dari profil game vendor yang ada di HP, bukan disalin ke repo ini:
+
+```sh
+pkg install bun
+bun tools/thermal-profile.js
+```
+
+## Modul kernel
+
+Lihat [kernel/pageowner](../kernel/pageowner).
+
+## Uji tanpa root dan tanpa mengubah HP
+
+```sh
+bash tests/run.sh
+```
+
+| Berkas | Yang diuji |
+| --- | --- |
+| `settings.sh` | Semua kontrol, kunci panel, resolusi khusus game, dan pemulihan setelah HP mati mendadak |
+| `games.sh` | Unity, Unreal, mesin tak dikenal, dan game Android biasa dikenali dan dibantu dengan cara yang sama |
+| `turbo.sh` | Batas panas, cadangan RAM, batas bawah GPU, voice changer, riwayat match |
+| `bridge.sh` | Bypass charging: menyambung, melepas, mencoba lagi, dan tidak merebut jeda milik XOS |
+| `cpu.sh` | Pergantian governor dan pemulihannya, termasuk saat gagal di tengah |
+| `boot.sh` | Pengaman boot: dua boot gagal mematikan modul, restart biasa tidak |
+| `apps.sh`, `engine.sh`, `tracer.sh` | Penyiapan aplikasi, boot image, dan modul kernel |
+| `hud.sh` | Pembacaan sensor, ping, sisa waktu, peringatan, dan hitungan usapan |
+| `ui.js` | Seluruh WebUI, tiga putaran. Membaca jawaban asli HP lewat root, semua penulisan disimulasikan |
+
+## Uji di HP sungguhan
+
+Perlu root, layar menyala, dan tidak ada game yang berjalan. Dua yang pertama berlangsung di layar virtual yang tidak terlihat.
+
+```sh
+mkdir -p ~/uji
+bash hud/build.sh test ~/uji
+su -c "sh tests/screen.sh $HOME/uji"
+
+pkg install aapt openssl-tool
+bash tests/game/build.sh ~/uji
+su -c "sh tests/newgame.sh /data/adb/modules/rs4_compat_pack $HOME/uji"
+su -c "sh tests/live.sh $HOME/uji"
+```
+
+- `screen.sh`: overlay sungguhan dengan sentuhan sungguhan, termasuk geser, lempar, panel, dan kunci usapan.
+- `newgame.sh`: memasang game buatan sendiri dengan mesin yang namanya tidak dikenal siapa pun, lalu memastikan game itu
+  mendapat prioritas, mode Performa, overlay, kunci panel, dan catatan riwayat. Mesin gaming lalu dimatikan paksa di tengah
+  game, dan penjaganya harus mengembalikan semuanya. Setelah itu game dicopot lagi.
+- `live.sh`: kunci panel terhadap panel notifikasi XOS yang asli, di layar HP selama sekitar 40 detik.
+- `start.sh`: kedua proses latar dari paket yang belum dipasang.
+
+## Gambar dokumentasi
+
+Gambar di `docs/preview` digambar oleh kode overlay dan WebUI yang asli dengan data contoh dari `tools/demo-action.sh`:
+
+```sh
+mkdir -p ~/uji ~/gambar
+bash hud/build.sh test ~/uji
+su -c "sh tools/shots.sh $HOME/uji $HOME/gambar"
+```
+
+## Memasang hasil build tanpa restart
+
+Untuk pengembangan di HP yang modulnya sudah aktif:
+
+```sh
+su -c "sh tools/live-update.sh $PWD/out/RS4-XOS-Compatibility-Pack-v3.1.zip"
+```
+
+Versi lama disimpan, dan dikembalikan sendiri kalau mesin baru tidak mau berjalan. Bagian yang hanya dibaca saat boot
+berlaku setelah restart berikutnya.
