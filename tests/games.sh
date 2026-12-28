@@ -52,6 +52,11 @@ mode=2 xarena=0; read_after=0; check; is "$(nice 80 82) $(cat "$run/last_mode")"
 thr 80 90 UnityGfxDeviceW -2 10; rm -r "$proc/80/task/84"; draw 90 80 0; check 2>/dev/null; is "$active $(nice 80 90) $(nice 80 82) $(grep -c begin "$tmp/did")" '80 -6 -6 1' 10
 # Nothing is drawn for a moment, then again: priorities stay with the game.
 draw; check; is "$active" 80 11; draw 90 80 0; check; is "$(nice 80 90)" -6 12
+# The notification panel over the game: the session waits, its priorities stay.
+echo /foreground > "$proc/80/cpuset"; draw; check; is "$active $delay $(nice 80 90) $(grep -c pause "$tmp/did")" '80 1 -6 0' 12b; [ -s "$run/game" ] || bad 12c '' game
+echo /top-app > "$proc/80/cpuset"; draw 90 80 0; check; is "$active $(grep -c begin "$tmp/did")" '80 1' 12d
+# The same group without being on top means that another app has taken over.
+echo /foreground > "$proc/80/cpuset"; state='3 (FGS)'; draw; check; is "$active|$(grep -c pause "$tmp/did")" '|1' 12e; state='2 (TOP)'; echo /top-app > "$proc/80/cpuset"; draw 90 80 0; check; is "$active" 80 12f
 # In the background: everything is back the way it was.
 echo /background > "$proc/80/cpuset"; draw; check; is "$active|$(nice 80 80) $(nice 80 82) $(nice 80 83) $(nice 80 90)" '|-10 0 0 -2' 13; [ ! -e "$run/game" ] || bad 14 game ''; is "$(tail -n 1 "$tmp/did")" pause 15; gone 80
 

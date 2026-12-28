@@ -51,6 +51,13 @@ foreground() {
         [ "$(<"$light")" -gt 0 ]
 }
 
+# The player looks at the notification panel. XOS takes the game out of the top
+# group for that long, but it is still the app on top and comes straight back.
+peeking() {
+    is_game "$1" && [ "$(<"$proc/$1/cpuset")" = /foreground ] && [ "$(<"$light")" -gt 0 ] &&
+        [ "$(cmd activity get-uid-state "${apps##*_}" </dev/null)" = '2 (TOP)' ]
+}
+
 # Read only the named process's threads. Strip comm first (it can contain
 # spaces). Original stat fields 14,15,19,22,41: CPU ticks, nice, birth, policy.
 thread() {
@@ -326,6 +333,14 @@ check() {
                 roles
             fi
             sync_panel render
+            return
+        fi
+        if peeking "$active"; then
+            # Nothing to hurry for meanwhile. The overlay and the lock stay.
+            delay=1
+            [ "$cpu_state" != max ] || cpu_restore
+            latency_release
+            gpu_floor off
             return
         fi
         restore

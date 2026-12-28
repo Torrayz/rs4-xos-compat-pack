@@ -26,8 +26,8 @@ import android.view.SurfaceControl;
 final class Layer {
     interface Client {
         void paint(Canvas canvas);
-        /** x and y are relative to the layer, rawX and rawY to the screen. */
-        void touch(int action, float x, float y, float rawX, float rawY);
+        /** x and y are relative to the layer, rawX and rawY to the screen. time: when it happened, as in uptimeMillis(). */
+        void touch(int action, float x, float y, float rawX, float rawY, long time);
     }
 
     /** What a layer does with touches: let them pass, take them, take and hear about others, only look on. */
@@ -112,7 +112,7 @@ final class Layer {
                 try {
                     if (event instanceof MotionEvent) {
                         MotionEvent motion = (MotionEvent) event;
-                        client.touch(motion.getActionMasked(), motion.getX(), motion.getY(), motion.getRawX(), motion.getRawY());
+                        client.touch(motion.getActionMasked(), motion.getX(), motion.getY(), motion.getRawX(), motion.getRawY(), motion.getEventTime());
                     }
                 } finally {
                     finishInputEvent(event, true);

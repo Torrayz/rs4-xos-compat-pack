@@ -143,6 +143,9 @@ Semua diukur di satu HP, jadi angka di HP lain bisa berbeda. Cara ukurnya ada di
 | --- | --- |
 | Boot, dari logo sampai siap | sekitar 155 detik → 41 detik |
 | Biaya kernel per halaman RAM, inti besar | 2.957 → 2.043 ns (−31%) |
+| Kunci panel terhadap panel XOS asli | satu dan dua usapan tertahan, tiga usapan membuka 5 dari 5 kali |
+| Terkunci lagi setelah panel ditutup | 0,8 sampai 1,5 detik |
+| Tambahan waktu boot dari pengaman boot | sekitar 0,06 detik |
 | Beban overlay di luar game | sekitar 0,9% satu inti kecil |
 | Membaca ping | 1,4 ms CPU tiap 5 detik, cocok dengan `ss` |
 | Memuat Beranda WebUI sampai lengkap | 1,6 → 0,6 detik (v3.0 → v3.1) |

@@ -119,6 +119,9 @@ shade_open() {
     [ "$1" != right ] || what=expand-settings
     shade_flag none
     cmd statusbar "$what" </dev/null >/dev/null 2>&1
+    # The way in when it matters: make sure of it, and ask once more if need be.
+    sleep 0.6
+    shade_shown || cmd statusbar "$what" </dev/null >/dev/null 2>&1
     while [ -e "$pl_run/shade" ] && [ "$count" -lt 300 ]; do
         sleep 1
         count=$((count+1))

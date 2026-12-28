@@ -103,8 +103,13 @@ shell sampai dilepas atau HP dinyalakan ulang.
   salinan sentuhan, dan game tetap menerima aslinya.
 - `SPY` tanpa `TRUSTED_OVERLAY` membuat `InputDispatcher` menghentikan seluruh sistem. Karena itu kedua tanda selalu dikirim
   bersamaan, dan angkanya dicocokkan dengan `android.os.InputConfig` milik HP. Kalau berbeda, kunci panel tidak dipakai.
-- Selama panel terbuka, kunci tidak dipasang, karena memasangnya akan menutup panel. Setelah ditutup, kunci kembali dalam
-  sekitar 1 detik. Di atas layar kunci XOS menjeda gamenya, jadi sesi dan kuncinya tersambung lagi setelah sekitar 4 detik.
+- Panel dibuka 120 ms setelah jari terangkat. Sistem mengikuti usapan yang sama, dan di HP ini panel yang dibuka selagi jari
+  masih menempel pernah tidak jadi terbuka. Kalau setelah 0,6 detik panelnya belum tampil, permintaannya diulang sekali.
+- Selama panel terbuka, kunci tidak dipasang, karena memasangnya akan menutup panel. XOS memindahkan game dari grup
+  `top-app` ke `foreground`, tetapi statusnya tetap `TOP`, jadi sesi dan overlay dipertahankan. CPU sementara kembali biasa.
+- Diuji di layar asli dengan usapan 100, 200, 350 dan 600 ms di sisi kiri serta 150 ms di sisi kanan: 5 dari 5 terbuka, dan
+  terkunci lagi 766 sampai 1.504 ms setelah ditutup. Di atas layar kunci XOS menjeda gamenya, jadi di sana sesinya terputus
+  dan tersambung lagi setelah sekitar 4 detik.
 - Memasang dan melepas bisa terjadi bersamaan saat game ditutup. Setelah memasang, catatan dan status game diperiksa lagi,
   dan mesin gaming melepas sekali lagi setelah game dinyatakan selesai. Kedua urutan diuji di `tests/settings.sh`.
 
@@ -178,7 +183,8 @@ dicoba sekali saja.
 `bootguard.sh early` dijalankan paling awal di `post-fs-data.sh`. Catatan dinaikkan dan disimpan ke penyimpanan sebelum hal lain.
 `bootguard.sh settled` menghapusnya kalau `system_server` masih proses yang sama 60 detik setelah boot selesai. Pada percobaan
 ketiga setelah dua kegagalan, berkas `disable` dibuat dan `initrc` disusun ulang tanpa modul ini. Restart yang diminta pengguna
-dikenali dari `sys.powerctl`.
+dikenali dari `sys.powerctl`. Menurut log dua boot, `post-fs-data.sh` selesai dalam 1,46 detik dengan pengaman ini dan 1,40
+detik tanpanya.
 
 ## WebUI
 

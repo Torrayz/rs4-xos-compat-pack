@@ -68,7 +68,7 @@ public final class Hud implements Runnable, Controls.Listener, Shade.Listener {
         age = demo ? 0 : stats.resume(new File(RUN, "trace"));
         controls = new Controls(args[2] + "/control.sh", handler, this);
         note = new Note(handler);
-        shade = new Shade(controls, config, this);
+        shade = new Shade(controls, config, handler, this);
         if (args[4].indexOf('.') > 0) readName(args[4]);
     }
 
@@ -242,8 +242,7 @@ public final class Hud implements Runnable, Controls.Listener, Shade.Listener {
                 chip.paint(canvas);
             }
 
-            @Override public void touch(int action, float x, float y, float rawX, float rawY) {
-                long now = SystemClock.uptimeMillis();
+            @Override public void touch(int action, float x, float y, float rawX, float rawY, long now) {
                 if (action == MotionEvent.ACTION_DOWN) {
                     smallMove.stop();
                     held = true;
@@ -352,7 +351,7 @@ public final class Hud implements Runnable, Controls.Listener, Shade.Listener {
                 panel.paint(canvas);
             }
 
-            @Override public void touch(int action, float x, float y, float rawX, float rawY) {
+            @Override public void touch(int action, float x, float y, float rawX, float rawY, long time) {
                 Hud.this.used = SystemClock.uptimeMillis();
                 if (action == MotionEvent.ACTION_OUTSIDE) {
                     if (!pinned) shut();

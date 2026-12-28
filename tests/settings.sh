@@ -131,7 +131,9 @@ echo 'rm -f "$tmp/leaves" "$pl_run/game"' > "$tmp/leaves"; shade_lock on && bad 
 echo '10301 com.game.one 80 x' > "$pl_run/game"
 # Opened on purpose: stays open until the user closes it, then locks again.
 looks=0; dumpsys() { looks=$(($(cat "$tmp/looks" 2>/dev/null || echo 0)+1)); echo $looks > "$tmp/looks"; if [ $looks -le 3 ]; then echo '  mCurrentFocus=Window{1 u0 NotificationShade}'; else echo '  mCurrentFocus=Window{2 u0 com.game.one/x}'; fi; }
-shade_lock on; shade_open right; is "$(v shown) $(shade) $(cat "$tmp/looks")" 'expand-settings statusbar-expansion 5' 90f; rm "$tmp/looks"
+shade_lock on; : > "$tmp/calls"; shade_open right; is "$(v shown) $(shade) $(cat "$tmp/looks") $(grep -c 'statusbar expand' "$tmp/calls")" 'expand-settings statusbar-expansion 5 1' 90f; rm "$tmp/looks"
+# The system ignored the first call: asked a second time, not more often.
+echo 90 > "$tmp/looks"; : > "$tmp/calls"; shade_open left; is "$(shade) $(grep -c 'statusbar expand-notifications' "$tmp/calls")" 'statusbar-expansion 2' 90f2; rm "$tmp/looks"
 # The game ended meanwhile: the panel stays free.
 sleep() { rm -f "$pl_run/shade"; }; shade_open left; is "$(v shown) $(shade)" 'expand-notifications none' 90g; sleep() { :; }
 # Switched off by hand in the middle of a game: with the overlay gone as well, nobody is left.

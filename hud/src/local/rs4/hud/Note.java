@@ -63,7 +63,7 @@ final class Note implements Layer.Client {
         style.write(canvas, text, style.px(35), high / 2 + style.px(size * .36f), size, Style.MEDIUM, Style.TEXT, Paint.Align.LEFT);
     }
 
-    @Override public void touch(int action, float x, float y, float rawX, float rawY) {
+    @Override public void touch(int action, float x, float y, float rawX, float rawY, long time) {
     }
 
     private void leave() {

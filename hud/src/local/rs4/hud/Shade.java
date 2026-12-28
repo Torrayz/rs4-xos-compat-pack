@@ -1,6 +1,9 @@
 package local.rs4.hud;
 
+import android.os.Handler;
 import android.os.SystemClock;
+import android.util.Log;
+import android.view.MotionEvent;
 
 /**
  * The lock of the notification panel. Android itself keeps the panel shut; this
@@ -15,19 +18,25 @@ final class Shade implements Layer.Client {
 
     /** Height of the strip and length of a swipe, in dp. */
     private static final int EDGE = 30, FAR = 44;
+    /** Between the finger leaving the screen and the panel opening, in ms. */
+    private static final int SETTLE = 120;
     private static final boolean ABLE = Layer.canSpy();
     private final Controls controls;
     private final Config config;
+    private final Handler handler;
     private final Listener listener;
     private Swipes swipes;
     private Layer strip;
     private int wide;
     private boolean locked, asking, open;
     private long retry;
+    /** The side of the last swipe, while its finger is still down. */
+    private String side;
 
-    Shade(Controls controls, Config config, Listener listener) {
+    Shade(Controls controls, Config config, Handler handler, Listener listener) {
         this.controls = controls;
         this.config = config;
+        this.handler = handler;
         this.listener = listener;
     }
 
@@ -61,22 +70,32 @@ final class Shade implements Layer.Client {
     @Override public void paint(android.graphics.Canvas canvas) {
     }
 
-    @Override public void touch(int action, float x, float y, float rawX, float rawY) {
+    @Override public void touch(int action, float x, float y, float rawX, float rawY, long time) {
         if (!locked || open) return;
-        int count = swipes.touch(action, rawX, rawY, SystemClock.uptimeMillis());
-        if (count == 0) return;
-        if (count < config.swipes) {
-            listener.again(config.swipes - count);
-            return;
-        }
-        String side = swipes.x < wide / 2f ? "left" : "right";
+        int count = swipes.touch(action, rawX, rawY, time);
+        if (count >= config.swipes) side = swipes.x < wide / 2f ? "left" : "right";
+        else if (count > 0) listener.again(config.swipes - count);
+        // The system follows the same finger. A panel that opens underneath it is
+        // taken for the end of that swipe and closed again: wait until it is gone.
+        if (side == null || action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL) return;
+        final String where = side;
+        side = null;
         swipes.reset();
         open = true;
+        handler.postDelayed(new Runnable() {
+            @Override public void run() {
+                open(where);
+            }
+        }, SETTLE);
+    }
+
+    private void open(String where) {
+        Log.i("RS4Hud", "Notification panel opened from the " + where);
         // The script stays until the panel is closed again, then it has locked it.
         controls.call(new Controls.Answer() {
             @Override public void come(String text, boolean good) {
                 open = false;
             }
-        }, "shade", "open", side);
+        }, "shade", "open", where);
     }
 }
