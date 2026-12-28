@@ -58,6 +58,28 @@ layarnya. ROM ini tidak pernah memberi tahu, jadi yang dijaga selalu dua sisi un
 
 Kembali ke bawaan begitu game ditutup. Sakelarnya tidak muncul di RS4 dengan layar jenis lain, yang chip-nya berbeda.
 
+## Widget beranda
+
+<img src="preview/widget.webp" alt="Widget beranda" width="430" align="right">
+
+1. Buka WebUI → **Tema → Widget beranda**, pilih ukuran, lalu **Pasang di beranda**.
+2. Launcher menampilkan jendela kecil. Ketuk **Tambahkan**.
+3. Tekan lama widgetnya untuk memindah atau mengubah ukuran. Isinya menyesuaikan.
+
+| Bagian | Isi | Kalau diketuk |
+| --- | --- | --- |
+| Baterai | Persen, daya, sisa waktu biasa, dan sisa waktu kalau dipakai main | Buka dashboard |
+| Suhu dan RAM | Baterai, chip, RAM bebas | Buka Monitor |
+| Match terakhir | FPS rata-rata, game, lama main, grafik | Buka Gaming |
+| Tombol | Overlay FPS, kunci panel, bypass, tutup aplikasi latar | Langsung dikerjakan |
+
+- **Latar kaca** mengambil warna wallpaper di belakang kartunya. Setelah ganti wallpaper, warnanya menyusul beberapa
+  detik sesudah kamu kembali ke beranda. Wallpaper bergerak memakai latar pekat.
+- **Sisa waktu** adalah rata-rata pemakaianmu, termasuk saat HP tidur. Hari pertama masih kasar.
+- **Ikon RS4** di laci aplikasi membuka dashboard langsung.
+- Kalau tertulis "Modul tidak menjawab", modulnya nonaktif atau HP belum selesai menyala.
+- **Hapus** di halaman yang sama mencopot widget beserta aplikasinya.
+
 ## Saran dari match terakhir
 
 Setelah match minimal 3 menit, buka **Gaming**. Kartu ini membaca penyebab FPS turun lalu memberi **satu** langkah saja,

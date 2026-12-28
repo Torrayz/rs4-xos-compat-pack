@@ -12,8 +12,8 @@
 </p>
 
 Modul KernelSU untuk **itel RS4 (`itel-S666LN`) dengan ROM port XOS 17**. Isinya mode performa yang mengikuti XArena
-untuk **semua game**, overlay FPS, kunci panel notifikasi saat main, dan perbaikan fitur XOS yang rusak di port ini:
-NFC, TranCharge 45 W, batas pengisian, bypass charging, dan voice changer. Semuanya diatur dari satu WebUI.
+untuk **semua game**, overlay FPS, kunci panel notifikasi saat main, widget beranda, dan perbaikan fitur XOS yang rusak di
+port ini: NFC, TranCharge 45 W, batas pengisian, bypass charging, dan voice changer. Semuanya diatur dari satu WebUI.
 
 > [!CAUTION]
 > **DWYOR: Do With Your Own Risk.** Modul ini berjalan sebagai root. Kamu sendiri yang bertanggung jawab atas HP, data,
@@ -30,13 +30,15 @@ NFC, TranCharge 45 W, batas pengisian, bypass charging, dan voice changer. Semua
 
 <p align="center"><img src="docs/preview/halaman.webp" alt="Tiga halaman panel overlay: FPS, Kondisi, dan Alat" width="100%"></p>
 
+<p align="center"><img src="docs/preview/widget.webp" alt="Widget beranda dalam beberapa ukuran dan palet warna" width="100%"></p>
+
 | Beranda | Overlay dan kunci panel | Saran dari match |
 | :---: | :---: | :---: |
 | <img src="docs/preview/beranda.webp" alt="Beranda: baterai, suhu, beban, kontrol cepat" width="250"> | <img src="docs/preview/gaming.webp" alt="Gaming: overlay FPS dan kunci panel notifikasi" width="250"> | <img src="docs/preview/saran.webp" alt="Gaming: saran dan perbandingan sebelum sesudah" width="250"> |
 | **Kontrol** | **Monitor** | **Tema** |
 | <img src="docs/preview/kontrol.webp" alt="Kontrol: profil, layar, CPU harian" width="250"> | <img src="docs/preview/monitor.webp" alt="Monitor: grafik beban, suhu, daya, inti CPU" width="250"> | <img src="docs/preview/tema.webp" alt="Tema: 16 palet, mode, dan latar" width="250"> |
 
-Angka di gambar adalah data contoh, dan latar game di gambar pertama dibuat untuk dokumentasi ini.
+Angka di gambar adalah data contoh. Latar game dan wallpaper di gambar dibuat untuk dokumentasi ini.
 
 ## Yang didapat
 
@@ -45,6 +47,7 @@ Angka di gambar adalah data contoh, dan latar game di gambar pertama dibuat untu
 | **Semua game** | Game apa pun yang terdaftar di XArena atau berkategori game langsung dikenali, termasuk yang baru dipasang. Mode Hemat, Seimbang, dan Performa mengikuti XArena |
 | **Overlay FPS** | Hanya angka di tepi, versi mini, atau panel kecil tiga halaman: grafik FPS, kondisi HP, dan alat yang tidak ada di XArena |
 | **Kunci panel** | Usapan tak sengaja dari atas tidak membuka notifikasi. Darurat? Usap 2, 3, atau 4 kali beruntun |
+| **Widget beranda** | Baterai, suhu, RAM, match terakhir, dan tombol cepat di beranda. Latarnya kaca buram dari wallpapermu, warnanya ikut palet. Bawaannya tidak terpasang |
 | **Anti salah sentuh** | Telapak di sisi layar diabaikan chip sentuh saat HP mendatar. Punya XArena tidak sampai ke chip di RS4. Bawaannya mati |
 | **Saran match** | Membaca penyebab FPS turun, memberi satu langkah, lalu membandingkan hasil sebelum dan sesudahnya |
 | **Resolusi game** | Per game, memakai fitur resmi Android. Layar HP dan aplikasi lain tidak ikut berubah |
@@ -72,11 +75,11 @@ Magisk dan APatch tidak didukung. Kalau satu saja berbeda, pemasang berhenti tan
 ## Pasang
 
 1. Cadangkan data penting, dan pastikan kamu bisa masuk ke Fastboot atau Recovery.
-2. Unduh `RS4-XOS-Compatibility-Pack-v3.2.zip` dari [halaman rilis](https://github.com/Torrayz/rs4-xos-compat-pack/releases/latest).
+2. Unduh `RS4-XOS-Compatibility-Pack-v3.3.zip` dari [halaman rilis](https://github.com/Torrayz/rs4-xos-compat-pack/releases/latest).
    Jangan memakai `Source code (zip)` dari GitHub, itu bukan modul.
 3. Cocokkan sidik berkasnya dengan `SHA256SUMS` di halaman rilis:
    ```sh
-   sha256sum RS4-XOS-Compatibility-Pack-v3.2.zip
+   sha256sum RS4-XOS-Compatibility-Pack-v3.3.zip
    ```
 4. Buka ReSukiSU → **Modul** → **Pasang**, lalu pilih ZIP itu.
 5. Restart, buka kunci HP, lalu tunggu sekitar satu menit.
@@ -138,6 +141,19 @@ Karena sudah ada di XArena, dan dua tombol untuk satu hal hanya membingungkan. P
 dimiliki XArena. Fitur XArena mana yang benar-benar jalan di RS4 dirangkum di [docs/XARENA.md](docs/XARENA.md).
 </details>
 
+<details><summary><b>Widgetnya bikin berat atau boros?</b></summary>
+
+Tidak saat main dan tidak saat layar mati: di dua keadaan itu ia berhenti total, tanpa pengecekan berkala. Ia baru bekerja saat
+beranda tampil. Yang tidak memasangnya tidak mendapat proses tambahan apa pun. Angkanya ada di [Hasil uji](#hasil-uji).
+</details>
+
+<details><summary><b>Kenapa widget perlu aplikasi tambahan?</b></summary>
+
+Karena Android hanya menerima widget dari aplikasi. Aplikasinya bernama RS4, sekitar 0,1 MB, tidak meminta izin apa pun, dan
+tidak punya akses root. Tombolnya hanya mengirim permintaan dari daftar tetap, dan modul yang mengerjakannya. Ikut dicopot
+kalau modul dihapus.
+</details>
+
 <details><summary><b>FPS pasti naik?</b></summary>
 
 Tidak ada yang bisa menjanjikan itu. Kalau penyebabnya GPU penuh, resolusi game biasanya paling berpengaruh. Kartu
@@ -157,9 +173,12 @@ Semua diukur di satu HP, jadi angka di HP lain bisa berbeda. Cara ukurnya ada di
 | Terkunci lagi setelah panel ditutup | 0,8 sampai 1,5 detik |
 | Tambahan waktu boot dari pengaman boot | sekitar 0,06 detik |
 | Beban overlay di luar game | versi mini 0,85% satu inti kecil, panel terbuka 0,9 sampai 1,35% |
+| Menutup WebUI di 11 momen berbeda | 66 kali tanpa crash manager. Di v3.2: 5 crash dari 24 |
+| Widget di luar beranda | 0 ms CPU, dan 1–2 ms tiap ganti aplikasi |
+| Widget selama beranda tampil | 0,3–0,9% satu inti kecil, RAM aplikasi 15–17 MB |
 | Membaca ping | 1,4 ms CPU tiap 5 detik, cocok dengan `ss` |
-| Memuat Beranda WebUI sampai lengkap | 1,6 → 0,6 detik (v3.0 → v3.1) |
-| Memuat halaman Gaming sampai lengkap | 1,06 → 0,5 detik |
+| Memuat Beranda WebUI sampai lengkap | sekitar 0,65 detik, di v3.0 1,6 detik |
+| Memuat halaman Gaming sampai lengkap | sekitar 0,65 detik, di v3.0 1,06 detik |
 | Game baru dengan mesin tak dikenal, dari dibuka sampai dikenali | 1 sampai 3 detik |
 | Satu match MLBB 6 menit di mode Performa | rata-rata 114 dari 120 FPS |
 
@@ -167,6 +186,7 @@ Semua diukur di satu HP, jadi angka di HP lain bisa berbeda. Cara ukurnya ada di
 
 - Pengaruh overlay dan resolusi terhadap FPS di dalam game belum diukur dengan perbandingan yang cukup.
 - Game selain MLBB baru diuji dengan game buatan sendiri.
+- Widget baru diuji di launcher bawaan XOS 17. Launcher lain seharusnya bisa, tetapi letak kacanya mungkin tidak pas.
 - Anti salah sentuh: chip menerima perintahnya dan nilainya terbaca balik. Rasanya di tangan belum dinilai banyak orang.
 - Pengaman boot diuji dengan boot tiruan dan `ksud` asli. Boot yang sungguh-sungguh gagal belum pernah terjadi.
 
@@ -174,7 +194,8 @@ Laporan dari HP lain sangat membantu.
 
 ## Mencopot
 
-Hapus dari manager, lalu restart. Setelan, riwayat, dan profil panas ikut terhapus, dan resolusi semua game dikembalikan.
+Hapus dari manager, lalu restart. Setelan, riwayat, profil panas, dan aplikasi widget ikut terhapus, dan resolusi semua game
+dikembalikan.
 Kalau hanya mau berhenti sebentar, matikan modulnya lalu restart. Resolusi game yang pernah diubah tetap tersimpan di
 Android, jadi pilih **Asli** dulu.
 
@@ -186,8 +207,8 @@ bash build.sh        # ZIP di out/
 bash tests/run.sh    # uji tanpa mengubah HP
 ```
 
-Sumber yang sama selalu menghasilkan ZIP yang sama. Overlay (Java), modul kernel (C), dan game uji punya langkah
-sendiri di [docs/BUILD.md](docs/BUILD.md).
+Sumber yang sama selalu menghasilkan ZIP yang sama. Overlay dan widget (Java), modul kernel (C), dan aplikasi uji punya
+langkah sendiri di [docs/BUILD.md](docs/BUILD.md).
 
 ## Lisensi
 
@@ -197,8 +218,8 @@ itel, Transsion, MediaTek, atau pembuat game di repo ini. Semua merek milik pemi
 <details><summary><b>English</b></summary>
 
 A KernelSU module for the **itel RS4 (`itel-S666LN`) running the XOS 17 port, build `000470054`** and nothing else. It
-applies the XArena performance mode to every game, adds an FPS overlay with a notification-panel lock, explains why a
-match lost frames, and repairs NFC, TranCharge 45 W, the charge limit, bypass charging and the voice changer on this port.
+applies the XArena performance mode to every game, adds an FPS overlay with a notification-panel lock and an optional home
+screen widget, explains why a match lost frames, and repairs NFC, TranCharge 45 W, the charge limit, bypass charging and the voice changer on this port.
 
 **Do With Your Own Risk.** The installer refuses any other phone or ROM. If the phone fails to boot twice in a row, the
 module disables itself. To disable it by hand, press volume-down repeatedly at the boot logo (KernelSU Safe Mode), or

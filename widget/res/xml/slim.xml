@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No updatePeriodMillis: the module says when there is something to show. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="300dp" android:minHeight="50dp" android:targetCellWidth="5" android:targetCellHeight="1"
+    android:minResizeWidth="110dp" android:minResizeHeight="50dp" android:maxResizeHeight="210dp" android:resizeMode="horizontal|vertical"
+    android:initialLayout="@layout/card" android:previewImage="@drawable/slim" android:description="@string/slim_note"
+    android:widgetCategory="home_screen"/>

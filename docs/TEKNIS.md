@@ -6,7 +6,7 @@ Untuk yang ingin tahu cara kerjanya, atau ingin memindahkan bagian tertentu ke H
 - [Susunan](#susunan) · [Mesin gaming](#mesin-gaming) · [Mode XArena](#mode-xarena) · [Panas](#panas)
 - [Overlay](#overlay) · [Kunci panel](#kunci-panel-notifikasi) · [Anti salah sentuh](#anti-salah-sentuh) · [Resolusi](#resolusi-game) · [Saran match](#riwayat-dan-saran-match)
 - [Bypass](#bypass-charging) · [Voice changer](#voice-changer) · [Layanan XOS](#nfc-trancharge-dan-batas-pengisian)
-- [Kernel](#pelacak-ram-kernel) · [Boot image](#boot-dan-kode-android) · [Aplikasi](#aplikasi-siap-pakai) · [Pengaman boot](#pengaman-boot) · [WebUI](#webui)
+- [Kernel](#pelacak-ram-kernel) · [Boot image](#boot-dan-kode-android) · [Aplikasi](#aplikasi-siap-pakai) · [Widget](#widget) · [Pengaman boot](#pengaman-boot) · [WebUI](#webui)
 
 ## Susunan
 
@@ -16,6 +16,7 @@ Untuk yang ingin tahu cara kerjanya, atau ingin memindahkan bagian tertentu ke H
 | `cpu.sh`, `turbo.sh`, `play.sh` | Bagian yang dipakai mesin gaming: governor, panas dan riwayat, hal lain yang datang dan pergi bersama game |
 | `bridge.sh` | Bypass charging |
 | `hud.dex` | Overlay. Sumbernya di `hud/src` |
+| `widget.sh`, `widget.apk` | Widget beranda: pekerjanya, dan aplikasi yang menggambar. Sumber aplikasinya di `widget/` |
 | `control.sh`, `action.sh`, `monitor.sh` | Yang dipanggil WebUI dan tombol overlay |
 | `bootguard.sh` | Pengaman boot |
 | `activate.sh`, `map.sh`, `tabs.sh`, `limit-init.sh`, `*.policy` | TranCharge dan batas pengisian |
@@ -23,7 +24,7 @@ Untuk yang ingin tahu cara kerjanya, atau ingin memindahkan bagian tertentu ke H
 | `pageowner.sh`, `bootimage.sh`, `appcode.sh` | Kernel, boot image, dan kompilasi aplikasi |
 
 Dua proses shell menetap, `focus.sh` dan `bridge.sh`, masing-masing dengan penjaga yang mengembalikan semuanya kalau
-prosesnya mati. Keduanya di inti kecil dengan nice 5. Keadaan sementara ada di `/dev/rs4-ml-focus` dan
+prosesnya mati. Keduanya di inti kecil dengan nice 5. `widget.sh` hanya ikut berjalan kalau widgetnya dipasang. Keadaan sementara ada di `/dev/rs4-ml-focus` dan
 `/dev/rs4-xarena-bypass`, setelan di `/data/adb/rs4-compat-settings`, dan riwayat di `/data/adb/rs4-compat-history`.
 
 **Aturan yang dipegang semua bagian:** catat dulu nilai lama, baru ubah, lalu baca balik. Nilai yang sudah diganti pihak lain
@@ -195,6 +196,44 @@ Play Store mengompilasi kebanyakan aplikasi saat memasangnya, tetapi sebagian te
 menyelesaikannya sekali sehari saat HP dicas, layarnya mati, baterai minimal 20%, dan suhunya di bawah 42 °C. Tiap versi aplikasi
 dicoba sekali saja.
 
+## Widget
+
+Dua bagian yang sengaja dipisah. `widget.apk` menggambar, tanpa izin dan tanpa root. `widget.sh` membaca yang hanya bisa
+dibaca root, dan mengerjakan permintaan tombolnya.
+
+- **Kapan bekerja.** Android menulis setiap aplikasi yang pindah ke depan ke `/dev/cpuset/top-app/cgroup.procs`.
+  `inotifyd` membangunkan pekerja tepat saat itu, jadi tidak ada pengecekan berkala. Kalau yang di depan adalah launcher,
+  ia menunggu 0,45 detik sampai animasinya selesai, lalu mengirim. Diulang tiap 5 detik, dan tiap 15 detik setelah setengah
+  menit. Layar mati atau aplikasi lain di depan: tidur sampai ada perpindahan berikutnya.
+- **Modul ke aplikasi**: siaran ke penerima yang tidak diekspor, jadi hanya root dan sistem yang bisa mengirimnya. Jawabannya
+  jumlah widget ditambah satu. Kalau tidak ada widget di beranda, pekerja diam sampai aplikasinya melapor.
+- **Aplikasi ke modul**: berkas kosong di foldernya sendiri, misalnya `do.000034578170.lock.off`, dengan waktunya di depan
+  supaya urutannya terjaga. Isinya tidak pernah dibaca, dan nama
+  di luar daftar hanya dihapus. Terhapusnya berkas adalah tanda diterima. Kalau 2,5 detik kemudian masih ada, widget
+  mengembalikan tombolnya dan menulis bahwa modul tidak menjawab.
+- **Kaca buram.** Aplikasi tidak boleh melihat wallpaper. `hud.dex` membuat salinan seperenam belas ukuran yang sudah buram,
+  sekali tiap wallpaper berganti: sekitar 1,1 detik CPU, hasilnya 6 KB. Letak kartu dibaca dari daftar tampilan launcher,
+  paling sering tiap 10 menit.
+- **Menggambar.** Lapisan kaca, cairan, grafik, dan tombol disimpan, dan hanya angkanya yang ditulis ulang. Satu pembaruan
+  turun dari 47 ke 2 ms di satu inti kecil. Kacanya dicampur di seperdelapan ukuran, karena tidak ada detail tajam di sana.
+- **Sisa waktu** dari dua rata-rata mAh per jam, tidur ikut dihitung: sekitar satu setengah hari dan satu setengah jam terakhir.
+  Android di ROM ini tidak menyimpan perkiraan sendiri. Sisa waktu main memakai arus rata-rata match terakhir.
+- **Melepas memori.** `Canvas` dan `RemoteViews` masing-masing menahan satu salinan gambar, 0,9 MB, sampai Java membersihkan
+  memori. Selama beranda tampil itu menumpuk sampai 36–41 MB. Sekarang salinan untuk launcher dibuat sendiri dan keduanya
+  langsung dilepas, jadi RAM rata di 15–17 MB.
+- **Beban** satu widget Lengkap, pekerja dan aplikasinya dijumlah:
+
+  | Keadaan | CPU |
+  | --- | --- |
+  | Di luar beranda | 0 ms, dan 1–2 ms tiap ganti aplikasi |
+  | Datang ke beranda | 40–70 ms, sekitar 0,2 detik kalau Android sempat menghentikan aplikasinya |
+  | Beranda tampil, setengah menit pertama | sekitar 0,9% satu inti kecil |
+  | Beranda tampil, sesudahnya | 0,3–0,5% satu inti kecil |
+  | Pemakaian biasa 4 menit, 13 kali ke beranda | 1,1 detik |
+
+  RAM (PSS): aplikasi 15–17 MB selama beranda tampil dan sekitar 10 MB setelah lama ditinggal, pekerja 2,2 MB. Beban
+  `system_server` tidak bisa dibedakan dari keadaan tanpa kiriman.
+
 ## Pengaman boot
 
 `bootguard.sh early` dijalankan paling awal di `post-fs-data.sh`. Catatan dinaikkan dan disimpan ke penyimpanan sebelum hal lain.
@@ -206,14 +245,21 @@ detik tanpanya.
 ## WebUI
 
 - `ksu.exec()` membekukan halaman sampai perintahnya selesai, `ksu.spawn()` tidak. Tiap halaman memakai satu shell, semua
-  bagiannya dikerjakan bersamaan, dan jawaban terakhir ditampilkan dulu dari ingatan halaman.
-- Manager menyerahkan keluaran baris demi baris, sekitar 6 sampai 12 ms per baris. Karena itu tiap bagian dikirim sebagai satu
-  baris, dengan barisnya sendiri disambung karakter `\x1f`.
+  bagiannya dikerjakan bersamaan, dan jawaban terakhir ditampilkan dulu dari ingatan halaman. Tiap bagian adalah satu baris,
+  dengan barisnya sendiri disambung karakter `\x1f`.
+- **Pembacaan tidak lewat manager.** Manager (diuji di ReSukiSU 4.2.0-rc3) meneruskan setiap baris dan akhir setiap perintah ke
+  halaman yang memintanya, juga setelah halaman itu ditutup, lalu crash. Karena itu perintahnya hanya memulai pembaca di
+  belakang dan selesai dalam sekitar 57 ms. Hasilnya ditulis ke `webroot/live`, dan halaman mengambilnya dengan `fetch`. Kalau
+  itu tidak bisa, halaman kembali ke cara lama.
+- **Menutup.** Halaman yang sudah disentuh menangkap tombol kembali: lembar yang terbuka ditutup dulu, lalu pembacanya
+  dihentikan, dan halaman keluar sendiri lewat `ksu.exit()`. Diuji 66 penutupan di 11 momen berbeda tanpa crash. Dengan cara
+  v3.2, 5 dari 24 berakhir crash di keadaan yang sama.
+- `tr` bawaan Android berputar tanpa akhir kalau proses yang berkasnya sedang dibaca dari `/proc` berakhir di tengah
+  pembacaan. `cat`, `grep`, `sed`, dan `awk` tidak. Berkas seperti itu hanya dibaca dengan kemampuan shell sendiri, dan
+  `tests/ui.js` menolak kebalikannya.
 - Tiap program luar makan sampai 20 ms saat CPU santai, jadi `action.sh` memakai kemampuan bawaan shell sebanyak mungkin.
-  Diukur di dalam WebView sampai semua bagian lengkap: Beranda 1.569–1.739 → 586–630 ms, Gaming 1.039–1.082 → 469–604 ms.
-- Beranda dan Monitor diperbarui lewat satu aliran. Manager (diuji di ReSukiSU 4.2.0-rc3) meneruskan setiap baris dan akhir
-  setiap perintah ke halamannya, juga setelah halaman itu ditutup, lalu crash. Karena itu halaman menghentikan alirannya saat
-  mulai tersembunyi, sekitar 0,4 detik sebelum dihancurkan, dan aliran lama langsung dihentikan saat pindah halaman.
+  Diukur di dalam WebView sampai semua bagian lengkap: Beranda 626–670 ms dan Gaming 575–658 ms. Di v3.0 masih 1.569–1.739
+  dan 1.039–1.082 ms.
 - Hanya transform, opacity, dan garis yang dianimasikan, dan semuanya mengikuti setelan kurangi animasi Android.
 - Semua warna diturunkan dari dua sudut warna OKLCH di `style.css`.
 - Perintah hanya boleh berisi kata biasa, dan setiap nama serta nilai diperiksa lagi di `control.sh` terhadap daftarnya sendiri.

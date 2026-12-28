@@ -6,7 +6,7 @@
 set -u
 export PATH=/system/bin
 zip=${1:?ZIP}
-B=/data/adb/rs4-compat-v1 L=/data/adb/modules/rs4_compat_pack ML=/dev/rs4-ml-focus BP=/dev/rs4-xarena-bypass
+B=/data/adb/rs4-compat-v1 L=/data/adb/modules/rs4_compat_pack ML=/dev/rs4-ml-focus BP=/dev/rs4-xarena-bypass WG=/dev/rs4-widget
 fail() { echo "BATAL: $*"; exit 1; }
 [ "$(id -u)" = 0 ] && [ -s "$zip" ] || fail "perlu root dan ZIP"
 [ ! -s $ML/game ] || fail "game sedang berjalan"
@@ -19,9 +19,10 @@ mkdir -p $B && rm -rf $B/next && mkdir $B/next && cd $B/next && unzip -q "$zip" 
 chown -R 0:0 .; find . -type d -exec chmod 755 {} +; find . -type f -exec chmod 644 {} +; chmod 755 *.sh; chcon -R u:object_r:system_file:s0 .
 sh ./check.sh || fail "tidak cocok dengan HP ini"
 for f in sepolicy.rule post-fs-data.sh boot-completed.sh initrc/rs4-boot.rc contexts activate.sh; do cmp -s "$f" "$L/$f" || echo "catatan: $f berubah, berlaku setelah restart"; done
-worker() { pid=$(cat "$1/pid" 2>/dev/null) && tr '\000' '\n' < "/proc/$pid/cmdline" 2>/dev/null | grep -Fxq "$L/$2"; }
+# Not with tr, which never returns when the process ends while it reads.
+worker() { pid=$(cat "$1/pid" 2>/dev/null) && [ -r "/proc/$pid/cmdline" ] && { while IFS= read -r -d '' part; do [ "$part" != "$L/$2" ] || return 0; done < "/proc/$pid/cmdline"; } 2>/dev/null; return 1; }
 free() { (exec <"$1/lock"; flock -n 0); }
-stop() { worker $BP bridge.sh && kill -TERM "$pid"; worker $ML focus.sh && kill -TERM "$pid"; n=0; until free $BP && free $ML; do n=$((n+1)); [ $n -lt 75 ] || return 1; sleep 0.2; done; }
+stop() { worker $BP bridge.sh && kill -TERM "$pid"; worker $ML focus.sh && kill -TERM "$pid"; worker $WG widget.sh && kill -TERM "$pid"; n=0; until free $BP && free $ML && { [ ! -e $WG/lock ] || free $WG; }; do n=$((n+1)); [ $n -lt 75 ] || return 1; sleep 0.2; done; }
 start() { setsid /system/bin/sh $L/service.sh games-only </dev/null >/dev/null 2>&1 & n=0; until worker $BP bridge.sh && worker $ML focus.sh; do n=$((n+1)); [ $n -lt 75 ] || return 1; sleep 0.2; done; }
 back() { echo "Mengembalikan v$old"; stop; [ ! -d $B/prev ] || { rm -rf $L; mv $B/prev $L; }; start && echo "v$old berjalan lagi"; exit 1; }
 rm -rf $B/prev

@@ -27,4 +27,4 @@ page() { input -d "$D" tap "$1" 1526; sleep "${2:-2.4}"; }
 # Slowly, so that nothing keeps rolling. The scroll bar needs a moment to fade.
 scroll() { input -d "$D" swipe 360 1400 360 $((1400-$1)) 1500; sleep "${2:-0.4}"; }
 shot beranda; page 227; shot gaming; scroll 1050; scroll 290 1.6; shot saran; scroll 1050; scroll 1050; scroll 200 1.6; shot otomatis
-page 493 9; shot monitor; page 360; shot kontrol; page 627; shot tema
+page 493 9; shot monitor; page 360; shot kontrol; page 627; shot tema; scroll 1050; scroll 60 1.6; shot tema-widget

@@ -34,10 +34,11 @@ close() {
 }
 bad=0
 begin 5; close 'Beranda, pembacaan 3 detik'
-begin 3; page 227 0.4; close 'Gaming, baru pindah dari Beranda'
+# A reader that was only just started when the page goes has not left its name yet.
+for wait in 0.05 0.2 0.4 0.6; do begin 3; page 227 $wait; close "Gaming, $wait detik setelah pindah dari Beranda"; done
 begin 3; page 493 5; close 'Monitor, pembacaan 2 detik'
 begin 3; page 493 1.6; page 360 0.3; close 'Kontrol, sedang memuat'
-begin 1.2; close 'Beranda, baru dibuka'
+for wait in 0.8 1.2 1.6; do begin $wait; close "Beranda, $wait detik setelah dibuka, tanpa disentuh"; done
 # Covered by another app and back again: it reads on.
 begin 3; am start --display "$D" -a android.settings.SETTINGS >/dev/null 2>&1; sleep 2.5; gone=$(talking); input -d "$D" keyevent 4; sleep 4; back=$(talking)
 echo "Tertutup aplikasi lain: berjalan $gone, tampil lagi: berjalan $back"; [ "$gone$back" = 01 ] || bad=1

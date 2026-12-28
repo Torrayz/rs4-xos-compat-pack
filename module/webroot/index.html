@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'">
   <title>RS4 XOS Compatibility Pack</title>
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
@@ -25,6 +25,7 @@
       <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
       <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 1 0 14 0m-7 7v5m-3 0h6"/></symbol>
       <symbol id="i-chip" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3"/></symbol>
+      <symbol id="i-ram" viewBox="0 0 24 24"><rect x="2.500" y="6.500" width="19" height="9" rx="2"/><path d="M7 15.500v3m5-3v3m5-3v3M7 10v2m5-2v2m5-2v2"/></symbol>
       <symbol id="i-temp" viewBox="0 0 24 24"><path d="M9 13V5a3 3 0 0 1 6 0v8a5 5 0 1 1-6 0Zm3-4v8m6-9h2m-2-4h2"/></symbol>
       <symbol id="i-screen" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18.500h2"/></symbol>
       <symbol id="i-layers" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3.500"/><path d="M6 9.500h5v3.500H6zM15 9.500h3"/></symbol>
@@ -323,12 +324,31 @@
       <h2>Latar</h2>
       <div class="seg solid" id="scene" role="group" aria-label="Latar halaman"><button data-value="aurora">Aurora</button><button data-value="grid">Kisi</button><button data-value="plain">Polos</button></div>
       <p class="caption">Warna overlay FPS di dalam game ikut palet ini.</p>
+      <h2>Widget beranda</h2>
+      <section class="card pad" id="widget">
+        <div class="shelf" id="shelf" data-kind="wide" data-look="glass" aria-hidden="true">
+          <i></i><i></i>
+          <div class="wcard">
+            <div class="tank"><span class="water"><svg viewBox="0 0 480 30" preserveAspectRatio="none"><path d="M0 15q30-15 60 0t60 0 60 0 60 0 60 0 60 0 60 0 60 0v15H0Z"/></svg><svg viewBox="0 0 480 30" preserveAspectRatio="none"><path d="M0 15q30-15 60 0t60 0 60 0 60 0 60 0 60 0 60 0 60 0v15H0Z"/></svg></span><small><svg class="icon"><use href="#i-bolt"/></svg>Dipakai<em>2,1 W</em></small><b>72<sup>%</sup></b><span>9 j 20 m lagi</span><small class="heats"><svg class="icon"><use href="#i-temp"/></svg>34°<svg class="icon"><use href="#i-chip"/></svg>46°</small></div>
+            <div class="wside">
+              <p class="wfacts"><span><svg class="icon"><use href="#i-temp"/></svg>34°<small>Baterai</small></span><span><svg class="icon"><use href="#i-chip"/></svg>46°<small>Chip</small></span><span><svg class="icon"><use href="#i-ram"/></svg>3,2<small>GB bebas</small></span></p>
+              <div class="wmatch"><b>114<small>FPS</small></b><svg viewBox="0 0 100 30" preserveAspectRatio="none"><path class="area" d="M0 9 14 6 28 8 38 20 50 6 64 8 76 5 88 14 100 6V30H0Z"/><path class="curve" d="M0 9 14 6 28 8 38 20 50 6 64 8 76 5 88 14 100 6"/></svg><small>MLBB · 21 mnt</small></div>
+              <p class="wtaps"><i class="on"><svg class="icon"><use href="#i-layers"/></svg></i><i class="on"><svg class="icon"><use href="#i-lock"/></svg></i><i><svg class="icon"><use href="#i-bolt"/></svg></i><i><svg class="icon"><use href="#i-broom"/></svg></i></p>
+            </div>
+          </div>
+        </div>
+        <div class="seg" id="widgetKind" role="group" aria-label="Ukuran widget"><button data-value="wide">Lengkap</button><button data-value="small">Ringkas</button><button data-value="slim">Ramping</button></div>
+        <p class="caption" id="widgetHint"></p>
+        <div class="field"><b>Latar kartu</b><div class="seg" id="widgetLook" role="group" aria-label="Latar kartu"><button data-value="glass">Kaca</button><button data-value="solid">Pekat</button></div></div>
+        <div class="pair"><button id="widgetAdd" class="primary" disabled>Pasang</button><button id="widgetDrop" disabled>Hapus</button></div>
+        <p class="caption">Memasang aplikasi kecil bernama RS4, sekitar 0,1 MB dan tanpa izin apa pun. Berhenti total saat main dan saat layar mati.</p>
+      </section>
       <h2>Modul</h2>
       <section class="card">
         <button id="memory" class="row"><span class="badge b4"><svg class="icon"><use href="#i-chip"/></svg></span><span>Pemakaian RAM modul<em>Ukur proses latar sekarang</em></span><svg class="icon next"><use href="#i-next"/></svg></button>
-        <button id="news" class="row"><span class="badge b2"><svg class="icon"><use href="#i-info"/></svg></span><span>Yang baru di v3.1<em>Kunci panel, semua game, saran match dan pengaman boot</em></span><svg class="icon next"><use href="#i-next"/></svg></button>
+        <button id="news" class="row"><span class="badge b2"><svg class="icon"><use href="#i-info"/></svg></span><span>Yang baru di v3.3<em>Widget beranda yang ikut wallpaper dan palet</em></span><svg class="icon next"><use href="#i-next"/></svg></button>
       </section>
-      <p class="caption about">RS4 XOS Compatibility Pack v3.2 · XOS 17 · DWYOR</p>
+      <p class="caption about">RS4 XOS Compatibility Pack v3.3 · XOS 17 · DWYOR</p>
     </div>
     <footer id="updated"></footer>
   </main>

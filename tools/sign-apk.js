@@ -1,4 +1,4 @@
-// APK Signature Scheme v2 for a throwaway test app: bun sign.js in.apk out.apk key.pem cert.pem
+// APK Signature Scheme v2: bun sign-apk.js in.apk out.apk key.pem cert.pem
 import { createHash, createSign, createPublicKey } from 'node:crypto';
 const [input, output, keyFile, certFile] = process.argv.slice(2);
 const apk = Buffer.from(await Bun.file(input).arrayBuffer()), key = await Bun.file(keyFile).text(), cert = await Bun.file(certFile).text();

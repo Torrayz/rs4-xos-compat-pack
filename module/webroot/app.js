@@ -74,13 +74,13 @@ const hudViews = {
 };
 const hudCells = { cpu: ['42%', 'CPU'], gpu: ['71%', 'GPU'], chip: ['62°', 'CHIP'], board: ['45°', 'PAPAN'], batt: ['56%', 'BAT 38°'], ram: ['3,2G', 'BEBAS'], power: ['2,1W', 'PAKAI'], hz: ['120', 'TARGET'], ping: ['38', 'PING'] };
 const news = [
+  'Widget beranda dalam tiga ukuran: baterai, suhu, RAM, match terakhir, dan empat tombol. Latarnya kaca buram dari wallpapermu, warnanya ikut palet. Pasang dari halaman Tema.',
+  'Ketuk widget untuk membuka dashboard langsung di halaman yang kamu sentuh.',
+  'WebUI tidak lagi macet atau membuat manager berhenti saat ditutup. Tombol kembali menutup lembar yang terbuka lebih dulu.',
   'Panel overlay lebih kecil dan rapi dengan tiga halaman: FPS, Kondisi, dan Alat. Mode, bypass, jangan ganggu, dan pembersihan memori cukup dari XArena.',
   'Anti salah sentuh yang benar-benar sampai ke chip layar. Punya XArena berhenti di drivernya, jadi tidak berpengaruh di HP ini.',
-  'Ukuran overlay bisa diganti langsung dari dalam game.',
   'Panel notifikasi terkunci saat main. Kalau darurat, usap dari atas tiga kali beruntun.',
-  'Semua game diperlakukan sama: game yang baru dipasang langsung ikut mode XArena, tanpa pengaturan tambahan.',
   'Saran dari match terakhir, lengkap dengan perbandingan sebelum dan sesudah supaya terlihat apakah perubahannya membantu.',
-  'Pengaman boot: kalau HP dua kali gagal menyala, modul mematikan dirinya sendiri.',
 ];
 // What two sessions can be compared by, and how each value reads.
 const traits = {
@@ -203,6 +203,9 @@ const onChoice = (group, action) => { group.onclick = event => { const b = event
 // exec() of the manager freezes the page until the command has ended. spawn()
 // only costs the start of a root shell, then hands over line after line.
 let seq = 0;
+// Commands that have not ended yet, and what the readers of this page go by.
+let running = 0, asked = 0;
+const visit = 'v' + Date.now().toString(36);
 function spawn(words, line, done) {
   const { ksu } = window;
   if (!ksu?.spawn && !ksu?.exec) return done(1, 'Buka halaman ini dari WebUI modul di ReSukiSU.');
@@ -215,8 +218,10 @@ function spawn(words, line, done) {
   const end = (code, error) => {
     if (!window[name]) return;
     delete window[name];
+    running--;
     done(Number(code), error || errors.join('\n'));
   };
+  running++;
   try {
     if (ksu.spawn) {
       window[name] = {
@@ -247,21 +252,88 @@ function run(...words) {
   });
 }
 // Answers of a page or a stream, one line each: "@@name code text". The lines of
-// the text itself are joined with \x1f, see action.sh.
-let talking = 0;
+// the text itself are joined with \x1f, see action.sh. The manager writes everything
+// a command says into the page that asked, also when it is already gone, and then it
+// crashes. So the command only starts a reader and is over at once. What that one
+// finds is fetched from a file next to this page. Where that is not possible, the
+// command does the talking after all.
+let talking = 0, direct = false;
 function listen(words, part, done) {
-  talking++;
-  spawn(words, line => {
+  const turn = ++asked;
+  let over = false, seen = 0, misses = 0, limit = Date.now() + 25000;
+  const end = (code, error) => {
+    if (over) return;
+    over = true;
+    talking--;
+    done(code, error);
+  };
+  // True at the end of everything.
+  const take = line => {
     const answer = /^@@([a-z]+) (\d+) ([^]*)$/.exec(line);
-    if (answer) part(answer[1], Number(answer[2]), answer[3].replaceAll('\x1f', '\n').trim());
-  }, (code, error) => { talking--; done(code, error); });
+    if (answer?.[1] === 'end') end(Number(answer[2]), Number(answer[2]) ? lost : '');
+    else if (answer) part(answer[1], Number(answer[2]), answer[3].replaceAll('\x1f', '\n').trim());
+    return over;
+  };
+  const plain = () => spawn([...words, visit, String(turn)], take, end);
+  talking++;
+  if (direct || !window.ksu?.spawn) return plain();
+  spawn(['serve', visit, String(turn), ...words], () => {}, (code, error) => { if (code) end(code, error); });
+  const look = async () => {
+    let text = '';
+    try {
+      const file = await fetch(`live/${visit}.${turn}`, { cache: 'no-store' });
+      if (file.ok) text = await file.text();
+    } catch { misses++; }
+    // Somebody else is asking by now, or nobody any more.
+    if (turn !== asked) end(3);
+    if (over) return;
+    const lines = text.split('\n').slice(seen, -1);
+    if (lines.length) limit = Date.now() + 25000;
+    seen += lines.length;
+    if (lines.some(take)) return;
+    if (misses > 3 && !seen) {
+      direct = true;
+      return plain();
+    }
+    if (Date.now() > limit) return end(1, lost);
+    setTimeout(look, words[0] === 'page' ? 10 : 600);
+  };
+  look();
 }
-// The manager writes every line into this page, also when it is already gone, and
-// then it crashes. So whatever is still talking has to end before the page does.
-// exec() without a callback waits for its command, which is right just this once.
+// Tells the reader to stop. exec() without a callback waits for its command, which is
+// right just this once.
 function hush() {
   if (!talking || !window.ksu?.spawn) return;
-  try { window.ksu.exec('/system/bin/sh /data/adb/modules/rs4_compat_pack/action.sh quiet'); } catch {}
+  try { window.ksu.exec(`/system/bin/sh /data/adb/modules/rs4_compat_pack/action.sh quiet ${visit} ${asked}`); } catch {}
+  asked++;
+}
+// Better than being closed is to leave when everything has come to its end. Android
+// gives Back to the page, but only to one that was touched and has somewhere to go.
+let guarded = false;
+function guard() {
+  if (guarded || !window.ksu?.exit) return;
+  guarded = true;
+  window.history.pushState({ rs4: 1 }, '');
+}
+for (const type of ['click', 'touchend']) document.addEventListener(type, guard, { capture: true, passive: true });
+window.addEventListener('popstate', () => {
+  guarded = false;
+  const open = sheets.find(s => s.open);
+  if (open) open.close();
+  else quit();
+});
+function quit() {
+  document.body.dataset.leaving = '';
+  // A switch that was just turned ends within a moment. What takes longer goes on by itself.
+  let tries = 50;
+  const look = () => {
+    if (running && tries-- > 0) setTimeout(look, 30);
+    else window.ksu.exit();
+  };
+  // The page stands still while it tells the reader to stop. Let it fade first.
+  setTimeout(() => { leave(); look(); }, 60);
+  // Still here after all? Then be of use again.
+  setTimeout(() => { delete document.body.dataset.leaving; }, 3000);
 }
 
 // ---- theme
@@ -485,7 +557,7 @@ for (const name of Object.keys(reports)) el(name).onclick = () => report(name);
 el('news').onclick = () => {
   const list = node('ul');
   list.append(...news.map(text => node('li', text)));
-  openSheet('Yang baru di v3.1', [list]);
+  openSheet('Yang baru di v3.3', [list]);
 };
 
 // ---- dashboard
@@ -1004,6 +1076,52 @@ el('hudDemo').onclick = () => say('hud', 'demo');
 el('hudReset').onclick = () => say('hud', 'reset');
 el('hudEdit').onclick = () => tune.showModal();
 
+// ---- widget
+
+const widgetKinds = {
+  wide: 'Selebar layar. Baterai, suhu, RAM, match terakhir, dan empat tombol.',
+  small: 'Dua kotak persegi. Lebarkan di beranda kalau ingin tombolnya juga.',
+  slim: 'Satu baris saja: baterai, suhu, dan dua tombol.',
+};
+const widget = { kind: 'wide', look: 'glass', there: false };
+function paintWidget() {
+  choose(el('widgetKind'), widget.kind);
+  choose(el('widgetLook'), widget.look);
+  el('widgetHint').textContent = widgetKinds[widget.kind];
+  el('shelf').dataset.kind = widget.kind;
+  el('shelf').dataset.look = widget.look;
+}
+function renderWidget(output) {
+  const fields = parse(output), count = Number(fields.get('Widget'));
+  widget.there = Number.isFinite(count);
+  if (fields.has('Latar widget')) widget.look = fields.get('Latar widget');
+  el('widgetAdd').disabled = false;
+  el('widgetAdd').textContent = count > 0 ? 'Tambah lagi' : 'Pasang di beranda';
+  el('widgetDrop').disabled = !widget.there;
+  paintWidget();
+}
+onChoice(el('widgetKind'), value => { widget.kind = value; paintWidget(); });
+onChoice(el('widgetLook'), async value => {
+  const before = widget.look;
+  if (value === before) return;
+  widget.look = value;
+  paintWidget();
+  // Without the app there is nothing to tell yet, but the choice is kept for it.
+  try { toast(await run('widget', 'style', value)); } catch (error) { widget.look = before; paintWidget(); toast(error.message, true); }
+});
+el('widgetAdd').onclick = async () => {
+  el('widgetAdd').disabled = true;
+  if (!widget.there) toast('Memasang aplikasi RS4…');
+  await say('widget', 'add', widget.kind);
+  await load();
+};
+el('widgetDrop').onclick = async () => {
+  if (!await confirmed('Hapus widget?|Semua widget RS4 hilang dari beranda dan aplikasinya dicopot. Bisa dipasang lagi kapan saja.')) return;
+  el('widgetDrop').disabled = true;
+  await say('widget', 'remove');
+  await load();
+};
+
 // ---- processor and kernel
 
 function renderProfile(output, cached) {
@@ -1175,7 +1293,7 @@ el('busyRun').onclick = async () => {
 
 // ---- loading: the last answers first, then fresh ones as they arrive
 
-const renderers = { live: renderLive, status: renderStatus, control: renderControls, gaming: renderGaming, hud: renderHud, games: renderGames, profile: renderProfile, monitor: renderMonitor };
+const renderers = { live: renderLive, status: renderStatus, control: renderControls, gaming: renderGaming, hud: renderHud, games: renderGames, profile: renderProfile, monitor: renderMonitor, widget: renderWidget };
 // What each page can show from memory while the phone is still answering.
 const recalls = { home: ['control', 'status'], gaming: ['gaming', 'hud', 'control', 'games'], control: ['control', 'profile'], monitor: [], look: [] };
 let page = 'home', loads = 0, stream = 0, suspended = false;
@@ -1189,7 +1307,7 @@ const stamp = () => { el('updated').textContent = `Diperbarui ${new Date().toLoc
 function load() {
   const at = page, turn = ++loads;
   stream++;
-  if (document.hidden || suspended || at === 'look') return Promise.resolve();
+  if (document.hidden || suspended) return Promise.resolve();
   let failed = '';
   document.body.dataset.busy = '';
   return new Promise(resolve => {
@@ -1207,6 +1325,8 @@ function load() {
     const limit = setTimeout(() => finish(1, lost), 15000);
     listen(['page', at], (name, code, text) => {
       if (page !== at || suspended) return;
+      // The widget on the home screen was touched: show what is under the finger.
+      if (name === 'go') return void select(text);
       try {
         if (code) throw new Error(text || 'Gagal membaca perangkat.');
         renderers[name](text);
@@ -1333,6 +1453,7 @@ const hour = new Date().getHours();
 el('hello').textContent = `Selamat ${hour < 4 ? 'malam' : hour < 11 ? 'pagi' : hour < 15 ? 'siang' : hour < 18 ? 'sore' : 'malam'} · itel RS4`;
 paintTheme();
 paintHud();
+paintWidget();
 drawLive();
 remind();
 load();

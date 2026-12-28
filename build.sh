@@ -7,9 +7,11 @@ export LC_ALL=C TZ=UTC
 mkdir -p out
 work=$(mktemp -d "$PWD/out/build.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-# The overlay is compiled separately, because that needs a Java compiler.
+# The overlay and the widget are compiled separately, because that needs a Java compiler.
 (cd hud && find src -name '*.java' | sort | xargs cat | sha256sum | cmp -s - built.sha256) ||
     { echo "hud/src berubah. Jalankan 'bash hud/build.sh' dulu."; exit 1; }
+(cd widget && find AndroidManifest.xml res src -type f | sort | xargs cat | sha256sum | cmp -s - built.sha256) ||
+    { echo "widget/ berubah. Jalankan 'bash widget/build.sh' dulu."; exit 1; }
 version=$(sed -n 's/^version=//p' module/module.prop)
 grep -q "\"version\": \"$version\"" update.json && grep -q "\"versionCode\": $(sed -n 's/^versionCode=//p' module/module.prop)," update.json ||
     { echo "update.json tidak sama dengan module.prop."; exit 1; }

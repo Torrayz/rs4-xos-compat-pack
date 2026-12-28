@@ -3,7 +3,8 @@
 Baca ini **sebelum** memasang, supaya kamu sudah tahu jalannya kalau HP bermasalah.
 
 Modul ini tidak menulis ke partisi `boot`, `system`, atau `vendor`. Semua perubahannya ada di `/data/adb` dan berlaku saat
-HP menyala. Begitu modul tidak aktif, HP menyala tanpa perubahan apa pun dari modul ini.
+HP menyala. Begitu modul tidak aktif, HP menyala tanpa perubahan apa pun dari modul ini. Aplikasi widget, kalau kamu
+memasangnya, tinggal di `/data` seperti aplikasi biasa dan tidak ikut berjalan saat boot.
 
 ## 1. Otomatis: pengaman boot
 

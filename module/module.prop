@@ -1,7 +1,7 @@
 id=rs4_compat_pack
 name=RS4 XOS Compatibility Pack
-version=v3.2
-versionCode=25
+version=v3.3
+versionCode=26
 author=Torrayz
-description=itel RS4 • XOS 17 (build 000470054). Overlay FPS dan mode performa untuk semua game, kunci panel notifikasi, saran match, bypass charging, NFC, TranCharge 45 W dan voice changer. Buka WebUI untuk mengatur. DWYOR.
+description=itel RS4 • XOS 17 (build 000470054). Overlay FPS dan mode performa untuk semua game, widget beranda, kunci panel notifikasi, saran match, bypass charging, NFC, TranCharge 45 W dan voice changer. Buka WebUI untuk mengatur. DWYOR.
 updateJson=https://raw.githubusercontent.com/Torrayz/rs4-xos-compat-pack/main/update.json

@@ -5,7 +5,7 @@
 # phone's own worker waits meanwhile, and the notification panel is not touched.
 # Leave the phone alone for two minutes: whoever uses it takes the top place away
 # from the game, and its session ends as it should.
-#   bash tests/game/build.sh DIR && bash hud/build.sh test DIR
+#   bash tests/app.sh game DIR && bash hud/build.sh test DIR
 #   su -c 'sh tests/newgame.sh /data/adb/modules/rs4_compat_pack DIR [PICTURE.png]'
 set -u
 export PATH=/system/bin

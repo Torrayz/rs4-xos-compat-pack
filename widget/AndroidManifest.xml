@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.rs4.widget" android:versionCode="1" android:versionName="1.0">
+    <!-- No permissions. Whatever needs root is done by module/widget.sh, on request. -->
+    <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="36"/>
+    <!-- To show a game by the name under its icon. -->
+    <queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
+    <!-- Nothing here needs the GPU, and starting it would cost this process 50 MB. -->
+    <application android:label="@string/app" android:icon="@mipmap/icon" android:allowBackup="false" android:supportsRtl="false" android:hardwareAccelerated="false">
+        <activity android:name=".Open" android:exported="true" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+        <receiver android:name=".Card" android:exported="false" android:label="@string/wide">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wide"/>
+        </receiver>
+        <receiver android:name=".Card$Small" android:exported="false" android:label="@string/small">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/small"/>
+        </receiver>
+        <receiver android:name=".Card$Slim" android:exported="false" android:label="@string/slim">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/slim"/>
+        </receiver>
+        <receiver android:name=".Feed" android:exported="false"/>
+        <receiver android:name=".Tap" android:exported="false"/>
+    </application>
+</manifest>

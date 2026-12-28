@@ -3,7 +3,7 @@
 # real screen for about a minute. The notification panel of XOS must stay shut,
 # open after three swipes, lock again, and be free once the game is gone. On the
 # lock screen XOS pauses the game when the panel opens, so that proves nothing.
-#   bash tests/game/build.sh DIR && su -c 'sh tests/live.sh DIR [PICTURE.png]'
+#   bash tests/app.sh game DIR && su -c 'sh tests/live.sh DIR [PICTURE.png]'
 set -u
 export PATH=/system/bin
 dir=${1:?folder} picture=${2:-} app=id.uji.gamebaru ML=/dev/rs4-ml-focus

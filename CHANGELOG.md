@@ -1,5 +1,25 @@
 # Perubahan
 
+## v3.3
+
+**Baru**
+
+- Widget beranda dalam tiga ukuran yang bisa ditarik: baterai, suhu, RAM, match terakhir, dan tombol overlay, kunci panel,
+  bypass, serta tutup aplikasi latar. Latarnya kaca buram dari wallpapermu, dan warnanya ikut palet.
+- Pasang dan hapus dari WebUI, halaman **Tema**. Bawaannya tidak terpasang, dan yang tidak memasangnya tidak mendapat proses
+  tambahan.
+- Ketuk widget untuk membuka dashboard langsung di halaman yang disentuh. Ikon RS4 di laci aplikasi juga membukanya.
+- Sisa waktu baterai dari rata-rata pemakaianmu sendiri, dan sisa waktu main dari match terakhir.
+
+**Diperbaiki**
+
+- WebUI terbuka kosong dan manager macet. Perintah yang menutup halaman kadang berputar tanpa akhir dan memakai satu inti CPU
+  sampai dihentikan. Ini ada di v3.2, jadi pembaruan disarankan.
+- Manager masih bisa crash kalau WebUI ditutup tanpa disentuh atau tepat setelah pindah halaman. Perbaikan di v3.2 belum
+  menutup semua celahnya. Sekarang pembacaan tidak lagi lewat manager: 66 penutupan tanpa crash, sebelumnya 5 dari 24.
+- Tombol kembali menutup lembar yang sedang terbuka lebih dulu.
+- Tulisan "Yang baru di v3.1" yang tertinggal di v3.2.
+
 ## v3.2
 
 **Baru**

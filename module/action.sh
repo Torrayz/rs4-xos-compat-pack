@@ -3,10 +3,8 @@ export PATH=/system/bin
 case "$0" in */*) cd -P "${0%/*}" || exit 1 ;; esac
 dir=$PWD
 if [ -e disable ] || [ -e remove ]; then echo "Paket dinonaktifkan"; exit 1; fi
-# Several answers through one root shell, each as soon as it is ready. Starting a
-# shell holds the WebUI up, so it asks once per page and then listens. The manager
-# hands over every line separately and needs about ten milliseconds for each, so
-# an answer is a single line "@@name code text" with its own lines joined by 037.
+# Several answers through one root shell, each as soon as it is ready. An answer is a
+# single line "@@name code text" with its own lines joined by 037.
 live=/dev/rs4-live
 section() {
     local text code
@@ -14,32 +12,71 @@ section() {
     code=$?
     printf '@@%s %s %s\n' "$1" "$code" "$(printf %s "$text" | tr '\n' '\037')"
 }
-# The manager hands every line, and the end of every command, to the page that
-# asked. Is that page closed by then, the manager crashes. So a page or stream that
-# is no longer wanted ends at once instead of noticing it seconds later.
+# The manager hands every line, and the end of every command, to the page that asked.
+# Is that page closed by then, the manager crashes. So readings do not go through it:
+# "serve" only starts a reader in the background and is over within a moment. What it
+# finds goes into a file next to the page, and the page fetches that by itself. A
+# reader that is no longer wanted ends at once instead of noticing it seconds later.
 # $1: how often to look, in steps of 20 ms, until it is gone.
 hush() {
-    local job= step=0
+    local job= step=0 part= words=
     { read -r job < "$live"; } 2>/dev/null
     case "$job" in ''|*[!0-9]*|0|1|$$) return 0 ;; esac
-    case "$({ tr '\000' ' ' < "/proc/$job/cmdline"; } 2>/dev/null)" in
+    # Not with tr: Android's own never returns when the process ends while it reads,
+    # and the manager stands still until this command is done.
+    { while IFS= read -r -d '' part; do words="$words$part "; done < "/proc/$job/cmdline"; } 2>/dev/null
+    case "$words" in
         *"/action.sh page "*|*"/action.sh stream "*) kill -TERM "$job" 2>/dev/null ;;
         *) return 0 ;;
     esac
     while [ "$step" -lt "${1:-0}" ] && [ -d "/proc/$job" ]; do sleep 0.02; step=$((step+1)); done
 }
+# A command may only just have been started when its page is closed. It has no place in
+# "live" yet, so the page also leaves its name and how often it had asked by then.
+# $1: name of the page, $2: the number of this question.
+gone() {
+    local who= upto=
+    { read -r who upto < "$live.gone"; } 2>/dev/null
+    [ -n "$1" ] && [ "$who" = "$1" ] && [ "${upto:-0}" -ge "${2:-0}" ]
+} 2>/dev/null
 case "${1:-status}" in
-    quiet) hush 15; exit 0 ;;
+    serve)
+        # $2: name of the page, $3: the number of this question, then page or stream.
+        case "${2:-}:${3:-}" in *[!0-9a-z:]*|:*|*:|*:*[!0-9]*) exit 2 ;; esac
+        visit=$2 turn=$3
+        shift 3
+        case "${1:-}" in page) set -- page "${2:-}" ;; stream) set -- stream "${2:-}" "${3:-}" ;; *) exit 2 ;; esac
+        umask 077
+        mkdir -p webroot/live && rm -f webroot/live/* || exit 1
+        # Nothing of it may hold on to the shell of the manager, or that would wait.
+        { /system/bin/sh "$dir/action.sh" "$@" "$visit" "$turn"; echo "@@end $? "; } </dev/null > "webroot/live/$visit.$turn" 2>/dev/null &
+        exit 0 ;;
+    quiet)
+        [ -z "${2:-}" ] || echo "$2 ${3:-0}" > "$live.gone"
+        hush 15
+        rm -f webroot/live/*
+        exit 0 ;;
     page)
+        visit=${3:-} turn=${4:-0}
         case "${2:-}" in
             home) set -- live control status then live 0 ;;
             gaming) set -- gaming hud control games ;;
             control) set -- control profile ;;
             monitor) set -- monitor then monitor 0.8 ;;
+            look) set -- widget ;;
             *) exit 2 ;;
         esac
         hush
+        # First the note, then the look: one of the two always notices the other.
         echo "$$" > "$live"
+        gone "$visit" "$turn" && exit 3
+        # Opened by a finger on the widget: which page, and when that was.
+        if [ -s "$live.go" ]; then
+            read -r where when < "$live.go"
+            rm -f "$live.go"
+            read -r up rest < /proc/uptime
+            [ $((${up%.*}-when)) -gt 10 ] || echo "@@go 0 $where"
+        fi
         # All parts at the same time, then their answers in this order. What comes
         # after "then" is a second reading: it only means something after the first.
         umask 077
@@ -65,6 +102,7 @@ case "${1:-status}" in
         case "${2:-}:${3:-}" in home:3) part=live ;; monitor:2|monitor:5|monitor:15) part=monitor ;; *) exit 2 ;; esac
         hush
         echo "$$" > "$live"
+        gone "${4:-}" "${5:-0}" && exit 3
         trap 'kill $(jobs -p) 2>/dev/null; exit 3' TERM
         count=0
         while [ "$count" -lt 20 ]; do
@@ -90,6 +128,7 @@ case "${1:-status}" in
     # control.sh checks every name and value against its own lists.
     control) exec /system/bin/sh "$dir/control.sh" status ;;
     set|hud|do|stop|power|games|scale) exec /system/bin/sh "$dir/control.sh" "$@" ;;
+    widget) exec /system/bin/sh "$dir/widget.sh" "${2:-status}" "${3:-}" ;;
     governor) exec /system/bin/sh "$dir/governor.sh" set "${2:-}" ;;
     kernel)
         case "${2:-}" in on|off) ;; *) echo "Pilihan tidak dikenal."; exit 1 ;; esac

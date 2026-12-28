@@ -21,6 +21,10 @@ if [ "${1:-}" != games-only ]; then
         break
     done
 fi
+# Only for those who have installed the widget. It waits for the first unlock inside.
+if [ -s /data/adb/rs4-compat-settings/widget.sum ]; then
+    /system/bin/sh "$dir/widget.sh" run </dev/null >/dev/null 2>&1 &
+fi
 # Both workers keep their original independent locks and recovery guards.
 /system/bin/sh "$dir/bridge.sh" </dev/null >/dev/null 2>&1 &
 exec /system/bin/sh "$dir/focus.sh"

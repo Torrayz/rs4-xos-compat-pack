@@ -18,9 +18,9 @@ const su = (command, stdin) => {
 const real = {}, stage = '/dev/rs4-ui-test';
 su(`rm -rf ${stage}; mkdir ${stage} && cp /data/adb/modules/rs4_compat_pack/*.sh /data/adb/modules/rs4_compat_pack/*.sha256 /data/adb/modules/rs4_compat_pack/module.prop ${stage}/; cp /data/adb/modules/rs4_compat_pack/hud.dex ${stage}/ || :`);
 try {
-  for (const f of ['action', 'monitor', 'pageowner', 'bootimage', 'bootguard', 'appcode', 'control', 'play', 'turbo', 'game-action']) su(`cat > ${stage}/${f}.sh`, await Bun.file(`${dir}${f}.sh`).arrayBuffer());
+  for (const f of ['action', 'monitor', 'pageowner', 'bootimage', 'bootguard', 'appcode', 'control', 'play', 'turbo', 'game-action', 'widget']) su(`cat > ${stage}/${f}.sh`, await Bun.file(`${dir}${f}.sh`).arrayBuffer());
   su(`sed -i 's|^pl_set=.*|pl_set=${stage}/set|' ${stage}/play.sh`);
-  for (const a of ['live', 'status', 'gaming', 'monitor', 'profile', 'control', 'games', 'worker', 'hud status']) real[a] = su(`sh ${stage}/action.sh ${a}`);
+  for (const a of ['live', 'status', 'gaming', 'monitor', 'profile', 'control', 'games', 'worker', 'hud status', 'widget']) real[a] = su(`sh ${stage}/action.sh ${a}`);
 } finally { su(`rm -r ${stage}`); }
 const put = (text, fields) => {
   for (const [key, value] of Object.entries(fields)) {
@@ -40,15 +40,17 @@ const base = {
   profile: put(real.profile, { Harian: 'schedutil', Kernel: 'on', Mesin: 'on', Aplikasi: 'on' }).replace(/^(CPU[06]): .*/gm, '$1: schedutil'),
   monitor: put(real.monitor, { Persen: 60, Suhu: 440, Arus: -500000, Tegangan: 4000000, Papan: 57500, SoC: '', Detik: 5000, Layar: '120,00 Hz', Bangun: '7200.50 now at 5400000000000 nsecs' }).replace(/^Sesi: .*\n?/m, ''),
   games: 'Layar asli: 720x1612\nGame: com.mobile.legends 100 1\nGame: com.other.racer 100 0\nGame: com.new.zzz9 90 1', 'hud status': 'on=1\nrunning=0\nsize=110\nitems=cpu,gpu,chip\nlock=1\nswipes=3',
-  memory: 'Total RAM (PSS): 4,63 MiB', busy: 'Sibuk: com.contoh.belanja 72.5 1\nSibuk: android 20.1 0',
+  memory: 'Total RAM (PSS): 4,63 MiB', widget: 'Widget: belum\nLatar widget: glass', busy: 'Sibuk: com.contoh.belanja 72.5 1\nSibuk: android 20.1 0',
 };
 for (const [name, text] of Object.entries(real)) assert.match(text, /\S/, name);
 assert.match(real.monitor, /^cpu7 [\d ]+$/m); assert.match(real.monitor, /^Bangun: [\d.]+ now at \d+/m); assert.match(real.monitor, /^Simpan: \d+ \d+$/m);
-assert.match(real.control, /^Penjadwal: \S+$/m); assert.match(real.control, /^Kunci panel: on$/m); assert.match(real.games, /^Game: [\w.]+ \d+ [01]$/m);
+assert.match(real.control, /^Penjadwal: \S+$/m); assert.match(real.widget, /^Widget: (belum|\d+)/); assert.match(real.control, /^Kunci panel: on$/m); assert.match(real.games, /^Game: [\w.]+ \d+ [01]$/m);
 { const page = su(`sh ${dir.startsWith('/') ? '' : process.cwd() + '/'}${dir}action.sh page gaming`); assert.deepEqual(page.split('\n').map(l => l.slice(0, l.indexOf(' '))), ['@@gaming', '@@hud', '@@control', '@@games']); assert(page.includes('\x1f')); }
 assert.match(real.games, /^Layar asli: \d+x\d+$/m); assert.match(real.status, /^Kapasitas: \d{4}$/m); assert.match(real.status, /^Pengaman boot: \S/m); assert.match(real.status, /^Mesin gaming: \S/m);
 
 // ---- static checks
+// tr of Android never returns when a process ends while its /proc file is read.
+for (const f of [...new Bun.Glob('module/*.sh').scanSync('.'), ...new Bun.Glob('tools/*.sh').scanSync('.')]) assert(!/\btr\b[^|;\n]*<[^|;\n]*(\/proc\/|cmdline)/.test((await Bun.file(f).text()).replace(/^\s*#.*$/gm, '')), f + ': tr membaca /proc');
 {
   const { document } = new Window(); document.write(html);
   const ids = [...document.querySelectorAll('[id]')].map(x => x.id);
@@ -63,7 +65,8 @@ assert.match(real.games, /^Layar asli: \d+x\d+$/m); assert.match(real.status, /^
 // The last round has a manager without spawn(): slower, but everything works.
 for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]) {
   const data = { ...base }, calls = [], streams = [], timers = new Map(), frames = new Map();
-  let seq = 0, fail = false, clock = 1000;
+  const hushed = [], files = new Map();
+  let seq = 0, fail = false, clock = 1000, jump = '';
   const window = new Window({ width: 360, height: 800, settings: { disableJavaScriptFileLoading: true, disableCSSFileLoading: true, disableJavaScriptEvaluation: true } });
   const { document, localStorage } = window;
   document.write(html);
@@ -75,12 +78,13 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
   const later = output => output.replace(/^(cpu\d*) +(\d+) (\d+) (\d+) (\d+)/gm, (_, core, a, b, c, d) => `${core} ${+a + 75} ${b} ${c} ${+d + 25}`);
   const read = name => { if (name === 'live' || name === 'monitor') data[name] = later(data[name]); return data[name === 'hud' ? 'hud status' : name]; };
   const section = name => `@@${name} 0 ${read(name).replaceAll('\n', '\x1f')}`;
-  const layout = { home: ['live', 'control', 'status', 'live'], gaming: ['gaming', 'hud', 'control', 'games'], control: ['control', 'profile'], monitor: ['monitor', 'monitor'] };
+  const layout = { home: ['live', 'control', 'status', 'live'], gaming: ['gaming', 'hud', 'control', 'games'], control: ['control', 'profile'], monitor: ['monitor', 'monitor'], look: ['widget'] };
   const answer = line => {
     const [a, b, c] = line.split(' ');
-    if (a === 'page') return [0, layout[b].map(section).join('\n')];
+    if (a === 'page') { const first = jump ? `@@go 0 ${jump}\n` : ''; jump = ''; return [0, first + layout[b].map(section).join('\n')]; }
     if (data[line]) return [0, data[line]];
     if (fail) return [1, 'Gagal simpan'];
+    if (a === 'widget') { data.widget = b === 'add' ? put(data.widget, { Widget: (parseInt(/^Widget: (.*)$/m.exec(data.widget)[1], 10) || 0) + 1 }) : b === 'remove' ? put(data.widget, { Widget: 'belum' }) : put(data.widget, { 'Latar widget': c }); return [0, 'OK ' + line]; }
     if (a === 'scale') data.games = data.games.replace(new RegExp(`^Game: ${b} \\d+`, 'm'), `Game: ${b} ${c}`);
     if (a === 'set') data.control = put(data.control, { [shown[b]]: c });
     else if (a === 'hud' && /^(on|off)$/.test(b)) data.control = put(data.control, { Overlay: b });
@@ -91,27 +95,36 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
     else if (a === 'session-stop') return [0, put(data.monitor, { Sesi: '5000 60 440 8700 41 415' })];
     return [0, 'OK ' + line];
   };
-  const command = full => { const line = full.split('action.sh ')[1]; calls.push(line); return line; };
+  // The readers also say which page they belong to and how often it has asked. With spawn() they put their answers into a file.
+  const command = full => { const line = full.split('action.sh ')[1].replace(/^((?:page|stream) .*) v[0-9a-z]+ \d+$/, '$1').replace(/^serve v[0-9a-z]+ \d+ /, ''); calls.push(line); return line; };
   window.ksu = plainExec ? { exec(full, _, name) { const [code, out] = answer(command(full)); window[name](code, out, ''); } } : { spawn(full, args, options, name) {
     assert.equal(args + options, '[]{}');
     const line = command(full), child = window[name], say = text => text.split('\n').forEach(l => child.stdout.emit('data', l));
-    if (line.startsWith('stream ')) return void streams.push({ line, send: () => say(section(line.includes('home') ? 'live' : 'monitor')), end: code => child.emit('exit', code) });
+    const served = /serve (v[0-9a-z]+) (\d+) /.exec(full);
+    if (/^(page|stream) /.test(line)) {
+      assert(served, full); files.clear(); const key = `live/${served[1]}.${served[2]}`, add = text => { if (files.has(key)) files.set(key, files.get(key) + text + '\n'); };
+      files.set(key, ''); child.emit('exit', 0);
+      if (line.startsWith('page ')) { add(answer(line)[1]); add('@@end 0 '); }
+      else streams.push({ line, send: () => add(section(line.includes('home') ? 'live' : 'monitor')), end: code => add(`@@end ${code} `) });
+      return;
+    }
     const [code, out] = answer(line);
     say(out);
     child.emit('exit', code);
-  } };
+  }, exec(full) { hushed.push(full.split('action.sh ')[1]); } };
   // The manager knows installed apps by name. It refuses anything else.
   let asked = 0;
   window.ksu.getPackagesInfo = list => { asked++; const [name] = JSON.parse(list); return JSON.stringify([name === 'com.new.zzz9' ? { packageName: name, appLabel: 'Balap Liar 3D' } : { packageName: name, error: 'not found' }]); };
-  await new Function('document', 'window', 'localStorage', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance', code)(
+  await new Function('document', 'window', 'localStorage', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'fetch', code)(
     document, window, localStorage, (f, ms) => { timers.set(++seq, [ms, f]); return seq; }, i => timers.delete(i),
-    f => { frames.set(++seq, f); return seq; }, i => frames.delete(i), { now: () => clock });
+    f => { frames.set(++seq, f); return seq; }, i => frames.delete(i), { now: () => clock },
+    async path => files.has(path) ? { ok: true, text: async () => files.get(path) } : { ok: false });
 
   const play = () => { for (let n = 0; n < 20 && frames.size; n++) { clock += 100; for (const [i, f] of [...frames]) { frames.delete(i); f(clock); } } };
   const due = ms => { for (const [i, [t, f]] of [...timers]) if (t === ms) { timers.delete(i); f(); } };
   const settle = async () => { for (let round = 0; round < 3; round++) { for (let i = 0; i < 40; i++) await Promise.resolve(); play(); due(30); } };
   const fire = async ms => { due(ms); await settle(); };
-  const tick = async () => { streams.at(-1).send(); await settle(); };
+  const tick = async () => { streams.at(-1).send(); due(600); await settle(); };
   const following = line => plainExec || (assert.equal(streams.at(-1)?.line, line), true);
   const click = async (node, at = node) => { assert(node && !node.disabled, 'tombol'); const e = new window.Event('click', { bubbles: true }); Object.defineProperty(e, 'target', { value: at }); node.onclick(e); await settle(); };
   const press = id => click(el(id));
@@ -127,7 +140,7 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
   assert.equal(text('level'), '60%'); assert.equal(text('flowText'), '2,0 W keluar · 500 mA'); assert.equal(text('homeBoard'), '40°'); assert.equal(text('nowGpu'), '71%'); assert.equal(text('nowRam'), '60%'); assert.equal(text('limit'), '90%');
   assert.equal(text('nowCpu'), '75%');
   // The stream moves the dashboard without a single new command, and is renewed when it ends.
-  if (!plainExec) { const n = calls.length; data.live = put(data.live, { Persen: 61 }); await tick(); assert.equal(text('level'), '61%'); assert.equal(calls.length, n); streams.at(-1).end(0); assert.equal(calls.at(-1), 'stream home 3'); assert.equal(streams.length, 2); streams.at(-1).end(3); assert.equal(streams.length, 2); data.live = put(data.live, { Persen: 60 }); await press('refresh'); }
+  if (!plainExec) { const n = calls.length; data.live = put(data.live, { Persen: 61 }); await tick(); assert.equal(text('level'), '61%'); assert.equal(calls.length, n); streams.at(-1).end(0); due(600); await settle(); assert.equal(calls.at(-1), 'stream home 3'); assert.equal(streams.length, 2); streams.at(-1).end(3); assert.equal(streams.length, 2); data.live = put(data.live, { Persen: 60 }); await press('refresh'); }
   assert.equal(el('ringCpu').querySelector('.arc').style.strokeDashoffset, '18.75');
   assert.equal(text('matchName'), 'Free Fire MAX · Seimbang'); assert.equal(text('matchFps'), '59'); assert.equal(el('match').hidden, false);
   assert.equal(document.querySelector('#home [data-key="NFC"]').textContent, 'layanan tersedia');
@@ -156,7 +169,7 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
   const before = streams.at(-1); assert.equal(await swipe(10, 200), 'home'); assert.equal(await swipe(300, 260), 'home'); assert.equal(await swipe(300, 120), 'gaming'); assert.equal(await swipe(300, 120, el('hue1')), 'gaming');
 
   // Gaming: nothing runs in the background, and the old stream no longer counts
-  if (!plainExec) { data.live = put(data.live, { Persen: 7 }); before.send(); await settle(); assert.equal(text('level'), '60%'); before.end(3); data.live = put(data.live, { Persen: 60 }); assert.equal(calls.at(-1), 'page gaming'); }
+  if (!plainExec) { data.live = put(data.live, { Persen: 7 }); before.send(); due(600); await settle(); assert.equal(text('level'), '60%'); before.end(3); data.live = put(data.live, { Persen: 60 }); assert.equal(calls.at(-1), 'page gaming'); }
   assert.equal(text('pageName'), 'Gaming'); assert.equal(text('policy'), 'Bawaan sistem'); assert.match(text('panelFix'), /97%/); assert.match(text('lastRelease'), /tegangan/); assert.equal(el('voice').hidden, true); assert.equal(el('modeUsed').hidden, false);
   const rows = () => [...el('history').children]; assert.equal(rows().length, 2); assert.match(rows()[0].textContent, /^59Free Fire MAX · Seimbang/); assert.equal(rows()[1].dataset.level, 'hot');
   await click(rows()[1]); const sheet = el('summary'); assert.equal(sheet.querySelectorAll('polyline').length, 3); assert(![...sheet.querySelectorAll('polyline')].some(x => /NaN/.test(x.getAttribute('points'))));
@@ -233,6 +246,15 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
   { const n = calls.length; await fire(700); assert.equal(calls.length, n + 1); assert.match(calls.at(-1), /^hud set color [0-9a-f]{6}-[0-9a-f]{6}-[0-9a-f]{6}$/); }
   assert.equal(el('free').hidden, true); await pick('palettes', 'free'); assert.equal(el('free').hidden, false); el('hue1').value = '120'; el('hue1').oninput(); assert.equal(document.documentElement.style.getPropertyValue('--h1'), '120'); assert.equal(localStorage.getItem('rs4.free'), '120,300,16');
   await pick('mode', 'amoled'); await pick('scene', 'grid'); assert.equal(document.documentElement.dataset.mode + document.documentElement.dataset.scene, 'amoledgrid'); assert.equal(localStorage.getItem('rs4.palette'), 'free');
+  // Widget: the picture follows every choice, the app only comes and goes when asked
+  assert(calls.includes('page look')); assert.equal(text('widgetAdd'), 'Pasang di beranda'); assert.equal(el('widgetDrop').disabled, true); assert.equal(el('shelf').dataset.kind, 'wide');
+  { const n = calls.length; await pick('widgetKind', 'small'); assert.equal(el('shelf').dataset.kind, 'small'); assert.match(text('widgetHint'), /^Dua kotak/); assert.equal(calls.length, n); }
+  await press('widgetAdd'); assert(calls.includes('widget add small')); assert.equal(calls.at(-1), 'page look'); assert.equal(text('widgetAdd'), 'Tambah lagi'); assert.equal(el('widgetDrop').disabled, false);
+  await pick('widgetLook', 'solid'); assert.equal(calls.at(-1), 'widget style solid'); assert.equal(el('shelf').dataset.look, 'solid'); fail = true; await pick('widgetLook', 'glass'); assert.equal(el('shelf').dataset.look, 'solid'); fail = false;
+  await press('widgetDrop'); assert(el('ask').open); await press('askNo'); assert.equal(calls.at(-1), 'widget style glass'); await press('widgetDrop'); await press('askYes'); assert(calls.includes('widget remove')); assert.equal(el('widgetDrop').disabled, true);
+  // A finger on the widget opens the page it was on. Nonsense opens nothing.
+  jump = 'monitor'; await go('home'); assert.equal(document.querySelector('nav').dataset.page, 'monitor'); assert(calls.slice(-2).includes('page monitor')); jump = 'zzz'; await go('home'); assert.equal(document.querySelector('nav').dataset.page, 'home'); assert.equal(text('level'), '60%'); await go('look');
+
   await press('memory'); assert.equal(text('title'), 'RAM modul'); assert.match(sheet.textContent, /4,63 MiB/); assert.equal(el('raw').hidden, true); el('details').close(); await press('news'); assert.equal(sheet.querySelectorAll('li').length, 7); el('details').close();
 
   // Every command is made of plain words, and an unreadable phone is reported
@@ -241,6 +263,13 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
   // Hidden: no more readings. Visible again: everything fresh.
   Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new window.Event('visibilitychange')); { const n = calls.length; if (!plainExec) { data.live = put(data.live, { Persen: 5 }); await tick(); assert.equal(text('level'), '60%'); data.live = put(data.live, { Persen: 60 }); } assert.equal(calls.length, n); }
   Object.defineProperty(document, 'hidden', { value: false, configurable: true }); document.dispatchEvent(new window.Event('visibilitychange')); await settle(); assert(calls.includes('page home') && calls.at(plainExec ? -1 : -2) === 'page home');
+  // Back: closes an open sheet, then the page, and that only after every reader has ended
+  { let left = 0; const touched = () => document.dispatchEvent(new window.Event('click')), back = async () => { window.dispatchEvent(new window.Event('popstate')); await settle(); };
+    touched(); assert.equal(window.history.length, 1); window.ksu.exit = () => { left++; }; touched(); touched(); assert.equal(window.history.length, 2);
+    await press('ready'); assert(el('details').open); await back(); assert(!el('details').open); assert.equal(left, 0);
+    touched(); const n = hushed.length; await back(); assert.equal(left, 0); assert.equal('leaving' in document.body.dataset, true); await fire(60);
+    // No command of a reader is left by now: there is nothing to wait for.
+    if (!plainExec) assert.match(hushed[n], /^quiet v[0-9a-z]+ \d+$/); assert.equal(left, 1); }
   console.log(`UI OK, reduced motion: ${reduced}, ${plainExec ? 'exec' : 'spawn'}, ${calls.length} perintah`);
   window.close();
 }
