@@ -34,7 +34,7 @@ chmod 0700 "$tb_client"
 : > "$tb_lat"; : > "$tmp/calls"
 echo 0 > "$tmp/k/is_cpu_limit"; echo 0 > "$tmp/k/is_gpu_limit"
 printf 'tid bufID name currentFPS targetFPS\n77 0x1 Thread-9 100 120 0\n' > "$tb_frames"
-log() { :; }
+rs_log() { :; }; rs_event() { echo "$*" >> "$tmp/issues"; }
 mkdir "$tmp/gpu"; echo '50 0 50' > "$tmp/gpu/gpu_utilization"; echo '9 700000' > "$tmp/gpu/current_freqency"
 echo 37 > "$tmp/gpu/custom_boost_gpu_freq"; echo 38 > "$tmp/gpu/total_gpu_freq_level_count"
 floor() { [ "$(<"$tmp/gpu/custom_boost_gpu_freq")" = "$1" ] || { echo "Floor $2: $(<"$tmp/gpu/custom_boost_gpu_freq")"; exit 1; }; }
@@ -57,6 +57,17 @@ tb_ready=1
 load 0 0 1 0
 # MLBB: powerhal has already chosen its own game profile.
 vendor thermal_policy_08.conf; turbo_begin
+# A missing device or a denied request only disables the wake hint for this game.
+(
+    tb_lat=$tmp/no-device
+    latency_set 150; latency_set 350
+    [ -z "$tb_us" ] && [ ! -e "$tb_lat" ] && [ "$(wc -l < "$tmp/issues")" = 1 ] || exit 1
+    tb_lat=$tmp/latency; turbo_begin; latency_set 1050
+    [ "$tb_us" = 1050 ] && [ "$(cat "$tb_lat")" = 0x0000041a ] || exit 1
+    printf() { return 1; }
+    latency_set 350; latency_set 150
+    [ -z "$tb_us" ] && [ "$(wc -l < "$tmp/issues")" = 2 ] && [ ! -e /proc/self/fd/4 ] || exit 1
+)
 turbo_update relaxed 350; is rs4_game.conf 1
 [ "$(tail -n 1 "$tb_lat")" = 0x0000015e ] || exit 1
 n=$(calls); turbo_update relaxed 350; turbo_update relaxed 350; [ "$(calls)" = "$n" ] || exit 1

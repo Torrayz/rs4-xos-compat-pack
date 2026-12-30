@@ -30,6 +30,9 @@ helpers=
 best=0
 busy_next=0
 wanted=stock
+touch=
+touch_us=
+. "$dir/journal.sh" || exit 1
 . "$dir/cpu.sh" || exit 1
 . "$dir/turbo.sh" || exit 1
 . "$dir/play.sh" || exit 1
@@ -39,7 +42,7 @@ enabled() {
 }
 note() {
     echo "$*" > "$run/status"
-    log -t RS4MLFocus "$*" || :
+    rs_log I RS4MLFocus "$*"
 }
 # $1 still is the process we took for the game: a pid can be used again.
 is_game() {
@@ -75,7 +78,7 @@ release_threads() {
         while read -r pid tid born before after; do
             is_game "$pid" && thread "$pid" "$tid" &&
                 [ "$birth" = "$born" ] && [ "$ni" = "$after" ] || continue
-            renice -n "$((before - after))" -p "$tid" || :
+            renice -n "$((before - after))" -p "$tid" || rs_event W Gaming "Prioritas thread $tid gagal dipulihkan"
         done < "$run/owned"
     fi
     : > "$run/owned"
@@ -94,6 +97,8 @@ restore() {
     active=
     panel=
     wanted=stock
+    touch=
+    touch_us=
     read_after=0
     apps=
     want=
@@ -106,7 +111,7 @@ boost() {
     [ "$1" != "$game" ] || [ "$ni" = -10 ] || return
     # Journal before changing anything. Android toybox renice takes a delta.
     echo "$game $1 $birth $ni $2" >> "$run/owned" || return
-    renice -n "$(($2 - ni))" -p "$1" || return
+    renice -n "$(($2 - ni))" -p "$1" || { rs_event W Gaming "Prioritas thread $1 ditolak"; return; }
     thread "$game" "$1" && [ "$ni" = "$2" ] && count=$((count+1))
 }
 
@@ -161,13 +166,27 @@ set_profile() {
     [ -z "$main" ] || boost "$main" -6
     boost "$current_render" -6
     for task in $helpers; do boost "$task" -6; done
-    if [ "$1" = fast ]; then
-        [ -z "$choreo" ] || boost "$choreo" -10
-        boost "$game" -12
-    elif [ -n "$choreo" ]; then
-        boost "$choreo" -4
-    fi
+    case "$1" in
+        fast)  [ -z "$choreo" ] || boost "$choreo" -10; boost "$game" -12 ;;
+        quick) [ -z "$choreo" ] || boost "$choreo" -8; boost "$game" -11 ;;
+        unity) [ -z "$choreo" ] || boost "$choreo" -4 ;;
+    esac
     profile=$1
+}
+
+# Only the input end of the game's own chain and the existing CPU wake request.
+# Auto keeps the original two XArena profiles. Neither request changes panel Hz.
+touch_profile() {
+    local target
+    case "$selected:$touch" in
+        eco:*|off:*) wanted=stock touch_us= ;;
+        *:light|balanced:auto) wanted=unity touch_us=1050 ;;
+        *:quick) wanted=quick touch_us=350 ;;
+        *:max|performance:auto) wanted=fast touch_us=150 ;;
+    esac
+    set_profile "$wanted"
+    target=${touch_us:+$touch_us µs}
+    rs_event I Sentuhan "$title: $touch · $selected · target bangun CPU ${target:-bawaan}"
 }
 
 # XArena keeps the mode of the active game in Secure. The value outlives a game,
@@ -192,13 +211,13 @@ sync_panel() {
         # Changes wake the main loop at once; this only covers a missed event.
         read_after=$((SECONDS+20))
         foreground "$active" || { restore; return; }
+        if [ "$selected" != "$panel" ] && [ "$selected" != performance ]; then cpu_restore; fi
+        touch_pref
+        if [ "$selected" != "$panel" ] || [ "$pref" != "$touch" ]; then
+            touch=$pref
+            touch_profile
+        fi
         if [ "$selected" != "$panel" ]; then
-            case "$selected" in
-                off|eco) cpu_restore; wanted=stock ;;
-                balanced) cpu_restore; wanted=unity ;;
-                performance) wanted=fast ;;
-            esac
-            set_profile "$wanted"
             panel=$selected
             case "$panel" in
                 off) label="tidak aktif atau tidak terbaca" ;;
@@ -229,8 +248,8 @@ sync_panel() {
     # cpu_update ends the session itself if the game just left the screen.
     [ -n "$active" ] || return
     case "$panel:$1" in
-        performance:render) turbo_update relaxed 150 ;;
-        balanced:render) turbo_update lite 1050 ;;
+        performance:render) turbo_update relaxed "$touch_us" ;;
+        balanced:render) turbo_update lite "$touch_us" ;;
         *) latency_release; gpu_floor off ;;
     esac
 }
@@ -373,6 +392,7 @@ if [ "$1" = --guard ]; then
         apps=$groups/uid_$uid
         release_threads
     fi
+    [ ! -s "$run/game" ] || rs_event W Gaming "Pekerja terhenti saat main. Pengaman menjalankan pemulihan."
     rm -f "$run/game"
     shade_lock off
     exit 0
@@ -425,5 +445,5 @@ while enabled; do
             disable|remove) break ;;
         esac
     done
-    kill -0 "$listener" 2>/dev/null || exit 1
+    kill -0 "$listener" 2>/dev/null || { rs_event E Gaming "Pemantau mode berhenti"; exit 1; }
 done

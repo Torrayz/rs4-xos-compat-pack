@@ -23,6 +23,7 @@ Supaya tidak ada dua tombol untuk satu hal, panel overlay hanya berisi yang tida
 | Kunci panel notifikasi | | ✓ |
 | Wi-Fi latensi rendah, utamakan data game | | ✓ |
 | Anti salah sentuh | tidak sampai ke chip | ✓ |
+| Respons sentuhan game | Mengikuti mode | WebUI → Gaming: Otomatis, Ringan, Cepat, Maks |
 
 ## Tab Kinerja
 

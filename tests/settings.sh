@@ -10,7 +10,7 @@ dir=$PWD/module
 pl_run=$tmp/run pl_set=$tmp/set pl_proc=$tmp/proc pl_net=$tmp/net ct_vm=$tmp/swap ct_io=$tmp/io ct_online=$tmp/online tb_mem=$tmp/mem
 mkdir "$pl_run" "$tmp/db"; echo 100 > "$ct_vm"; echo '[mq-deadline] kyber none' > "$ct_io"; echo 0 > "$ct_online"; : > "$tmp/calls"
 echo 'MemAvailable: 2048000 kB' > "$tb_mem"
-log() { :; }; sleep() { :; }; idle_apps() { echo com.idle.one; echo com.idle.two; }
+rs_event() { :; }; rs_log() { :; }; sleep() { :; }; idle_apps() { echo com.idle.one; echo com.idle.two; }
 mkdir -p "$tmp/net/wlan0" "$tmp/proc/net"; echo up > "$tmp/net/wlan0/operstate"; echo Iface > "$tmp/proc/net/route"
 stubborn= reach=0
 v() { cat "$tmp/db/$1" 2>/dev/null || echo null; }
@@ -60,6 +60,13 @@ for bad in 'refresh 75' 'refresh 60;id' 'color 101' 'color -1' 'anim 2' 'dark ye
     [ "$code" != 0 ] && [ ! -s "$tmp/calls" ] || bad 1 "$bad: $code $(cat "$tmp/calls")" ditolak
 done
 # Each control answers only after reading its value back.
+is "$(field 'Respons sentuhan')" auto touch1
+for level in light quick max auto; do
+    try ct_set touch "$level"; is "$code:$(field 'Respons sentuhan')" "0:$level" touch2
+done
+try ct_set touch 'max;id'; is "$code:$(cat "$pl_set/touch")" 1:auto touch3
+echo rusak > "$pl_set/touch"; is "$(field 'Respons sentuhan')" auto touch4
+rm "$pl_set/touch"; mkdir "$pl_set/touch.new"; try ct_set touch quick; is "$code" 1 touch5; rmdir "$pl_set/touch.new"
 try ct_set refresh 120; is "$code$(v system.tran_refresh_mode)" 0120 2; is "$(field Layar)" 120 3
 try ct_set anim 0.5; is "$code$(v global.animator_duration_scale)" 00.5 4; is "$(field Animasi)" 0.5 5; has "$out" '0,5x' 6
 try ct_set dark on; is "$code$(field Gelap)" 0on 7; try ct_set dark off; is "$code$(field Gelap)" 0off 8

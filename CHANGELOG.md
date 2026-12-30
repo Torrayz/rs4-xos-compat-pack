@@ -1,5 +1,15 @@
 # Perubahan
 
+## v3.4 (dalam pengujian)
+
+- **Gaming → Respons sentuhan**: Otomatis, Ringan, Cepat, dan Maks. Otomatis mempertahankan perilaku v3.3. Pilihan
+  manual mengatur prioritas input game dan permintaan waktu bangun CPU di Seimbang dan Performa.
+- **Beranda atau Tema → Log diagnostik**: lihat kejadian modul, WebUI, dan APK RS4 berdasarkan waktu. Bisa menyaring
+  masalah, menyalin hasil, dan menghapus log tanpa menghapus riwayat match.
+- **APK RS4 1.1** mencatat kegagalan dan lokasi crash. Tekan lama ikonnya → **Log APK RS4** untuk membaca catatan
+  aplikasi meskipun dashboard gagal dibuka.
+- Jika kernel menolak permintaan waktu bangun, pekerja gaming tetap berjalan dan mencatat peringatan.
+
 ## v3.3
 
 **Baru**

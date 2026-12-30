@@ -9,7 +9,7 @@ ct_vm=/proc/sys/vm/swappiness
 ct_io=/sys/block/sdc/queue/scheduler
 ct_online=/sys/class/power_supply/charger/online
 
-ct_fail() { echo "$*"; exit 1; }
+ct_fail() { rs_event E Kontrol "$*"; echo "$*"; exit 1; }
 ct_save() {
     mkdir -p "$pl_set" && printf '%s\n' "$2" > "$pl_set/$1.new" && mv -f "$pl_set/$1.new" "$pl_set/$1" && return 0
     rm -f "$pl_set/$1.new"
@@ -138,6 +138,10 @@ ct_set() {
             if [ "$2" = on ]; then key=1; else key=0; fi
             if ct_hud_save lock "$key"; then done=1; ct_hud_follow; fi
             if [ "$2" = on ]; then say="Panel notifikasi terkunci saat main"; else say="Panel notifikasi terbuka seperti biasa"; fi ;;
+        touch)
+            touch_choice "$2" || ct_fail "Pilihan tidak dikenal."
+            if ct_save touch "$2"; then touch_pref; [ "$pref" != "$2" ] || done=1; fi
+            say="Respons sentuhan disimpan untuk mode Seimbang dan Performa" ;;
         grip)
             ct_switch "$2"
             [ -e "$pl_proc/tp_rotate" ] || ct_fail "Layar HP ini tidak punya fitur itu."
@@ -147,7 +151,7 @@ ct_set() {
         *) ct_fail "Kontrol tidak dikenal." ;;
     esac
     [ "$done" = 1 ] || ct_fail "Belum berhasil diterapkan. Sistem menolak perubahan ini."
-    log -t RS4Control "$1: $2" || :
+    rs_log I RS4Control "$1: $2"
     echo "$say"
 }
 
@@ -182,6 +186,7 @@ ct_status() {
     pl_pref wifi on; echo "Wi-Fi main: $pref"
     pl_pref quiet off; echo "Senyap main: $pref"
     pl_pref data off; echo "Data main: $pref"
+    touch_pref; echo "Respons sentuhan: $pref"
     hud_pref lock 1; if [ "$pref" = 0 ]; then echo "Kunci panel: off"; else echo "Kunci panel: on"; fi
     if [ ! -e "$pl_proc/tp_rotate" ]; then echo "Anti salah sentuh: none"
     else hud_pref grip 0; if [ "$pref" = 1 ]; then echo "Anti salah sentuh: on"; else echo "Anti salah sentuh: off"; fi; fi
@@ -246,6 +251,7 @@ ct_hud() {
             if [ "$1" = on ]; then one=1; else one=0; fi
             ct_hud_save on "$one" || ct_fail "Pilihan tidak tersimpan."
             ct_hud_follow
+            rs_event I Kontrol "Overlay: $1"
             if [ "$1" = off ]; then echo "Overlay dimatikan"
             elif [ -s "$pl_run/game" ]; then echo "Overlay tampil"
             else echo "Overlay muncul saat game berikutnya dibuka"; fi ;;
@@ -302,6 +308,7 @@ ct_clean() {
 }
 ct_do() {
     local before after
+    case "$1" in clean|cache|trim|prepare) rs_event I Kontrol "Permintaan: $1" ;; esac
     case "$1" in
         clean) ct_clean ;;
         cache)
@@ -375,6 +382,7 @@ ct_scale() {
     else ct_scaled "$1" "$2" && cmd game set --downscale "0.${2%0}" "$1" </dev/null >/dev/null 2>&1; fi
     game_scale "$1"
     [ "$scale" = "$2" ] || ct_fail "Android menolak setelan ini untuk game tersebut."
+    rs_event I Kontrol "Resolusi $1: $scale%"
     if [ "$2" = 100 ]; then
         ct_scaled "$1" 100
         echo "Resolusi penuh. Buka ulang gamenya"
@@ -397,6 +405,7 @@ export PATH=/system/bin
 umask 077
 case "$0" in */*) cd "${0%/*}" || exit 1 ;; esac
 dir=$(pwd -P)
+. ./journal.sh || exit 1
 . ./play.sh || exit 1
 . ./turbo.sh || exit 1
 mkdir -p "$pl_run" || exit 1

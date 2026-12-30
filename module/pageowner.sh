@@ -46,7 +46,7 @@ po_judge() {
     case "$reason" in *userrequested*|shutdown*|*ota*|*recovery*|*bootloader*) return 0 ;; esac
     echo "${reason:-tidak diketahui}" > "$po_set/pageowner.hold"
     po_save off
-    log -t RS4PageOwner "Ditahan setelah restart: ${reason:-?}" || :
+    rs_log W RS4PageOwner "Ditahan setelah restart: ${reason:-?}"
 }
 
 po_load() {
@@ -54,7 +54,7 @@ po_load() {
     po_fit || return 2
     mkdir -p "$po_set" && cat "$po_boot" > "$po_set/pageowner.try" && sync || return 1
     if insmod "$po_ko" && po_loaded; then
-        log -t RS4PageOwner "Pelacak page_owner dimatikan" || :
+        rs_log I RS4PageOwner "Pelacak page_owner dimatikan"
         return 0
     fi
     rm -f "$po_set/pageowner.try"
@@ -80,6 +80,7 @@ po_status() {
 export PATH=/system/bin
 umask 077
 case "$0" in */*) cd "${0%/*}" || exit 1 ;; esac
+. ./journal.sh
 case "${1:-}" in
     status) po_status ;;
     boot)

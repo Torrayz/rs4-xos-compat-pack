@@ -10,7 +10,7 @@ real=$po_kernel
 po_set=$tmp/set po_module=$tmp/module po_cmdline=$tmp/cmdline po_version=$tmp/version po_boot=$tmp/boot po_ko=$tmp/x.ko
 why='reboot,userrequested' works=1
 getprop() { echo "$why"; }
-log() { :; }
+rs_log() { :; }
 sync() { [ -s "$po_set/pageowner.try" ] || { echo "Penanda belum ada saat sync"; exit 1; }; }
 insmod() { [ "$works" = 1 ] || return 1; mkdir "$po_module"; echo loaded >> "$tmp/loads"; }
 fresh() { echo "$1" > "$po_boot"; rm -rf "$po_module" "$tmp/loads"; : > "$tmp/loads"; }

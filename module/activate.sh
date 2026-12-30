@@ -2,6 +2,7 @@
 set -eu
 export PATH=/system/bin
 cd "${0%/*}"
+. ./journal.sh
 dst=/product/etc/selinux/product_service_contexts
 svc=vendor.hardware.trancharge-service
 hal=vendor.hardware.trancharge.ITranCharge/default
@@ -10,7 +11,11 @@ ksud=/data/adb/ksud
 
 note() {
     echo "RS4TranCharge: $*"
-    log -t RS4TranCharge "$*" || :
+    case "$1" in
+        Skip:*|*skipped*) rs_log W RS4TranCharge "$*" ;;
+        'Rolled back'*) rs_log E RS4TranCharge "$*" ;;
+        *) rs_log I RS4TranCharge "$*" ;;
+    esac
 }
 
 # Require the two binaries and SELinux class layout actually tested.

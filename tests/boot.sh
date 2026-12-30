@@ -10,7 +10,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/pack"; : > "$tmp/ksud.log"
 printf '#!/system/bin/sh\necho "$KSU_MODULE $*" >> %s/ksud.log\n' "$tmp" > "$tmp/ksud"; printf '#!/system/bin/sh\nexit 2\n' > "$tmp/wait"; chmod 700 "$tmp/ksud" "$tmp/wait"
 bg_set=$tmp/set bg_dir=$tmp/pack bg_ksud=$tmp/ksud bg_wait=$tmp/wait
-log() { :; }; fsync() { [ -s "$1" ]; }; sync() { echo sync >> "$tmp/sync"; }; power=; echo 900 > "$tmp/server"
+rs_log() { :; }; rs_event() { :; }; fsync() { [ -s "$1" ]; }; sync() { echo sync >> "$tmp/sync"; }; power=; echo 900 > "$tmp/server"
 getprop() { echo "$power"; }
 # One number per question, the last one stays.
 pidof() { local now next; read -r now next < "$tmp/server"; echo "$now"; [ -z "$next" ] || echo "$next" > "$tmp/server"; }

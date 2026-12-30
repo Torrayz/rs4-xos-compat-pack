@@ -45,7 +45,7 @@ daily_undo() {
 
 daily_fail() {
     echo "$*" >&2
-    log -t RS4Governor "$*" || :
+    rs_log E RS4Governor "$*"
     exit 1
 }
 
@@ -111,7 +111,7 @@ daily_apply() {
     fi
     trap - EXIT INT TERM HUP
     if [ "$choice" = kernel ]; then rm -f "$baseline"; fi
-    log -t RS4Governor "$1: $choice ($goal0 / $goal6)" || :
+    rs_log I RS4Governor "$1: $choice ($goal0 / $goal6)"
     echo "CPU 0–5: $goal0 • CPU 6–7: $goal6"
 }
 
@@ -120,6 +120,7 @@ daily_apply() {
 export PATH=/system/bin
 umask 077
 case "$0" in */*) cd "${0%/*}" || exit 1 ;; esac
+. ./journal.sh || exit 1
 . ./cpu.sh || exit 1
 [ "$(getprop ro.product.vendor.device)" = itel-S666LN ] &&
     [ "$(getprop ro.board.platform)" = mt6789 ] &&

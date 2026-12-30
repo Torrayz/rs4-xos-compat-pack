@@ -36,6 +36,7 @@ tb_hot=1
 tb_fixes=0
 tb_state=idle
 tb_us=
+tb_latency_failed=0
 tb_health=0
 cl_next=0
 cl_step=done
@@ -91,7 +92,7 @@ thermal_want() {
             if [ "$tb_fixes" -gt 20 ]; then
                 rm -f "$tb_run/thermal"
                 tb_state=external
-                log -t RS4MLFocus "Thermal: dikelola pengatur lain, dilepas"
+                rs_log W RS4MLFocus "Thermal: dikelola pengatur lain, dilepas"
                 return 1
             fi
         fi
@@ -107,10 +108,10 @@ thermal_want() {
     if ! tb_send "$1"; then
         thermal_restore stay || :
         tb_state=external
-        log -t RS4MLFocus "Thermal: profil tidak terkonfirmasi, memakai bawaan"
+        rs_log W RS4MLFocus "Thermal: profil tidak terkonfirmasi, memakai bawaan"
         return 1
     fi
-    log -t RS4MLFocus "Thermal: $1"
+    rs_log I RS4MLFocus "Thermal: $1"
 }
 
 # "stay" returns to the profile the game had. Leaving uses the system default,
@@ -125,7 +126,7 @@ thermal_restore() {
     # Someone else already changed it: that request is newer than ours.
     if [ "$tp" = "$mine" ] || [ "$tp" = "$tb_open" ] || [ "$tp" = "$tb_lite" ]; then
         tb_send "$target" || return 1
-        log -t RS4MLFocus "Thermal: kembali ke $target"
+        rs_log I RS4MLFocus "Thermal: kembali ke $target"
     fi
     rm -f "$tb_run/thermal"
 }
@@ -148,17 +149,27 @@ heat_check() {
     elif [ "$tb_hot" -gt 0 ]; then
         if [ "$board" -ge $(($1-4000)) ] || [ "$batt" -ge $(($2-20)) ]; then tb_hot=1; else tb_hot=0; fi
     fi
-    [ "$tb_hot" = "$old" ] || log -t RS4MLFocus "Thermal: papan $board, baterai $batt, tingkat $tb_hot"
+    [ "$tb_hot" = "$old" ] || rs_log I RS4MLFocus "Thermal: papan $board, baterai $batt, tingkat $tb_hot"
 }
 
 latency_set() {
-    [ "$tb_us" != "$1" ] || return 0
+    [ "$tb_us" != "$1" ] && [ "$tb_latency_failed" = 0 ] || return 0
     if [ -z "$tb_us" ]; then
-        [ -w "$tb_lat" ] || return 0
-        exec 4>"$tb_lat"
+        # Plain exec would terminate mksh on a failed open. Try once per game.
+        if [ ! -w "$tb_lat" ] || ! command exec 4>"$tb_lat"; then
+            tb_latency_failed=1
+            rs_event W Sentuhan "PM QoS tidak tersedia. Hanya prioritas game yang diatur."
+            return 0
+        fi
     fi
     # Not 4 bytes long, or the kernel would parse it as a binary integer.
-    printf '0x%08x\n' "$1" >&4 && tb_us=$1
+    if printf '0x%08x\n' "$1" >&4; then
+        tb_us=$1
+    else
+        exec 4>&-
+        tb_us= tb_latency_failed=1
+        rs_event W Sentuhan "Permintaan PM QoS ditolak. Batas waktu bangun CPU dilepas."
+    fi
 }
 latency_release() {
     [ -n "$tb_us" ] || return 0
@@ -168,6 +179,7 @@ latency_release() {
 
 turbo_begin() {
     tb_state=active
+    tb_latency_failed=0
     tb_fixes=0
     tb_hot=0
     tb_health=0
@@ -248,7 +260,7 @@ clean_apps() {
             cl_step=done
             free_mb
             echo "$title • $cl_count aplikasi • RAM tersedia $cl_before → $mb MB" > "$tb_run/last_clean"
-            log -t RS4MLFocus "Aplikasi latar menganggur ditutup: $cl_before → $mb MB" ;;
+            rs_log I RS4MLFocus "Aplikasi latar menganggur ditutup: $cl_before → $mb MB" ;;
     esac
     return 0
 }
@@ -267,7 +279,7 @@ turbo_update() {
             thermal_restore stay
             latency_release
             tb_state=external
-            log -t RS4MLFocus "Turbo dilepas: proteksi bawaan tidak terverifikasi"
+            rs_log W RS4MLFocus "Turbo dilepas: proteksi bawaan tidak terverifikasi"
         fi
     fi
     sampled=0
@@ -341,7 +353,7 @@ voice_sync() {
     voice_get && [ "$vc" = 1,1,4,0 ] || return 0
     echo fast > "$tb_run/voice" || return 0
     vc_call 18 TranGVoiceMode=0,1,4,0 >/dev/null
-    log -t RS4MLFocus "Voice changer: potongan 160 ms"
+    rs_log I RS4MLFocus "Voice changer: potongan 160 ms"
 }
 voice_restore() {
     [ -s "$tb_run/voice" ] || return 0
@@ -580,7 +592,7 @@ gpu_floor() {
         : > "$tb_run/gpu"
         echo 11 > "$node" && gf_state=on
         gf_calm=0
-        log -t RS4MLFocus "FPS $s_fps dari $s_goal, GPU penuh di $((g_khz/1000)) MHz: batas bawah 857 MHz"
+        rs_log I RS4MLFocus "FPS $s_fps dari $s_goal, GPU penuh di $((g_khz/1000)) MHz: batas bawah 857 MHz"
     fi
     # Powerhal rewrites this node on its own events; notice that we lost it.
     if [ "$gf_state" = on ] && [ "$(<"$node")" != 11 ]; then gf_state=off; rm -f "$tb_run/gpu"; fi
@@ -702,5 +714,5 @@ session_pause() {
     text="$text • papan maks. $((st_board/1000)) °C • baterai maks. $((st_batt/10)) °C • dibatasi panas $((100*st_limited/st_ticks))%"
     echo "$text" > "$tb_run/last_session"
     history_save
-    log -t RS4MLFocus "$text"
+    rs_log I RS4MLFocus "$text"
 }

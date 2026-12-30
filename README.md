@@ -15,6 +15,10 @@ Modul KernelSU untuk **itel RS4 (`itel-S666LN`) dengan ROM port XOS 17**. Isinya
 untuk **semua game**, overlay FPS, kunci panel notifikasi saat main, widget beranda, dan perbaikan fitur XOS yang rusak di
 port ini: NFC, TranCharge 45 W, batas pengisian, bypass charging, dan voice changer. Semuanya diatur dari satu WebUI.
 
+**Status:** `main` memuat v3.4 dalam pengujian, termasuk respons sentuhan dan log diagnostik. Untuk pemakaian harian,
+gunakan [rilis stabil v3.3](https://github.com/Torrayz/rs4-xos-compat-pack/releases/latest). Hasil audit dan pengujian
+lanjutan dicatat di [Issues](https://github.com/Torrayz/rs4-xos-compat-pack/issues).
+
 > [!CAUTION]
 > **DWYOR: Do With Your Own Risk.** Modul ini berjalan sebagai root. Kamu sendiri yang bertanggung jawab atas HP, data,
 > dan akunmu. Cadangkan data dulu, baca [Persyaratan](#persyaratan), dan pastikan kamu tahu cara
@@ -48,6 +52,8 @@ Angka di gambar adalah data contoh. Latar game dan wallpaper di gambar dibuat un
 | **Overlay FPS** | Hanya angka di tepi, versi mini, atau panel kecil tiga halaman: grafik FPS, kondisi HP, dan alat yang tidak ada di XArena |
 | **Kunci panel** | Usapan tak sengaja dari atas tidak membuka notifikasi. Darurat? Usap 2, 3, atau 4 kali beruntun |
 | **Widget beranda** | Baterai, suhu, RAM, match terakhir, dan tombol cepat di beranda. Latarnya kaca buram dari wallpapermu, warnanya ikut palet. Bawaannya tidak terpasang |
+| **Respons sentuhan** | Otomatis mengikuti XArena, atau pilih Ringan, Cepat, dan Maks untuk pemrosesan input saat main |
+| **Log diagnostik** | Kejadian modul, WebUI, dan APK RS4 di Beranda. Saring masalah dan salin catatannya |
 | **Anti salah sentuh** | Telapak di sisi layar diabaikan chip sentuh saat HP mendatar. Punya XArena tidak sampai ke chip di RS4. Bawaannya mati |
 | **Saran match** | Membaca penyebab FPS turun, memberi satu langkah, lalu membandingkan hasil sebelum dan sesudahnya |
 | **Resolusi game** | Per game, memakai fitur resmi Android. Layar HP dan aplikasi lain tidak ikut berubah |
@@ -75,11 +81,11 @@ Magisk dan APatch tidak didukung. Kalau satu saja berbeda, pemasang berhenti tan
 ## Pasang
 
 1. Cadangkan data penting, dan pastikan kamu bisa masuk ke Fastboot atau Recovery.
-2. Unduh `RS4-XOS-Compatibility-Pack-v3.3.zip` dari [halaman rilis](https://github.com/Torrayz/rs4-xos-compat-pack/releases/latest).
+2. Unduh ZIP modul dari [halaman rilis](https://github.com/Torrayz/rs4-xos-compat-pack/releases/latest).
    Jangan memakai `Source code (zip)` dari GitHub, itu bukan modul.
-3. Cocokkan sidik berkasnya dengan `SHA256SUMS` di halaman rilis:
+3. Unduh `SHA256SUMS` dari rilis yang sama, simpan di sebelah ZIP, lalu jalankan:
    ```sh
-   sha256sum RS4-XOS-Compatibility-Pack-v3.3.zip
+   sha256sum -c SHA256SUMS
    ```
 4. Buka ReSukiSU → **Modul** → **Pasang**, lalu pilih ZIP itu.
 5. Restart, buka kunci HP, lalu tunggu sekitar satu menit.

@@ -15,6 +15,13 @@ pl_pref() {
     if [ -s "$pl_set/$1" ]; then read -r pref < "$pl_set/$1"; fi
 }
 
+# The controller and the worker must agree even after a damaged settings file.
+touch_choice() { case "$1" in auto|light|quick|max) return 0 ;; *) return 1 ;; esac; }
+touch_pref() {
+    pl_pref touch auto
+    touch_choice "$pref" || pref=auto
+}
+
 # Android's resolution setting for one game, in percent. The answer is in $scale.
 # It belongs to that package only: the screen itself is never resized.
 game_scale() {
@@ -189,19 +196,19 @@ hud_hide() {
 # $1: pid of the game, $2: its package.
 play_begin() {
     rm -f "$pl_run/ping"
-    if hud_wanted; then hud_start game "$1" "$2"; fi
+    if hud_wanted; then hud_start game "$1" "$2" || rs_event W Gaming "Overlay gagal dimulai"; fi
     pl_pref wifi on
-    if [ "$pref" = on ]; then wifi_fast on; fi
+    if [ "$pref" = on ]; then wifi_fast on || rs_event W Gaming "Mode Wi-Fi latensi rendah gagal"; fi
     pl_pref quiet off
-    if [ "$pref" = on ]; then quiet_set on; fi
+    if [ "$pref" = on ]; then quiet_set on || rs_event W Gaming "Mode jangan ganggu gagal"; fi
     pl_pref data off
-    if [ "$pref" = on ]; then data_first on; fi
+    if [ "$pref" = on ]; then data_first on || rs_event W Gaming "Prioritas data gagal"; fi
     return 0
 }
 # Every twenty seconds: a lock without anyone who counts would shut the user out.
 play_watch() {
     [ -e "$pl_run/shade" ] || [ -e "$pl_run/grip" ] || return 0
-    hud_alive || { shade_lock off; grip_off; }
+    hud_alive || { shade_lock off; grip_off; rs_event W Gaming "Overlay berhenti. Kunci panel dan anti salah sentuh dilepas."; }
     return 0
 }
 play_end() {

@@ -118,6 +118,7 @@
         <div><i></i><span>Pengaman boot<em data-key="Pengaman boot">—</em></span></div>
         <div><i></i><span>Kernel<em data-key="Ringankan kernel">—</em></span></div>
       </section>
+      <section class="card"><button id="logHome" class="row"><span class="badge b4"><svg class="icon"><use href="#i-pulse"/></svg></span><span>Log diagnostik<em>Aktivitas dan masalah modul serta APK RS4</em></span><svg class="icon next"><use href="#i-next"/></svg></button></section>
     </div>
 
     <!-- Gaming -->
@@ -143,6 +144,15 @@
       <section class="card guard">
         <label class="row switch"><span class="badge b5"><svg class="icon"><use href="#i-lock"/></svg></span><span>Kunci panel notifikasi<em>Usapan tak sengaja dari atas tidak membuka notifikasi saat main. Lepas sendiri begitu game ditutup</em></span><input id="lock" data-switch="lock" type="checkbox" role="switch" disabled></label>
         <div class="field"><b>Darurat? Buka dengan usapan beruntun</b><div class="seg" id="hudSwipes" role="group" aria-label="Jumlah usapan untuk membuka panel"><button data-value="2">2 kali</button><button data-value="3">3 kali</button><button data-value="4">4 kali</button></div></div>
+      </section>
+
+      <h2>Respons sentuhan</h2>
+      <section class="card pad">
+        <div class="seg" data-control="touch" role="group" aria-label="Respons sentuhan game">
+          <button data-value="auto" disabled>Otomatis</button><button data-value="light" disabled>Ringan</button><button data-value="quick" disabled>Cepat</button><button data-value="max" disabled>Maks</button>
+        </div>
+        <p class="caption" id="touchHint" aria-live="polite"></p>
+        <p class="caption">Mengatur prioritas input game dan waktu bangun CPU di Seimbang atau Performa. Saat keluar game, setelan kembali normal.</p>
       </section>
 
       <h2>Saran dari match terakhir</h2>
@@ -345,10 +355,11 @@
       </section>
       <h2>Modul</h2>
       <section class="card">
+        <button id="logLook" class="row"><span class="badge"><svg class="icon"><use href="#i-pulse"/></svg></span><span>Log diagnostik<em>Periksa dan salin catatan RS4</em></span><svg class="icon next"><use href="#i-next"/></svg></button>
         <button id="memory" class="row"><span class="badge b4"><svg class="icon"><use href="#i-chip"/></svg></span><span>Pemakaian RAM modul<em>Ukur proses latar sekarang</em></span><svg class="icon next"><use href="#i-next"/></svg></button>
-        <button id="news" class="row"><span class="badge b2"><svg class="icon"><use href="#i-info"/></svg></span><span>Yang baru di v3.3<em>Widget beranda yang ikut wallpaper dan palet</em></span><svg class="icon next"><use href="#i-next"/></svg></button>
+        <button id="news" class="row"><span class="badge b2"><svg class="icon"><use href="#i-info"/></svg></span><span>Yang baru di v3.4<em>Respons sentuhan dan log diagnostik</em></span><svg class="icon next"><use href="#i-next"/></svg></button>
       </section>
-      <p class="caption about">RS4 XOS Compatibility Pack v3.3 · XOS 17 · DWYOR</p>
+      <p class="caption about">RS4 XOS Compatibility Pack v3.4 · XOS 17 · DWYOR</p>
     </div>
     <footer id="updated"></footer>
   </main>
@@ -364,6 +375,15 @@
 
   <dialog id="details" aria-labelledby="title"><i class="grip" aria-hidden="true"></i><h2 id="title"></h2><div id="summary"></div><details id="raw"><summary>Data lengkap</summary><pre></pre></details><form method="dialog"><button class="primary">Tutup</button></form></dialog>
   <dialog id="ask" aria-labelledby="askTitle"><i class="grip" aria-hidden="true"></i><h2 id="askTitle"></h2><p id="askText"></p><div class="pair"><button id="askNo">Batal</button><button id="askYes" class="primary">Lanjutkan</button></div></dialog>
+  <dialog id="logs" aria-labelledby="logTitle">
+    <i class="grip" aria-hidden="true"></i>
+    <div class="line"><h2 id="logTitle">Log diagnostik</h2><button id="logRead" class="circle" aria-label="Perbarui log"><svg class="icon"><use href="#i-refresh"/></svg></button></div>
+    <div class="seg" id="logFilter" role="group" aria-label="Filter log"><button data-value="all">Semua</button><button data-value="issues">Masalah</button><button data-value="module">Modul</button><button data-value="apk">APK RS4</button></div>
+    <p id="logNote" class="caption" role="status"></p>
+    <div id="logList" tabindex="0"></div>
+    <div class="pair"><button id="logCopy">Salin tampilan</button><button id="logClear">Hapus semua</button></div>
+    <form method="dialog"><button class="primary">Tutup</button></form>
+  </dialog>
   <dialog id="tune" aria-labelledby="tuneTitle"><i class="grip" aria-hidden="true"></i><h2 id="tuneTitle">Sesuaikan overlay</h2>
     <div class="fields">
       <div class="field"><label for="hudSize" class="line"><b>Ukuran</b><span id="hudSizeText">100%</span></label><input id="hudSize" type="range" min="70" max="150" step="5"></div>

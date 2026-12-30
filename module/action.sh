@@ -64,6 +64,7 @@ case "${1:-status}" in
             control) set -- control profile ;;
             monitor) set -- monitor then monitor 0.8 ;;
             look) set -- widget ;;
+            logs) set -- logs ;;
             *) exit 2 ;;
         esac
         hush
@@ -113,6 +114,11 @@ case "${1:-status}" in
         done
         exit 0 ;;
     battery) exec /system/bin/sh "$dir/limit-action.sh" ;;
+    logs)
+        umask 077
+        . ./journal.sh || exit 1
+        rs_journal "${2:-read}"
+        exit $? ;;
     voice) exec /system/bin/sh "$dir/voice-action.sh" ;;
     worker)
         if [ -s /dev/rs4-ml-focus/last_cpu ]; then
@@ -146,11 +152,14 @@ case "${1:-status}" in
         name=$1
         [ "$name" != delay ] || name=voice
         umask 077
+        . ./journal.sh || exit 1
         if ! mkdir -p "$set" || ! echo "$2" > "$set/$name.new" || ! mv -f "$set/$name.new" "$set/$name"; then
             rm -f "$set/$name.new"
+            rs_event E Kontrol "$name tidak tersimpan"
             echo "Pilihan tidak tersimpan."
             exit 1
         fi
+        rs_event I Kontrol "$name: $2"
         case "$1:$2" in
             delay:*) echo "Tutup lalu buka lagi gamenya" ;;
             auto:on) echo "Semua game dikenali otomatis" ;;

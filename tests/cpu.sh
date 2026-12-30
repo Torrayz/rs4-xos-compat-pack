@@ -20,7 +20,7 @@ for policy in policy0 policy6; do
 done
 small=$cpu_root/policy0/scaling_governor
 big=$cpu_root/policy6/scaling_governor
-log() { :; }
+rs_log() { :; }
 enabled() { :; }
 foreground() { [ "$active" = game ]; }
 protections_active() { [ "$healthy" = 1 ]; }

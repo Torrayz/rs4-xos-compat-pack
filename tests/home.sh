@@ -36,6 +36,7 @@ for f in "$M"/*; do [ -d "$f" ] || cp "$f" "$T/pack/"; done
 printf 'echo "$*" >> %s/said\n[ "$*" != "do clean" ] || { sleep 1; echo "5 ditutup • RAM +312 MB"; }\n' "$T" > "$T/pack/control.sh"
 cat > "$T/worker.sh" <<EOW
 . $M/widget.sh; dir=$T/pack; cd $M; . ./play.sh; wg_run=$T/run pl_set=$T/set wg_go=$T/go
+rs_event() { :; }
 wg_launcher() { launcher=$H; pid=\$(pidof $H); [ -n "\$pid" ]; }
 # Android only calls the app on the real screen the top one.
 wg_front() { [ -e $T/front ]; }

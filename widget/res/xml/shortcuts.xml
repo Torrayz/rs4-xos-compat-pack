@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="log" android:shortcutShortLabel="@string/log" android:icon="@mipmap/icon">
+        <intent android:action="local.rs4.widget.LOG" android:targetPackage="local.rs4.widget" android:targetClass="local.rs4.widget.Open"/>
+    </shortcut>
+</shortcuts>

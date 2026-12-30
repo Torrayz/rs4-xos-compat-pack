@@ -18,7 +18,7 @@ const su = (command, stdin) => {
 const real = {}, stage = '/dev/rs4-ui-test';
 su(`rm -rf ${stage}; mkdir ${stage} && cp /data/adb/modules/rs4_compat_pack/*.sh /data/adb/modules/rs4_compat_pack/*.sha256 /data/adb/modules/rs4_compat_pack/module.prop ${stage}/; cp /data/adb/modules/rs4_compat_pack/hud.dex ${stage}/ || :`);
 try {
-  for (const f of ['action', 'monitor', 'pageowner', 'bootimage', 'bootguard', 'appcode', 'control', 'play', 'turbo', 'game-action', 'widget']) su(`cat > ${stage}/${f}.sh`, await Bun.file(`${dir}${f}.sh`).arrayBuffer());
+  for (const f of ['action', 'monitor', 'pageowner', 'bootimage', 'bootguard', 'appcode', 'control', 'play', 'turbo', 'game-action', 'widget', 'journal']) su(`cat > ${stage}/${f}.sh`, await Bun.file(`${dir}${f}.sh`).arrayBuffer());
   su(`sed -i 's|^pl_set=.*|pl_set=${stage}/set|' ${stage}/play.sh`);
   for (const a of ['live', 'status', 'gaming', 'monitor', 'profile', 'control', 'games', 'worker', 'hud status', 'widget']) real[a] = su(`sh ${stage}/action.sh ${a}`);
 } finally { su(`rm -r ${stage}`); }
@@ -41,6 +41,7 @@ const base = {
   monitor: put(real.monitor, { Persen: 60, Suhu: 440, Arus: -500000, Tegangan: 4000000, Papan: 57500, SoC: '', Detik: 5000, Layar: '120,00 Hz', Bangun: '7200.50 now at 5400000000000 nsecs' }).replace(/^Sesi: .*\n?/m, ''),
   games: 'Layar asli: 720x1612\nGame: com.mobile.legends 100 1\nGame: com.other.racer 100 0\nGame: com.new.zzz9 90 1', 'hud status': 'on=1\nrunning=0\nsize=110\nitems=cpu,gpu,chip\nlock=1\nswipes=3',
   memory: 'Total RAM (PSS): 4,63 MiB', widget: 'Widget: belum\nLatar widget: glass', busy: 'Sibuk: com.contoh.belanja 72.5 1\nSibuk: android 20.1 0',
+  logs: '1798639946001|W|Sentuhan|Gagal menulis\n1798639946000|I|RS4MLFocus|Game dimulai\n1798639946002|E|APK|<b>Crash</b>\nbaris rusak',
 };
 for (const [name, text] of Object.entries(real)) assert.match(text, /\S/, name);
 assert.match(real.monitor, /^cpu7 [\d ]+$/m); assert.match(real.monitor, /^Bangun: [\d.]+ now at \d+/m); assert.match(real.monitor, /^Simpan: \d+ \d+$/m);
@@ -73,17 +74,18 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
   const el = id => document.getElementById(id), text = id => el(id).textContent;
   window.matchMedia = () => ({ matches: reduced });
   localStorage.setItem('rs4.palette', 'sunset');
-  const shown = { refresh: 'Layar', color: 'Warna', anim: 'Animasi', dns: 'DNS', swap: 'Swap', io: 'Penjadwal', dark: 'Gelap', saver: 'Hemat', quiet: 'Senyap', scan: 'Pindai', bypass: 'Bypass', fastwifi: 'Wi-Fi main', silent: 'Senyap main', firstdata: 'Data main', lock: 'Kunci panel' };
+  const shown = { refresh: 'Layar', color: 'Warna', anim: 'Animasi', dns: 'DNS', swap: 'Swap', io: 'Penjadwal', dark: 'Gelap', saver: 'Hemat', quiet: 'Senyap', scan: 'Pindai', bypass: 'Bypass', fastwifi: 'Wi-Fi main', silent: 'Senyap main', firstdata: 'Data main', lock: 'Kunci panel', touch: 'Respons sentuhan' };
   // Every reading is 100 ticks later than the one before, 25 of them idle.
   const later = output => output.replace(/^(cpu\d*) +(\d+) (\d+) (\d+) (\d+)/gm, (_, core, a, b, c, d) => `${core} ${+a + 75} ${b} ${c} ${+d + 25}`);
   const read = name => { if (name === 'live' || name === 'monitor') data[name] = later(data[name]); return data[name === 'hud' ? 'hud status' : name]; };
   const section = name => `@@${name} 0 ${read(name).replaceAll('\n', '\x1f')}`;
-  const layout = { home: ['live', 'control', 'status', 'live'], gaming: ['gaming', 'hud', 'control', 'games'], control: ['control', 'profile'], monitor: ['monitor', 'monitor'], look: ['widget'] };
+  const layout = { home: ['live', 'control', 'status', 'live'], gaming: ['gaming', 'hud', 'control', 'games'], control: ['control', 'profile'], monitor: ['monitor', 'monitor'], look: ['widget'], logs: ['logs'] };
   const answer = line => {
     const [a, b, c] = line.split(' ');
     if (a === 'page') { const first = jump ? `@@go 0 ${jump}\n` : ''; jump = ''; return [0, first + layout[b].map(section).join('\n')]; }
     if (data[line]) return [0, data[line]];
     if (fail) return [1, 'Gagal simpan'];
+    if (line === 'logs clear') { data.logs = ''; return [0, 'Log dihapus']; }
     if (a === 'widget') { data.widget = b === 'add' ? put(data.widget, { Widget: (parseInt(/^Widget: (.*)$/m.exec(data.widget)[1], 10) || 0) + 1 }) : b === 'remove' ? put(data.widget, { Widget: 'belum' }) : put(data.widget, { 'Latar widget': c }); return [0, 'OK ' + line]; }
     if (a === 'scale') data.games = data.games.replace(new RegExp(`^Game: ${b} \\d+`, 'm'), `Game: ${b} ${c}`);
     if (a === 'set') data.control = put(data.control, { [shown[b]]: c });
@@ -179,6 +181,15 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
   { const keep = data.gaming; data.gaming = plain(keep) + '\n' + Array.from({ length: 9 }, (_, i) => `M|${1798050000 + i}|MLBB|Performa|5|59|60|0|44|38|0|0|0|0|0`).join('\n'); await press('refresh'); assert.equal(rows().length, 5); assert.equal(rows()[4].textContent, 'Lihat semua (9)'); await click(rows()[4]); assert.equal(rows().length, 9); data.gaming = plain(keep); await press('refresh'); assert.match(text('history'), /Belum ada catatan/); data.gaming = keep; await press('refresh'); }
   await flip('clean', false); assert(calls.includes('clean off')); assert.equal(el('clean').checked, false); await flip('voice-fast', false); assert(calls.includes('delay stock')); await flip('auto-games', false); assert(calls.includes('auto off')); fail = true; await flip('heat', false); assert.equal(el('heat').checked, true); assert.equal(el('toast').dataset.error, 'true'); fail = false;
   await flip('fastwifi', false); assert(calls.includes('set fastwifi off')); await flip('silent', true); assert(calls.includes('set silent on')); await flip('firstdata', true); assert(calls.includes('set firstdata on')); await flip('firstdata', false);
+  // happy-dom clamps meter.value to 1 even with max=4. Inspect the rendered attribute.
+  const response = () => el('modeTouch').getAttribute('value');
+  assert.equal(chosen(control('touch')), 'auto');
+  await pick(control('touch'), 'quick'); assert.equal(calls.at(-1), 'set touch quick'); assert.match(text('touchHint'), /350 µs/);
+  await press('refresh'); assert.equal(chosen(control('touch')), 'quick'); assert.equal(response(), '3');
+  fail = true; await pick(control('touch'), 'max'); assert.equal(chosen(control('touch')), 'quick'); fail = false;
+  await pick('modeTabs', 'Hemat Daya'); assert.equal(response(), '1');
+  await pick('modeTabs', 'Seimbang'); assert.equal(response(), '3');
+  await pick(control('touch'), 'auto'); assert.equal(response(), '2');
   // Palms: a switch only where the chip can do it
   assert.equal(el('grip').checked, false); assert.equal(el('grip').closest('.row').hidden, false); await flip('grip', true); assert(calls.includes('set grip on')); { const keep = data.control; data.control = put(keep, { 'Anti salah sentuh': 'none' }); await press('refresh'); assert.equal(el('grip').closest('.row').hidden, true); data.control = keep; await press('refresh'); assert.equal(el('grip').closest('.row').hidden, false); }
   // The panel lock, and how many swipes open it
@@ -256,6 +267,22 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
   jump = 'monitor'; await go('home'); assert.equal(document.querySelector('nav').dataset.page, 'monitor'); assert(calls.slice(-2).includes('page monitor')); jump = 'zzz'; await go('home'); assert.equal(document.querySelector('nav').dataset.page, 'home'); assert.equal(text('level'), '60%'); await go('look');
 
   await press('memory'); assert.equal(text('title'), 'RAM modul'); assert.match(sheet.textContent, /4,63 MiB/); assert.equal(el('raw').hidden, true); el('details').close(); await press('news'); assert.equal(sheet.querySelectorAll('li').length, 7); el('details').close();
+
+  // Log reads only on request. A failed setting should appear even if the bridge itself failed.
+  assert(!calls.includes('page logs'));
+  await press('logLook'); assert(el('logs').open); assert.match(text('logList'), /set touch: perintah gagal/);
+  assert.match(text('logList'), /<b>Crash<\/b>.*Gagal menulis.*Game dimulai/);
+  assert(!el('logList').querySelector('p b')); assert(!text('logList').includes('baris rusak'));
+  await pick('logFilter', 'issues'); assert(!text('logList').includes('Game dimulai')); assert.match(text('logList'), /Peringatan/);
+  await pick('logFilter', 'module'); assert(!text('logList').includes('Crash'));
+  await pick('logFilter', 'apk'); assert.equal(el('logList').children.length, 1);
+  let copied = '';
+  Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async text => { copied = text; } } });
+  await press('logCopy'); assert.match(copied, /Crash/); assert(!copied.includes('Game dimulai'));
+  await press('logClear'); await press('askNo'); assert(!calls.includes('logs clear'));
+  await press('logClear'); await press('askYes'); assert.equal(el('logList').children.length, 0);
+  await press('logRead'); await pick('logFilter', 'all'); assert(el('logCopy').disabled); assert(el('logClear').disabled);
+  el('logs').close(); await settle();
 
   // Every command is made of plain words, and an unreadable phone is reported
   assert(calls.every(c => /^[\w.,-]+( [\w.,-]+)*$/.test(c)), calls.find(c => !/^[\w.,-]+( [\w.,-]+)*$/.test(c)));

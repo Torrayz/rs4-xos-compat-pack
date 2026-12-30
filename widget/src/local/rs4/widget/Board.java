@@ -111,6 +111,7 @@ final class Board {
         String say = news.getStringExtra("say");
         now.say = say == null ? "" : say;
         now.bad = news.hasExtra("bad");
+        if (now.bad) Journal.add(context, "W", "Modul menolak permintaan widget");
         now.chip = news.getIntExtra("chip", Now.NONE);
         now.alive = true;
         // A switch that was turned here is as the module says, also when that is what it said before.
@@ -169,6 +170,7 @@ final class Board {
             byte[] data = Base64.decode(text, Base64.DEFAULT);
             return BitmapFactory.decodeByteArray(data, 0, data.length);
         } catch (IllegalArgumentException damaged) {
+            Journal.add(context, "W", "Latar kaca tidak bisa dibaca");
             return null;
         }
     }
@@ -359,6 +361,7 @@ final class Board {
     }
 
     private void silence() {
+        Journal.add(context, "E", "Modul tidak menjawab tombol widget dalam 2,5 detik");
         read = false;
         read();
         now.say = "Modul tidak menjawab • Periksa di ReSukiSU";
@@ -374,8 +377,10 @@ final class Board {
         File note = new File(context.getFilesDir(), String.format(Locale.ROOT, "do.%012d.%s", SystemClock.uptimeMillis(), what));
         try {
             note.createNewFile();
+            Journal.add(context, "I", "Permintaan: " + what);
             return note;
         } catch (IOException full) {
+            Journal.add(context, "E", "Permintaan tidak tersimpan: " + what);
             return null;
         }
     }

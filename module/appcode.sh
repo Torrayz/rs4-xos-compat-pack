@@ -94,6 +94,7 @@ ac_status() {
 [ "${0##*/}" = appcode.sh ] || return 0
 export PATH=/system/bin
 umask 077
+case "$0" in */*) . "${0%/*}/journal.sh" ;; *) . ./journal.sh ;; esac
 mode=${1:-}
 case "$mode" in
     status) ac_status; exit 0 ;;
@@ -129,6 +130,6 @@ if [ "$finished" = 1 ] && [ "$mode" = auto ]; then
 fi
 if [ "$ready" -gt 0 ]; then
     ac_save appcode.last "$(date '+%d/%m %H:%M') • $ready aplikasi disiapkan"
-    log -t RS4AppCode "$mode: $ready aplikasi disiapkan" || :
+    rs_log I RS4AppCode "$mode: $ready aplikasi disiapkan"
 fi
 echo "$ready aplikasi disiapkan"

@@ -290,6 +290,15 @@ dialog { width: min(100%, 34rem); max-width: 100%; max-height: 88dvh; margin: au
 dialog::backdrop { background: #05060f99; }
 dialog h2 { margin: 2px 0 14px; font-size: 1.2rem; } dialog form { margin-top: 18px; } dialog form button { width: 100%; }
 #askText { font-size: .9rem; color: var(--muted); }
+#touchHint { color: var(--one); font-weight: 600; }
+#logs > .line { margin-bottom: 12px; }
+#logs h2 { margin: 0; }
+#logNote[data-error=true], #logClear { color: var(--hot); }
+#logList { margin-top: 8px; max-height: 40dvh; overflow-y: auto; overscroll-behavior: contain; -webkit-user-select: text; user-select: text; }
+#logList article { border-top: 1px solid var(--line); padding: 11px 4px; font-size: .85rem; overflow-wrap: anywhere; }
+#logList .line { color: var(--tone); font-size: .76rem; margin-bottom: 5px; }
+#logList time { color: var(--muted); white-space: nowrap; }
+#logs textarea { position: fixed; left: -100vw; }
 .grip { display: block; width: 40px; height: 5px; margin: -8px auto 14px; border-radius: 5px; background: var(--line); }
 #summary .line { padding: 9px 0; border-bottom: 1px solid var(--line); font-size: .86rem; color: var(--muted); } #summary .line b { text-align: right; color: var(--text); }
 #summary p { margin: 8px 0; font-weight: 600; color: var(--one); overflow-wrap: anywhere; } #summary .legend { margin-bottom: 14px; font-weight: 450; color: var(--muted); }

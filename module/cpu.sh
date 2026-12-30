@@ -88,7 +88,7 @@ cpu_start() {
         >> "$cpu_run/control.lock" || return 1
     cpu_state=max
     echo "performance saat merender" > "$cpu_run/last_cpu"
-    log -t RS4MLFocus "CPU: $little / $big → performance, mengikuti batas kernel"
+    rs_log I RS4MLFocus "CPU: $little / $big → performance, mengikuti batas kernel"
 }
 
 cpu_update() {
@@ -103,7 +103,7 @@ cpu_update() {
             if [ "$cpu_state" != system ]; then
                 cpu_restore
                 cpu_state=system
-                log -t RS4MLFocus "CPU: tetap dinamis, proteksi bawaan tidak terverifikasi"
+                rs_log W RS4MLFocus "CPU: tetap dinamis, proteksi bawaan tidak terverifikasi"
             fi
         elif [ "$cpu_state" = system ]; then
             cpu_state=idle
@@ -123,6 +123,6 @@ cpu_update() {
     if ! cpu_start; then
         cpu_restore
         cpu_state=external
-        log -t RS4MLFocus "CPU: governor dikelola sistem atau modul lain"
+        rs_log I RS4MLFocus "CPU: governor dikelola sistem atau modul lain"
     fi
 }

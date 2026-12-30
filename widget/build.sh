@@ -31,6 +31,7 @@ if [ "${1:-}" = test ]; then
     ecj -nowarn -bootclasspath "$work/stubs:$sdk" -cp "$work/classes" -d "$work/test" "@$work/test.list"
     dex "$work/test.dex" "$work/classes" "$work/test"
     install -m 0444 "$work/test.dex" "${2:?folder}/widget-test.dex"
+    (unset LD_PRELOAD LD_LIBRARY_PATH; CLASSPATH="$2/widget-test.dex" /system/bin/app_process /system/bin local.rs4.widget.JournalChecks)
 fi
 # One fixed date and order: the same source and key always give the same file.
 unzip -q "$work/base.apk" -d "$work/apk"

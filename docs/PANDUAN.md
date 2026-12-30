@@ -9,6 +9,32 @@ samping. Semua pilihan langsung berlaku kecuali ditulis lain.
 2. **Gaming → Coba di layar**: overlay tampil 30 detik. Geser, ketuk, dan dorong ke tepi supaya hafal gerakannya.
 3. Buka game dari ikon biasa. Mode performanya mengikuti XArena.
 
+## Respons sentuhan
+
+Buka **Gaming → Respons sentuhan**. Kalau respons sekarang sudah pas, biarkan **Otomatis**.
+
+| Pilihan | Cara kerja |
+| --- | --- |
+| Otomatis | Ringan saat Seimbang, Maks saat Performa. Sama seperti v3.3 |
+| Ringan | Prioritas standar Seimbang, lebih leluasa menghemat daya |
+| Cepat | Prioritas input di antara Ringan dan Maks |
+| Maks | Prioritas input seperti Performa, bisa lebih boros |
+
+Pilihan berlaku untuk semua game. Hemat Daya atau XArena yang dimatikan untuk game terdaftar tetap memakai bawaan.
+Keluar game atau mematikan layar mengembalikan setelannya. Yang diatur adalah cara sistem memproses input. Angka µs
+menunjukkan permintaan waktu bangun CPU, bukan waktu dari sentuhan sampai gambar berubah. Sensitivitas dan Hz panel tetap.
+
+## Log diagnostik
+
+1. Buka ikon **RS4** atau WebUI modul, lalu ketuk **Log diagnostik** di bawah **Layanan modul** pada Beranda atau di **Tema**.
+2. Pilih **Masalah** untuk melihat peringatan dan kegagalan. **Modul** mencakup WebUI. **APK RS4** hanya menampilkan
+   kejadian aplikasi. Ketuk tombol perbarui untuk memuat kejadian terbaru.
+3. Ketuk **Salin tampilan** untuk menyalin hasil filter. Saat melaporkan bug, sertakan apa yang kamu lakukan dan waktunya.
+
+Jika dashboard sulit dibuka, tekan lama ikon RS4 → **Log APK RS4** di launcher yang mendukung pintasan. Aplikasi juga
+menawarkan catatannya saat modul tidak menjawab. Log disimpan di HP. **Hapus semua** berlaku untuk semua filter,
+tanpa menghapus setelan atau riwayat match. Log tidak tampil di overlay FPS.
+
 ## Overlay
 
 | Bentuk | Isi | Cara membukanya |

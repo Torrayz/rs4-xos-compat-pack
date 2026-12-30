@@ -11,10 +11,12 @@ code=$(sed -e '/^# Separate open file description/,$d' -e "s|^dir=.*|dir=$PWD/mo
 eval "$code"
 run=$tmp/run light=$tmp/light fpsgo=$tmp/render proc=$tmp/proc groups=$tmp/groups auto_pref=$tmp/auto tb_run=$tmp/run
 mkdir -p "$run" "$proc" "$groups"; echo 500 > "$light"; : > "$run/owned"; : > "$tmp/asked"; : > "$tmp/did"
-log() { :; }
+pl_set=$tmp/set; mkdir "$pl_set"
+rs_log() { :; }; rs_event() { :; }
 for f in cpu_update cpu_restore turbo_update voice_sync panel_cores play_watch latency_release gpu_floor thermal_restore shade_lock; do eval "$f() { :; }"; done
 turbo_begin() { echo "begin $title" >> "$tmp/did"; }; turbo_stop() { :; }; session_pause() { echo "pause" >> "$tmp/did"; }
 play_begin() { echo "play $1 $2" >> "$tmp/did"; }; play_end() { :; }
+turbo_update() { request="$1:$2"; }; latency_release() { request=; }
 mode=2 xarena=1 listed_in='com.mobile.legends' declared='com.new.racer com.studio.puzzle com.odd.engine com.mobile.legends' state='2 (TOP)' silent=
 cmd() {
     echo "$*" >> "$tmp/asked"
@@ -44,6 +46,21 @@ app 80 com.mobile.legends 10301; thr 80 80 obile.legends -10 900; thr 80 81 Unit
 draw 84 80 0 80 80 1; fresh; check
 is "$active" 80 1; is "$(cat "$run/game")" '10301 com.mobile.legends 80 com.mobile.legends' 2; is "$(tr '\n' '|' < "$tmp/did")" 'begin com.mobile.legends|play 80 com.mobile.legends|' 3
 is "$(nice 80 80) $(nice 80 81) $(nice 80 82) $(nice 80 83) $(nice 80 84) $(nice 80 85) $(nice 80 86)" '-12 0 -6 -10 -6 0 10' 4; is "$(cat "$run/last_mode")" Performa 5
+is "$request" relaxed:150 touch1
+# Switching only the input level in a match must not switch thermal profiles,
+# change rendering priority or start a second session.
+level() {
+    echo "$1" > "$pl_set/touch"; read_after=0; check
+    is "$(nice 80 80) $(nice 80 83) $(nice 80 "$current_render") $request" "$2" "$3"
+}
+level light '-10 -4 -6 relaxed:1050' touch2
+level quick '-11 -8 -6 relaxed:350' touch3
+mode=1; level max '-12 -10 -6 lite:150' touch4
+mode=0; level max '-10 0 -2 ' touch5
+mode=2 xarena=0; level quick '-10 0 -2 ' touch6
+xarena=1; level invalid '-12 -10 -6 relaxed:150' touch7
+is "$(grep -c begin "$tmp/did")" 1 touch8
+rm "$pl_set/touch"
 # Balanced from the panel, then power saving, then back.
 mode=1; read_after=0; check; is "$(nice 80 80) $(nice 80 82) $(nice 80 83) $(nice 80 84)" '-10 -6 -4 -6' 6; mode=0; read_after=0; check; is "$(nice 80 80) $(nice 80 82) $(nice 80 83) $(nice 80 84)" '-10 0 0 -2' 7
 # XArena switched off: a listed game follows that as well.
@@ -55,8 +72,13 @@ draw; check; is "$active" 80 11; draw 90 80 0; check; is "$(nice 80 90)" -6 12
 # The notification panel over the game: the session waits, its priorities stay.
 echo /foreground > "$proc/80/cpuset"; draw; check; is "$active $delay $(nice 80 90) $(grep -c pause "$tmp/did")" '80 1 -6 0' 12b; [ -s "$run/game" ] || bad 12c '' game
 echo /top-app > "$proc/80/cpuset"; draw 90 80 0; check; is "$active $(grep -c begin "$tmp/did")" '80 1' 12d
+# Screen off ends the session, restores all four roles, and forgets the override.
+level quick '-11 -8 -6 relaxed:350' touch9
+echo 0 > "$light"; check; is "${active}${touch_us}$(nice 80 80) $(nice 80 82) $(nice 80 83) $(nice 80 90)" '-10 0 0 -2' touch10
+is "$(grep -c pause "$tmp/did")" 1 touch10b
+echo 500 > "$light"; check; is "$request $(nice 80 80)" 'relaxed:350 -11' touch11; rm "$pl_set/touch"
 # The same group without being on top means that another app has taken over.
-echo /foreground > "$proc/80/cpuset"; state='3 (FGS)'; draw; check; is "$active|$(grep -c pause "$tmp/did")" '|1' 12e; state='2 (TOP)'; echo /top-app > "$proc/80/cpuset"; draw 90 80 0; check; is "$active" 80 12f
+echo /foreground > "$proc/80/cpuset"; state='3 (FGS)'; draw; check; is "$active|$(grep -c pause "$tmp/did")" '|2' 12e; state='2 (TOP)'; echo /top-app > "$proc/80/cpuset"; draw 90 80 0; check; is "$active" 80 12f
 # In the background: everything is back the way it was.
 echo /background > "$proc/80/cpuset"; draw; check; is "$active|$(nice 80 80) $(nice 80 82) $(nice 80 83) $(nice 80 90)" '|-10 0 0 -2' 13; [ ! -e "$run/game" ] || bad 14 game ''; is "$(tail -n 1 "$tmp/did")" pause 15; gone 80
 

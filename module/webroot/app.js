@@ -4,8 +4,8 @@ const all = (selector, root = document) => [...root.querySelectorAll(selector)];
 const pages = { home: 'Beranda', gaming: 'Gaming', control: 'Kontrol', monitor: 'Monitor', look: 'Tema' };
 const order = Object.keys(pages);
 const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const sheets = ['details', 'ask', 'tune'].map(el);
-const [dialog, asking, tune] = sheets;
+const sheets = ['details', 'ask', 'tune', 'logs'].map(el);
+const [dialog, asking, tune, logs] = sheets;
 
 // ---- texts and tables
 
@@ -26,7 +26,13 @@ const governorHints = {
 const controls = {
   refresh: 'Layar', color: 'Warna', anim: 'Animasi', dns: 'DNS', swap: 'Swap', io: 'Penjadwal', dark: 'Gelap', saver: 'Hemat',
   quiet: 'Senyap', scan: 'Pindai', bypass: 'Bypass', overlay: 'Overlay', fastwifi: 'Wi-Fi main', silent: 'Senyap main',
-  firstdata: 'Data main', lock: 'Kunci panel', grip: 'Anti salah sentuh',
+  firstdata: 'Data main', lock: 'Kunci panel', grip: 'Anti salah sentuh', touch: 'Respons sentuhan',
+};
+const touchLevels = {
+  auto: [0, 'Ikut XArena, sama seperti sebelumnya.'],
+  light: [2, 'Prioritas ringan seperti Seimbang. Target bangun CPU 1.050 µs.'],
+  quick: [3, 'Prioritas input lebih tinggi. Target bangun CPU 350 µs.'],
+  max: [4, 'Seperti Performa. Target bangun CPU 150 µs, bisa lebih boros.'],
 };
 const presets = {
   save: { saver: 'on', refresh: '60', anim: '1' },
@@ -43,8 +49,8 @@ const switches = {
 // Relative levels from 0 to 4 for the explanation card, not measurements.
 const xarena = {
   'Hemat Daya': ['Semua mengikuti governor harian dan bawaan XOS.', 1, 1, 1, 1],
-  Seimbang: ['CPU tetap dinamis, batas panas versi lite dan respons lebih sigap.', 2, 3, 2, 2],
-  Performa: ['CPU di frekuensi tertinggi, tidak ditahan panas papan, respons tercepat, dan aplikasi latar dibatasi ke 2 inti kecil.', 4, 4, 4, 4],
+  Seimbang: ['CPU tetap dinamis dan batas panas versi lite.', 2, 3, 2, 2],
+  Performa: ['CPU di frekuensi tertinggi, tidak ditahan panas papan, dan aplikasi latar dibatasi ke 2 inti kecil.', 4, 4, 4, 4],
 };
 // Order of the counters in a history record, with what to do about each.
 const causes = [
@@ -74,13 +80,13 @@ const hudViews = {
 };
 const hudCells = { cpu: ['42%', 'CPU'], gpu: ['71%', 'GPU'], chip: ['62°', 'CHIP'], board: ['45°', 'PAPAN'], batt: ['56%', 'BAT 38°'], ram: ['3,2G', 'BEBAS'], power: ['2,1W', 'PAKAI'], hz: ['120', 'TARGET'], ping: ['38', 'PING'] };
 const news = [
+  'Gaming → Respons sentuhan: Otomatis, Ringan, Cepat atau Maks. Otomatis mengikuti mode XArena seperti sebelumnya.',
+  'Log diagnostik modul dan APK RS4 di Beranda. Saring masalah dan salin catatan untuk melaporkan bug.',
+  'Tekan lama ikon RS4 → Log APK RS4 untuk membaca catatan aplikasi saat dashboard tidak bisa dibuka.',
   'Widget beranda dalam tiga ukuran: baterai, suhu, RAM, match terakhir, dan empat tombol. Latarnya kaca buram dari wallpapermu, warnanya ikut palet. Pasang dari halaman Tema.',
   'Ketuk widget untuk membuka dashboard langsung di halaman yang kamu sentuh.',
   'WebUI tidak lagi macet atau membuat manager berhenti saat ditutup. Tombol kembali menutup lembar yang terbuka lebih dulu.',
-  'Panel overlay lebih kecil dan rapi dengan tiga halaman: FPS, Kondisi, dan Alat. Mode, bypass, jangan ganggu, dan pembersihan memori cukup dari XArena.',
   'Anti salah sentuh yang benar-benar sampai ke chip layar. Punya XArena berhenti di drivernya, jadi tidak berpengaruh di HP ini.',
-  'Panel notifikasi terkunci saat main. Kalau darurat, usap dari atas tiga kali beruntun.',
-  'Saran dari match terakhir, lengkap dengan perbandingan sebelum dan sesudah supaya terlihat apakah perubahannya membantu.',
 ];
 // What two sessions can be compared by, and how each value reads.
 const traits = {
@@ -114,6 +120,17 @@ const keep = {
   get(key, other) { try { return localStorage.getItem('rs4.' + key) ?? other; } catch { return other; } },
   set(key, value) { try { localStorage.setItem('rs4.' + key, value); } catch {} },
 };
+// The manager can fail before a command reaches the module. Keep the operation
+// and location here, not the command output, URLs or exception payloads.
+let webLog = keep.get('diagnostic', '').split('\n').filter(Boolean).slice(-24);
+function webIssue(message) {
+  const last = webLog.at(-1);
+  if (last?.endsWith('|' + message) && Date.now() - Number(last.split('|')[0]) < 60000) return;
+  webLog = [...webLog.slice(-23), `${Date.now()}|E|WebUI|${message}`];
+  keep.set('diagnostic', webLog.join('\n'));
+}
+window.addEventListener('error', event => webIssue(`Kesalahan skrip di baris ${event.lineno || '?'}, kolom ${event.colno || '?'}`));
+window.addEventListener('unhandledrejection', () => webIssue('Permintaan WebUI gagal tanpa penanganan'));
 const unit = (number, suffix, digits = 0) => Number.isFinite(number) ? `${number.toFixed(digits).replace('.', ',')}${suffix}` : '—';
 const span = seconds => seconds >= 3600 ? `${Math.floor(seconds / 3600)} jam ${Math.floor(seconds % 3600 / 60)} mnt` : seconds >= 60 ? `${Math.floor(seconds / 60)} mnt` : `${Math.floor(seconds)} dtk`;
 const minutes = seconds => seconds >= 60 ? `${Math.floor(seconds / 60)} mnt ${seconds % 60} dtk` : `${seconds} dtk`;
@@ -241,13 +258,17 @@ const lost = 'Respons belum diterima. Perbarui untuk mencoba lagi.';
 function run(...words) {
   return new Promise((resolve, reject) => {
     const lines = [];
+    const action = words[0] === 'set' ? `set ${words[1]}` : words[0];
     const wait = words[0] === 'voice' ? 320000 : words[1] === 'cache' ? 120000 : words[0] === 'do' ? 40000 : 15000;
-    const limit = setTimeout(() => reject(new Error(lost)), wait);
+    const limit = setTimeout(() => { webIssue(`${action}: waktu tunggu habis`); reject(new Error(lost)); }, wait);
     spawn(words, text => lines.push(text), (code, error) => {
       clearTimeout(limit);
       const text = lines.join('\n').trim();
       if (code === 0) resolve(text);
-      else reject(new Error(text || error || 'Gagal membaca perangkat.'));
+      else {
+        webIssue(`${action}: perintah gagal (kode ${code})`);
+        reject(new Error(text || error || 'Gagal membaca perangkat.'));
+      }
     });
   });
 }
@@ -400,6 +421,11 @@ onChoice(el('scene'), value => { theme.scene = value; paintTheme(); });
 const state = new Map();
 const pending = new Set();
 let fresh = false;
+function paintResponse(name) {
+  const [level, hint] = touchLevels[state.get('touch')] || touchLevels.auto;
+  el('touchHint').textContent = hint;
+  el('modeTouch').value = name === 'Hemat Daya' ? 1 : level || xarena[name][3];
+}
 function paintControls() {
   for (const group of all('[data-control]')) {
     choose(group, state.get(group.dataset.control));
@@ -420,6 +446,7 @@ function paintControls() {
     b.setAttribute('aria-pressed', String(Object.entries(presets[b.dataset.preset]).every(([name, value]) => state.get(name) === value)));
     b.disabled = !fresh || pending.size > 0;
   }
+  paintResponse(el('modeName').textContent);
 }
 function renderControls(output, cached) {
   const fields = parse(output);
@@ -557,7 +584,95 @@ for (const name of Object.keys(reports)) el(name).onclick = () => report(name);
 el('news').onclick = () => {
   const list = node('ul');
   list.append(...news.map(text => node('li', text)));
-  openSheet('Yang baru di v3.3', [list]);
+  openSheet('Yang baru di v3.4', [list]);
+};
+
+// ---- diagnostic sheet, requested once per open or refresh
+
+const sources = {
+  RS4MLFocus: 'Gaming', RS4XArenaBypass: 'Bypass', RS4Control: 'Kontrol', RS4TranCharge: 'TranCharge',
+  XArenaGVoice: 'Pengubah suara', RS4Governor: 'Governor', RS4PageOwner: 'Kernel', RS4AppCode: 'Aplikasi',
+  RS4BootImage: 'Kode Android', RS4BootGuard: 'Pengaman boot', APK: 'APK RS4',
+};
+const severity = { I: 'Info', W: 'Peringatan', E: 'Gagal' };
+const logTime = new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+let events = [], filter = 'all', copyText = '', clearing = false;
+function logNote(message, error = false) {
+  el('logNote').dataset.error = String(error);
+  el('logNote').textContent = message;
+}
+function paintLogs() {
+  choose(el('logFilter'), filter);
+  const rows = events.filter(row => filter === 'all' || (filter === 'issues' ? row.level !== 'I' : (row.source === 'APK') === (filter === 'apk')));
+  const list = el('logList'), lines = [];
+  list.replaceChildren(...rows.map(({ at, level, source, text }) => {
+    const item = node('article'), top = node('div', undefined, 'line');
+    item.dataset.level = level === 'E' ? 'hot' : level === 'W' ? 'warm' : '';
+    const label = `${sources[source] || source} · ${severity[level]}`, time = logTime.format(at);
+    top.append(node('b', label), node('time', time));
+    item.append(top, node('p', text));
+    lines.push(`${time}  ${label}  ${text}`);
+    return item;
+  }));
+  list.scrollTop = 0;
+  copyText = lines.join('\n');
+  el('logCopy').disabled = !rows.length;
+  el('logClear').disabled = !events.length || clearing;
+  logNote(rows.length ? `${rows.length} catatan · terbaru di atas · tersimpan di HP` :
+    filter === 'issues' ? 'Tidak ada masalah di catatan ini.' : 'Belum ada catatan untuk pilihan ini.');
+}
+function renderLogs(output) {
+  events = [];
+  for (const line of [...output.split('\n'), ...webLog]) {
+    const row = /^(\d{13})\|([IWE])\|([\w-]+)\|(.{1,300})$/.exec(line);
+    if (row) events.push({ at: Number(row[1]), level: row[2], source: row[3], text: row[4] });
+  }
+  events.sort((a, b) => b.at - a.at);
+  paintLogs();
+}
+el('logHome').onclick = el('logLook').onclick = () => {
+  filter = 'all';
+  logs.showModal();
+  load();
+};
+logs.onclose = () => {
+  events = [];
+  copyText = '';
+  el('logList').replaceChildren();
+  load();
+};
+el('logRead').onclick = () => load();
+onChoice(el('logFilter'), value => { filter = value; paintLogs(); });
+el('logCopy').onclick = async () => {
+  const text = `${document.querySelector('.about').textContent}\n${copyText}`;
+  let ok = false;
+  try { await window.navigator.clipboard.writeText(text); ok = true; } catch {
+    // Some WebViews do not implement the clipboard API.
+    const area = node('textarea');
+    area.value = text;
+    logs.append(area);
+    try { area.select(); ok = document.execCommand('copy'); } catch {}
+    area.remove();
+  }
+  logNote(ok ? 'Catatan yang tampil sudah disalin.' : 'Tekan lama teks catatan untuk menyalin.', !ok);
+};
+el('logClear').onclick = async () => {
+  if (clearing || !await confirmed('Hapus semua log?|Seluruh catatan diagnostik modul dan APK RS4 akan dihapus, termasuk yang tidak tampil di filter. Riwayat match tetap ada.')) return;
+  clearing = true;
+  el('logRead').disabled = el('logClear').disabled = true;
+  try {
+    const answer = await run('logs', 'clear');
+    webLog = [];
+    keep.set('diagnostic', '');
+    renderLogs('');
+    logNote(answer);
+  } catch (error) {
+    logNote(error.message, true);
+    el('logClear').disabled = false;
+  } finally {
+    clearing = false;
+    el('logRead').disabled = false;
+  }
 };
 
 // ---- dashboard
@@ -947,12 +1062,13 @@ function paintAdvice() {
 
 let modeSeen;
 function showMode(name, animate = false) {
-  const [text, cpu, heat, touch, cost] = xarena[name];
+  const [text, cpu, heat, , cost] = xarena[name];
   choose(el('modeTabs'), name);
   el('modeName').textContent = name;
   el('modeText').textContent = text;
   el('modeUsed').hidden = name !== modeSeen;
-  for (const [id, value] of [['modeCpu', cpu], ['modeHeat', heat], ['modeTouch', touch], ['modeCost', cost]]) el(id).value = value;
+  paintResponse(name);
+  for (const [id, value] of [['modeCpu', cpu], ['modeHeat', heat], ['modeCost', cost]]) el(id).value = value;
   el('modeCard').classList.remove('changed');
   if (!animate) return;
   void el('modeCard').offsetWidth;
@@ -1293,9 +1409,9 @@ el('busyRun').onclick = async () => {
 
 // ---- loading: the last answers first, then fresh ones as they arrive
 
-const renderers = { live: renderLive, status: renderStatus, control: renderControls, gaming: renderGaming, hud: renderHud, games: renderGames, profile: renderProfile, monitor: renderMonitor, widget: renderWidget };
+const renderers = { live: renderLive, status: renderStatus, control: renderControls, gaming: renderGaming, hud: renderHud, games: renderGames, profile: renderProfile, monitor: renderMonitor, widget: renderWidget, logs: renderLogs };
 // What each page can show from memory while the phone is still answering.
-const recalls = { home: ['control', 'status'], gaming: ['gaming', 'hud', 'control', 'games'], control: ['control', 'profile'], monitor: [], look: [] };
+const recalls = { home: ['control', 'status'], gaming: ['gaming', 'hud', 'control', 'games'], control: ['control', 'profile'], monitor: [], look: [], logs: [] };
 let page = 'home', loads = 0, stream = 0, suspended = false;
 if (['0', '2', '5', '15'].includes(keep.get('rate'))) el('auto').value = keep.get('rate');
 function notice(text, error = false) {
@@ -1305,9 +1421,14 @@ function notice(text, error = false) {
 }
 const stamp = () => { el('updated').textContent = `Diperbarui ${new Date().toLocaleTimeString('id-ID')}`; };
 function load() {
-  const at = page, turn = ++loads;
+  const at = logs.open ? 'logs' : page, turn = ++loads;
   stream++;
   if (document.hidden || suspended) return Promise.resolve();
+  if (at === 'logs') {
+    el('logRead').disabled = el('logClear').disabled = true;
+    choose(el('logFilter'), filter);
+    logNote('Membaca catatan RS4…');
+  }
   let failed = '';
   document.body.dataset.busy = '';
   return new Promise(resolve => {
@@ -1317,14 +1438,20 @@ function load() {
       if (turn === loads) {
         delete document.body.dataset.busy;
         el(at).dataset.ready = '';
-        notice(failed, true);
-        if (!failed) { stamp(); follow(); }
+        if (failed && code !== 3) webIssue(`Gagal membaca halaman ${pages[at] || 'Log diagnostik'}`);
+        if (at === 'logs') {
+          el('logRead').disabled = clearing;
+          if (failed) { renderLogs(''); logNote(failed, true); }
+        } else {
+          notice(failed, true);
+          if (!failed) { stamp(); follow(); }
+        }
       }
       resolve();
     };
     const limit = setTimeout(() => finish(1, lost), 15000);
     listen(['page', at], (name, code, text) => {
-      if (page !== at || suspended) return;
+      if (turn !== loads || (logs.open ? 'logs' : page) !== at || suspended) return;
       // The widget on the home screen was touched: show what is under the finger.
       if (name === 'go') return void select(text);
       try {
@@ -1388,7 +1515,7 @@ for (const sheet of sheets) {
     if (event.target === sheet && event.clientY < sheet.getBoundingClientRect().top) sheet.close();
   };
   sheet.addEventListener('touchstart', event => {
-    const free = sheet.scrollTop <= 0 && event.touches.length === 1 && !event.target.closest?.('input[type=range]');
+    const free = sheet.scrollTop <= 0 && event.touches.length === 1 && !event.target.closest?.('input[type=range], #logList');
     y = free ? event.touches[0].clientY : undefined;
   }, { passive: true });
   sheet.addEventListener('touchmove', event => {

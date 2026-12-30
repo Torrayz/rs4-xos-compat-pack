@@ -21,6 +21,7 @@ wg_full=/sys/class/power_supply/battery/charge_full
 wg_wall=/data/system/users/0/wallpaper
 wg_global=/data/system/users/0/settings_global.xml
 wg_go=/dev/rs4-live.go
+wg_failed=0
 # Hundredths of a second: how long the launcher gets for its own animation, how
 # often to look while it stays in front, how often after half a minute of that, and
 # how long an answer can be read.
@@ -150,7 +151,13 @@ wg_send() {
     out=$(cmd activity broadcast --user 0 -f 0x10000020 -n "$wg_app/.Feed" ${chip:+--ei chip "$chip"} --es now "$now" --es match "$match" --es trace "$trace" --es facts "$facts" ${text:+--es say "$text"} ${bad:+--ez bad true} "$@" </dev/null 2>/dev/null)
     out=${out##*result=}
     count=${out%%[!0-9]*}
-    case "$count" in ''|0) return 1 ;; esac
+    case "$count" in
+        ''|0)
+            [ "$wg_failed" = 1 ] || rs_event W Widget "APK RS4 tidak menjawab pembaruan widget"
+            wg_failed=1
+            return 1 ;;
+    esac
+    if [ "$wg_failed" = 1 ]; then rs_event I Widget "APK RS4 kembali merespons"; wg_failed=0; fi
     echo "$((count-1))" > "$wg_run/count"
 }
 
@@ -187,7 +194,9 @@ wg_asked() {
             overlay.on|overlay.off) say=$(/system/bin/sh "$dir/control.sh" hud "${name#*.}") && say= || say=!$say; fresh=1 ;;
             lock.on|lock.off|bypass.on|bypass.off) say=$(/system/bin/sh "$dir/control.sh" set "${name%.*}" "${name#*.}") && say= || say=!$say; rm -f "$wg_run/asked"; wg_bypass; fresh=1 ;;
             clean) say=$(/system/bin/sh "$dir/control.sh" do clean) || say=!$say; fresh=1 ;;
-            open.home|open.monitor|open.gaming) wg_open "${name#*.}" ;;
+            open.home|open.monitor|open.gaming)
+                if wg_open "${name#*.}"; then rs_event I Widget "Membuka dashboard: ${name#*.}"
+                else rs_event E Widget "Manager gagal membuka dashboard: ${name#*.}"; fi ;;
         esac
     done
 }
@@ -249,7 +258,7 @@ wg_loop() {
             [ "$seen" -lt 7 ] || due=$((clock+wg_slow))
         fi
         wg_wait "$due"
-        kill -0 "$listener" 2>/dev/null || return 1
+        kill -0 "$listener" 2>/dev/null || { rs_event E Widget "Pemantau widget berhenti"; return 1; }
     done
 }
 # Until something happens, or it is that time. Zero: whenever something happens.
@@ -290,7 +299,7 @@ wg_worker() {
     done
     # Removed from the launcher in the meantime: then this was the last start.
     [ -d "$wg_there" ] || { rm -f "$pl_set/widget.sum"; return 0; }
-    wg_install >/dev/null
+    wg_install >/dev/null || rs_event E Widget "Pembaruan APK RS4 gagal"
     while [ ! -d "$wg_box" ] && [ -d "$wg_there" ] && [ "$tries" -lt 10 ]; do
         # The app makes it when it starts for the first time.
         [ $((tries%5)) != 0 ] || wg_send ''
@@ -304,12 +313,13 @@ wg_worker() {
     listener=$!
     exec 3<"$pipe"
     rm -f "$pipe"
+    rs_event I Widget "Pekerja widget siap"
     wg_loop
 }
 
 # ---- for the WebUI
 
-wg_fail() { echo "$*"; exit 1; }
+wg_fail() { rs_event E Widget "${1%%:*}"; echo "$*"; exit 1; }
 # Its process is in $id.
 wg_running() {
     local part
@@ -343,6 +353,7 @@ wg_install() {
     esac
     case "$out" in *Success*) ;; *) echo "$out"; return 1 ;; esac
     mkdir -p "$pl_set" && echo "$sum" > "$pl_set/widget.sum"
+    rs_event I Widget "APK RS4 terpasang"
     return 0
 }
 wg_start() {
@@ -369,6 +380,7 @@ wg_remove() {
     ! wg_running || kill "$id" 2>/dev/null
     [ ! -d "$wg_there" ] || cmd package uninstall --user 0 "$wg_app" </dev/null >/dev/null 2>&1 || wg_fail "Belum berhasil dihapus."
     rm -f "$pl_set/widget" "$pl_set/widget.sum" "$pl_set/widget.glass" "$wg_run/count"
+    rs_event I Widget "APK RS4 dihapus"
     echo "Widget dan aplikasinya dihapus"
 }
 wg_status() {
@@ -387,6 +399,7 @@ export PATH=/system/bin
 umask 077
 case "$0" in */*) cd "${0%/*}" || exit 1 ;; esac
 dir=$(pwd -P)
+. ./journal.sh || exit 1
 . ./play.sh || exit 1
 case "${1:-}" in
     run) wg_worker ;;

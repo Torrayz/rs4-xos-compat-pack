@@ -17,6 +17,7 @@ Untuk yang ingin tahu cara kerjanya, atau ingin memindahkan bagian tertentu ke H
 | `bridge.sh` | Bypass charging |
 | `hud.dex` | Overlay. Sumbernya di `hud/src` |
 | `widget.sh`, `widget.apk` | Widget beranda: pekerjanya, dan aplikasi yang menggambar. Sumber aplikasinya di `widget/` |
+| `journal.sh` | Catatan kejadian modul dan pengambilan log privat APK saat diminta |
 | `control.sh`, `action.sh`, `monitor.sh` | Yang dipanggil WebUI dan tombol overlay |
 | `bootguard.sh` | Pengaman boot |
 | `activate.sh`, `map.sh`, `tabs.sh`, `limit-init.sh`, `*.policy` | TranCharge dan batas pengisian |
@@ -67,6 +68,26 @@ Kalau permukaan gambarnya berganti, misalnya setelah video, sesi tetap berlanjut
   untuk beberapa game saja.
 - **Batas bawah GPU** 857 MHz hanya diminta saat FPS di bawah 90% target dan GPU minimal 92% sibuk di bawah 850 MHz. GPU
   yang penuh di frekuensi rendah tetapi mencapai target dibiarkan: 118,50 dengan dan 118,52 FPS tanpa batas bawah.
+
+### Respons sentuhan
+
+Tabel mode di atas berlaku untuk **Otomatis**. `control.sh set touch auto|light|quick|max` menyimpan satu preferensi
+di `rs4-compat-settings/touch`. `focus.sh` membacanya bersama mode XArena. Pilihan yang rusak kembali ke Otomatis.
+
+| Profil | Looper UI game (dari nice −10) | UnityChoreographer | PM QoS |
+| --- | ---: | ---: | ---: |
+| Ringan | tetap | −4 | 1050 µs |
+| Cepat | −11 | −8 | 350 µs |
+| Maks | −12 | −10 | 150 µs |
+
+Hanya thread biasa milik game yang memenuhi syarat yang dinaikkan. Thread render dan loop mesin tetap memakai aturan
+semula. Penggantian tingkat memakai jurnal pemulihan yang sama. Saat gambar berhenti, panel notifikasi dibuka, layar
+mati, atau game ditinggalkan, permintaan `/dev/cpu_dma_latency` dilepas. Kernel juga melepasnya saat proses berakhir.
+Jika akses gagal, pekerja mencatatnya sekali dan mencoba lagi pada sesi berikutnya.
+
+Nilai di atas adalah batas yang diminta untuk keluar dari keadaan idle CPU. Sistem menggabungkan semua permintaan dan
+memakai yang paling ketat. Di RS4 ini ketiganya terbaca kembali saat tidak ada permintaan lain yang lebih ketat.
+Ini bukan pengukuran jeda sentuh. Sakelar report rate generik tidak diteruskan ke FT8057S.
 
 ## Panas
 
@@ -233,6 +254,18 @@ dibaca root, dan mengerjakan permintaan tombolnya.
 
   RAM (PSS): aplikasi 15–17 MB selama beranda tampil dan sekitar 10 MB setelah lama ditinggal, pekerja 2,2 MB. Beban
   `system_server` tidak bisa dibedakan dari keadaan tanpa kiriman.
+
+## Log diagnostik
+
+- `journal.sh` menulis satu baris `waktu_ms|tingkat|sumber|pesan` saat ada kejadian, tanpa pembaca logcat menetap.
+  `events` di direktori setelan diputar saat mencapai 16 KiB, dengan satu salinan `events.old`. Penulis berbagi kunci
+  terpisah dari kunci pekerja. WebUI meminta hingga 140 baris modul lewat `action.sh page logs`.
+- APK menyimpan hingga 48 kejadian di preferensi privat. Saat terjadi exception yang tidak tertangani, jenis dan lokasi
+  kode dicatat sebelum penangan Android dilanjutkan. Isi pesan exception dan isi kartu tidak ikut disimpan.
+  `Feed` yang tidak diekspor menjawab `LOG` atau `CLEAR` melalui broadcast eksplisit, tanpa menggambar ulang widget.
+- WebUI menyimpan 24 kesalahan terakhir di penyimpanan lokal manager, termasuk saat perintah tidak sampai ke modul.
+  Tampilan menggabungkan ketiganya sesuai waktu. **Salin tampilan** hanya menyalin hasil filter. `action.sh logs clear`
+  menghapus log APK dan modul, lalu WebUI membersihkan catatan lokalnya.
 
 ## Pengaman boot
 

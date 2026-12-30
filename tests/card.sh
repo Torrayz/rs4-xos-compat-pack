@@ -7,6 +7,7 @@ cd "${0%/*}/.."
 tmp=$(mktemp -d "${TMPDIR:?}/rs4-widget.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 . ./module/play.sh; . ./module/widget.sh
+rs_event() { echo "$*" >> "$tmp/events"; }
 dir=$tmp/pack pl_set=$tmp/set pl_proc=$tmp/proc wg_run=$tmp/run wg_hist=$tmp/hist wg_box=$tmp/box wg_there=$tmp/there wg_light=$tmp/light wg_chip=$tmp/chip wg_full=$tmp/full wg_wall=$tmp/wall wg_go=$tmp/go wg_global=$tmp/global
 mkdir "$dir" "$pl_set" "$pl_proc" "$wg_run" "$wg_hist" "$wg_box" "$tmp/proc/77"; : > "$dir/module.prop"; : > "$tmp/calls"
 echo 1100 > "$wg_light"; echo 45600 > "$wg_chip"; echo 4900000 > "$wg_full"; echo '100.00 50.00' > "$pl_proc/uptime"
@@ -78,6 +79,7 @@ wg_send 'Halo • dunia' --es at 1,2; is "$count$(cat "$wg_run/count")" 21 50; o
 wg_send '!Ditolak'; has "$(calls)" '--es say Ditolak --ez bad true' 54; answer=0; wg_send '' && bad 55 dijawab 'tanpa jawaban'; is "$count" 0 56; out=$(calls); case "$out" in *say*) bad 57 "$out" 'tanpa pesan' ;; esac; answer=2
 
 # Notes of the app: a name from the list or nothing. Every one is taken away.
+wg_send ''; has "$(cat "$tmp/events")" 'kembali merespons' 58
 note() { fresh=0 hello=0 say=; : > "$tmp/calls"; for name in "$@"; do : > "$wg_box/do.$name"; done; wg_asked; is "$(ls "$wg_box")" '' "$1"; }
 note 123.overlay.off; is "$fresh$say$(calls)" '1hud off|' 60; note 5.lock.on; is "$fresh$say$(calls)" '1set lock on|' 61; note 9.clean; is "$say" '5 ditutup • RAM +312 MB' 62; is "$(calls)" 'do clean|' 63; note 000000000200.lock.off 000000000100.lock.on; is "$(calls)" 'set lock on|set lock off|' 64b; note 7.hello; is "$fresh$hello$(calls)" 11 64
 echo 'set bypass' > "$tmp/refuse"; bypassed=1; note 8.bypass.on; is "$fresh$say$bypass" '1!Ditolakon' 65; bypassed=0; rm "$tmp/refuse"

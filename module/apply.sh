@@ -5,10 +5,15 @@ dst=/vendor/odm/etc/asset/audio/gvoice/model
 files="c_model.bin dse_model.bin g_model.bin spkEmb.bin"
 ctx=u:object_r:vendor_configs_file:s0
 moddir=${0%/*}
+. "$moddir/journal.sh"
 
 note() {
     echo "XArenaGVoice: $*"
-    log -t XArenaGVoice "$*" || :
+    case "$1" in
+        'Failed'*) rs_log E XArenaGVoice "$*" ;;
+        *unexpected*|*invalid*|*unavailable*|*retry*) rs_log W XArenaGVoice "$*" ;;
+        *) rs_log I XArenaGVoice "$*" ;;
+    esac
 }
 
 skip() {

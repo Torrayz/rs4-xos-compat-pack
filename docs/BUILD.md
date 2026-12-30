@@ -11,7 +11,12 @@ bash build.sh
 
 Hasilnya ada di `out/`: ZIP modul dan `SHA256SUMS`. Tanggal, urutan, dan izin berkas dikunci, jadi sumber yang sama selalu
 menghasilkan ZIP yang sama. Bandingkan dengan `SHA256SUMS` di halaman rilis. `build.sh` berhenti kalau sumber overlay atau
-widget lebih baru dari hasil kompilasinya, atau kalau versi di `update.json` berbeda dari `module.prop`.
+widget lebih baru dari hasil kompilasinya, atau kalau versi dan kode versi paket tidak cocok dengan metadata build.
+
+Manager membaca `update.json` langsung dari `main`. Selama pengembangan, taruh metadata versi berikutnya di
+`update.next.json`. Jika berkas itu ada, `build.sh` memeriksanya sebagai pengganti `update.json`. Setelah ZIP dan
+`SHA256SUMS` tersedia di halaman rilis dan tautan ZIP terverifikasi, jalankan `mv update.next.json update.json`,
+perbarui status di README dan changelog, lalu commit perubahan tersebut.
 
 ## Overlay
 
@@ -62,6 +67,7 @@ bash tests/run.sh
 | `boot.sh` | Pengaman boot: dua boot gagal mematikan modul, restart biasa tidak |
 | `apps.sh`, `engine.sh`, `tracer.sh` | Penyiapan aplikasi, boot image, dan modul kernel |
 | `card.sh` | Pekerja widget: kapan mengirim, kapan diam, permintaan yang ditolak, letak kartu, pemasangan aplikasi |
+| `journal.sh` | Rotasi bersamaan, pemisahan sumber log, APK yang tidak menjawab, dan hapus log tanpa menghapus setelan |
 | `hud.sh` | Pembacaan sensor, ping, sisa waktu, peringatan, dan hitungan usapan |
 | `ui.js` | Seluruh WebUI, tiga putaran. Membaca jawaban asli HP lewat root, semua penulisan disimulasikan |
 
@@ -107,14 +113,15 @@ bash hud/build.sh test ~/uji
 su -c "sh tools/shots.sh $HOME/uji $HOME/gambar"
 ```
 
-Gambar widget dibuat `local.rs4.widget.Gallery show` dari `bash widget/build.sh test ~/uji`.
+`bash widget/build.sh test ~/uji` menguji batas log, pemisah, format dan lokasi crash di APK tanpa membukanya.
+Hasilnya juga memuat `local.rs4.widget.Gallery show` untuk membuat gambar widget.
 
 ## Memasang hasil build tanpa restart
 
 Untuk pengembangan di HP yang modulnya sudah aktif:
 
 ```sh
-su -c "sh tools/live-update.sh $PWD/out/RS4-XOS-Compatibility-Pack-v3.3.zip"
+su -c "sh tools/live-update.sh $PWD/out/RS4-XOS-Compatibility-Pack-v3.4.zip"
 ```
 
 Versi lama disimpan, dan dikembalikan sendiri kalau mesin baru tidak mau berjalan. Bagian yang hanya dibaca saat boot

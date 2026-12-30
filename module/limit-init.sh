@@ -45,12 +45,13 @@ case "${1:-boot}" in
     boot) [ "$(getprop sys.boot_completed)" != 1 ] || exit 1 ;;
     *) exit 1 ;;
 esac
+. ./journal.sh
 if ! can_write; then
     /data/adb/ksud sepolicy patch "$rule"
-    can_write || { log -t RS4TranCharge "HAL write permission unavailable"; exit 1; }
+    can_write || { rs_log E RS4TranCharge "Izin menulis untuk HAL tidak tersedia"; exit 1; }
 fi
 # Only advertise the feature after the driver permission has been checked.
 # XOS owns the user's level, pausing and resumption. Do not write the node.
 if [ "$value" = missing ]; then "$rp" -n "$key" 1; fi
 [ "$(getprop "$key")" = 1 ]
-log -t RS4TranCharge "Charging protection: HAL open/write ready"
+rs_log I RS4TranCharge "Perlindungan pengisian: akses HAL siap"

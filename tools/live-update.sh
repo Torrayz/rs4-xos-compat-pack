@@ -25,6 +25,8 @@ free() { (exec <"$1/lock"; flock -n 0); }
 stop() { worker $BP bridge.sh && kill -TERM "$pid"; worker $ML focus.sh && kill -TERM "$pid"; worker $WG widget.sh && kill -TERM "$pid"; n=0; until free $BP && free $ML && { [ ! -e $WG/lock ] || free $WG; }; do n=$((n+1)); [ $n -lt 75 ] || return 1; sleep 0.2; done; }
 start() { setsid /system/bin/sh $L/service.sh games-only </dev/null >/dev/null 2>&1 & n=0; until worker $BP bridge.sh && worker $ML focus.sh; do n=$((n+1)); [ $n -lt 75 ] || return 1; sleep 0.2; done; }
 back() { echo "Mengembalikan v$old"; stop; [ ! -d $B/prev ] || { rm -rf $L; mv $B/prev $L; }; start && echo "v$old berjalan lagi"; exit 1; }
+# ZIP and ROM checks can take a while. Recheck before the handoff.
+[ ! -s $ML/game ] && [ "$(cat /sys/devices/platform/charger/tran_aichg_disable_charger)" = 0 ] || fail "game atau bypass baru aktif"
 rm -rf $B/prev
 stop || back
 mv $L $B/prev && mv $B/next $L || back

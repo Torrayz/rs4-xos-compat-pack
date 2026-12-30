@@ -17,6 +17,7 @@ listener=
 panel=
 uid=
 hold=0
+paused=
 fails=0
 drain=0
 reason=
@@ -35,7 +36,7 @@ gameFile=/dev/rs4-ml-focus/game
 state=
 poll=30
 
-note() { log -t RS4XArenaBypass "$*" || :; }
+note() { rs_log "${2:-I}" RS4XArenaBypass "$1"; }
 status() {
     [ "$state" != "$1" ] || return 0
     state=$1
@@ -70,14 +71,17 @@ release() {
     [ -n "$owner" ] || return 0
     if ours; then
         if ! printf '0\n' > "$gate" || [ "$(<"$gate")" != 0 ]; then
-            note "Release not confirmed; checking again"
+            note "Bypass belum lepas, mencoba lagi" W
             return 1
         fi
-        note "OFF: $1"
+        if [ "$1" = watchdog ]; then note "Pengaman melepas bypass setelah pekerja berhenti merespons" W
+        elif [ -n "$paused" ]; then note "OFF: $paused" W
+        else note "OFF: $1"; fi
     else
-        note "Ownership changed; leaving other controller alone"
+        note "Bypass sudah diatur oleh pengontrol lain" W
     fi
     owner=
+    paused=
     drain=0
 }
 heartbeat() {
@@ -152,6 +156,7 @@ safeInput() {
 # one short dip must not leave the battery charging for the whole match.
 pauseFor() {
     hold=$((SECONDS+$1))
+    paused="Bypass dijeda $1 detik: $2"
     echo "$(date +%H:%M) • $2" > "$run/last_release"
     echo "$(date +%d/%m\ %H:%M) $2 arus=$(<"$bat/current_now") adaptor=$(<"$chg/adapter_capacity") gate=$(<"$gate")" >> "$run/releases"
 }
@@ -196,7 +201,7 @@ panelCheck() {
     cmd settings --user 0 put global game_bypass_charging 1 </dev/null >/dev/null 2>&1
     spinOff=0
     echo "$(date +%H:%M) • menghentikan beban $load% satu inti" > "$run/panel_fix"
-    note "SmartPanel: sensor loop stopped at $load% of one core"
+    note "SmartPanel: menghentikan pembacaan sensor berulang di $load% satu inti" W
 }
 engage() {
     [ "$(<"$bat/status")" = Charging ] && [ "$(<"$bat/current_now")" -gt 100000 ] || return
@@ -211,7 +216,7 @@ engage() {
     heartbeat || return
     # SmartPanel uses 110 for bypass, 0 to leave. The RS4 driver translates
     # 110 into a pause (readback 1); 40/60/80/100 have other meanings.
-    printf '110\n' > "$gate" || { fails=$((fails+1)); hold=$((SECONDS+60*fails)); return; }
+    printf '110\n' > "$gate" || { fails=$((fails+1)); hold=$((SECONDS+60*fails)); note "Permintaan bypass ditolak" E; return; }
     owner=$(stamp)
     if ! ours; then
         fails=$((fails+1))
@@ -222,7 +227,7 @@ engage() {
     fails=0
     guard "$$" </dev/null >/dev/null 2>&1 &
     status "Jeda pengisian aktif: $pkg"
-    note "ON: XArena in foreground, switch enabled"
+    note "ON: game aktif, sakelar XArena menyala"
     poll=2
 }
 panelAlive() {
@@ -297,6 +302,7 @@ finish() {
 }
 
 enabled || exit 0
+. "$dir/journal.sh" || exit 1
 mkdir -p "$run" || exit 1
 : >> "$run/lock" || exit 1
 exec <"$run/lock" 2>/dev/null
@@ -305,7 +311,7 @@ while [ "$(getprop sys.boot_completed)" != 1 ] || [ "$(getprop sys.user.0.ce_ava
     enabled || exit 0
     sleep 4
 done
-compatible || { note "Skipped: unrecognized device, ROM, driver or SmartPanel"; exit 0; }
+compatible || { note "Perangkat, ROM, driver atau SmartPanel tidak dikenali" W; exit 0; }
 # Housekeeping stays off the two big cores that the game needs.
 taskset -p 0f "$$" >/dev/null 2>&1
 # toybox renice adds to the current value, which differs per launcher.
@@ -324,7 +330,7 @@ inotifyd - "$settingsDir:wm" "$dir:nmd" </dev/null >"$pipe" &
 listener=$!
 exec 3<"$pipe"
 rm -f "$pipe"
-note "Ready: XArena bypass switch"
+note "Siaga: sakelar bypass XArena"
 while enabled; do
     evaluate
     untilTime=$((SECONDS+poll))
@@ -334,5 +340,5 @@ while enabled; do
         read -u3 -r -t "$waitTime" events directory file || break
         case "$file" in settings_global.xml) settingsAfter=0; break ;; disable|remove) break ;; esac
     done
-    kill -0 "$listener" 2>/dev/null || exit 1
+    kill -0 "$listener" 2>/dev/null || { note "Pemantau bypass berhenti" E; exit 1; }
 done

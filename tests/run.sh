@@ -7,7 +7,7 @@
 set -u
 cd "$(dirname "$0")/.."
 failed=0
-for test in settings games turbo bridge cpu boot apps engine tracer card; do
+for test in settings games turbo bridge cpu boot apps engine tracer card journal; do
     /system/bin/sh "tests/$test.sh" | tail -n 1
     [ "${PIPESTATUS[0]}" = 0 ] || { echo "GAGAL: tests/$test.sh"; failed=1; }
 done

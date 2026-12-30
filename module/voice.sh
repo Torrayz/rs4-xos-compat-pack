@@ -10,7 +10,9 @@ tries=90
 while [ "$(/system/bin/getprop sys.boot_completed)" != 1 ]; do
     [ ! -e "$moddir/disable" ] && [ ! -e "$moddir/remove" ] || exit 0
     if [ "$tries" -eq 0 ]; then
-        /system/bin/log -t XArenaGVoice "Skip: boot did not complete in 180s" || :
+        export PATH=/system/bin
+        . ./journal.sh
+        rs_log W XArenaGVoice "Dilewati: boot belum selesai dalam 180 detik"
         exit 0
     fi
     tries=$((tries - 1))

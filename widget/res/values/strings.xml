@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app">RS4</string>
+    <string name="log">Log APK RS4</string>
     <string name="wide">Lengkap</string>
     <string name="wide_note">Baterai, suhu, RAM, match terakhir, dan empat tombol</string>
     <string name="small">Ringkas</string>

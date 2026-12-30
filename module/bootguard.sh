@@ -33,7 +33,7 @@ bg_early() {
         bg_tell "Dimatikan otomatis karena HP $bg_most kali gagal menyala. Kalau penyebabnya sudah jelas dan bukan modul ini, nyalakan lagi lalu restart."
         # The manager does this too when a module is switched off by hand.
         "$bg_ksud" initrc refresh </dev/null >/dev/null 2>&1
-        log -t RS4BootGuard "Paket dimatikan setelah $count boot gagal" || :
+        rs_log E RS4BootGuard "Paket dimatikan setelah $count boot gagal"
         return 1
     fi
     echo "$((count+1))" > "$bg_set/boot.try.new" && mv -f "$bg_set/boot.try.new" "$bg_set/boot.try" && fsync "$bg_set/boot.try"
@@ -54,10 +54,11 @@ bg_settled() {
     case "$(getprop sys.powerctl)" in
         '')
             now=$(pidof system_server)
-            [ -n "$first" ] && [ "$first" = "$now" ] || { log -t RS4BootGuard "Sistem belum stabil, catatan boot dibiarkan" || :; return 1; } ;;
+            [ -n "$first" ] && [ "$first" = "$now" ] || { rs_log W RS4BootGuard "Sistem belum stabil, catatan boot dibiarkan"; return 1; } ;;
         *[Rr]escue*|*crash*|*watchdog*|*fail*|*fatal*|*panic*) return 1 ;;
     esac
     rm -f "$bg_set/boot.try"
+    rs_event I Boot "Sistem stabil, catatan boot gagal direset"
     sync
 }
 bg_status() {
@@ -72,6 +73,7 @@ bg_status() {
 export PATH=/system/bin
 umask 077
 case "$0" in */*) cd "${0%/*}" || exit 0 ;; esac
+. ./journal.sh
 case "${1:-}" in
     early) bg_early ;;
     settled) bg_settled ;;

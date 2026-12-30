@@ -54,6 +54,7 @@ bi_status() {
 [ "${0##*/}" = bootimage.sh ] || return 0
 export PATH=/system/bin
 umask 077
+case "$0" in */*) . "${0%/*}/journal.sh" ;; *) . ./journal.sh ;; esac
 case "${1:-}" in
     status) bi_status ;;
     boot)
@@ -62,7 +63,7 @@ case "${1:-}" in
         bi_wanted || exit 0
         case "$(bi_source)" in memory|data) ;; *) exit 0 ;; esac
         if [ "$(getprop "$bi_prop")" != true ]; then
-            bi_set true && log -t RS4BootImage "Boot image akan dibangun pada boot berikutnya" || :
+            bi_set true && rs_log I RS4BootImage "Boot image akan dibangun pada boot berikutnya" || :
         fi ;;
     on)
         [ "$(bi_source)" != system ] || { echo "Bawaan ROM sudah cocok, tidak perlu diperbaiki."; exit 1; }

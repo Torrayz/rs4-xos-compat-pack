@@ -13,8 +13,11 @@ trap 'rm -rf -- "$work"' EXIT
 (cd widget && find AndroidManifest.xml res src -type f | sort | xargs cat | sha256sum | cmp -s - built.sha256) ||
     { echo "widget/ berubah. Jalankan 'bash widget/build.sh' dulu."; exit 1; }
 version=$(sed -n 's/^version=//p' module/module.prop)
-grep -q "\"version\": \"$version\"" update.json && grep -q "\"versionCode\": $(sed -n 's/^versionCode=//p' module/module.prop)," update.json ||
-    { echo "update.json tidak sama dengan module.prop."; exit 1; }
+# Managers read main/update.json directly. Keep it on a downloadable release.
+metadata=update.json
+if [ -f update.next.json ]; then metadata=update.next.json; fi
+grep -q "\"version\": \"$version\"" "$metadata" && grep -q "\"versionCode\": $(sed -n 's/^versionCode=//p' module/module.prop)," "$metadata" ||
+    { echo "$metadata tidak sama dengan module.prop."; exit 1; }
 name=RS4-XOS-Compatibility-Pack-$version.zip
 cp -R module "$work/pack"
 cp LICENSE "$work/pack/"
