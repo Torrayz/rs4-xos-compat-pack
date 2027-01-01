@@ -17,7 +17,7 @@ Untuk yang ingin tahu cara kerjanya, atau ingin memindahkan bagian tertentu ke H
 | `xos-game.sh` | Pemetaan MLBB ke profil Performa bawaan XOS saat boot, pemeriksaan aturan TranUSF sesuai permintaan |
 | `bridge.sh` | Bypass charging |
 | `hud.dex` | Overlay. Sumbernya di `hud/src` |
-| `widget.sh`, `widget.apk` | Widget beranda: pekerjanya, dan aplikasi yang menggambar. Sumber aplikasinya di `widget/` |
+| `widget.sh`, `widget.apk` | Widget beranda dan penerima privat untuk sinkronisasi MLBB. Sumber aplikasinya di `widget/` |
 | `journal.sh` | Catatan kejadian modul dan pengambilan log privat APK saat diminta |
 | `control.sh`, `action.sh`, `monitor.sh` | Yang dipanggil WebUI dan tombol overlay |
 | `bootguard.sh` | Pengaman boot |
@@ -172,14 +172,40 @@ otomatis di bawah perlu dibuktikan pada dua boot baru.
 1. Hanya saat sampel masuk menunjukkan `scene_game`, fungsi 0, game aktif, MLBB tepat di depan,
    `multi=false` dan tidak ada permintaan batas layar. Periksa penanda pemetaan, pilihan modul, daftar
    XArena, pembatasan kernel, suhu, serta baca ulang status XArena dan mode pengguna (1 atau 2).
-2. Bila memenuhi syarat, `GameModeSync` dari `hud.dex` berjalan sekali tanpa tampilan, terpisah dari
-   overlay. Proses ini memeriksa lagi catatan sesi dan cpuset PID sebelum memanggil
-   `IContentService.notifyChange` untuk URI Secure tersebut, pengguna 0, flag 0. Pengamat Android
-   membaca nilai terkini. Tidak ada penulisan mode, data suhu buatan atau restart layanan.
-   Batas waktu empat detik, asinkron agar pemeriksaan game tidak tertahan.
+2. Bila APK RS4 1.2.3 terpasang, pekerja memeriksa lagi catatan sesi, PID serta `/top-app` lalu mengirim
+   broadcast eksplisit ke `local.rs4.widget/.GameModeSync` untuk pengguna 0. Permintaan asinkron ini
+   dibatasi empat detik. Penerima privat menolak permintaan lama berdasarkan waktu sejak boot, XArena
+   yang sudah tidak aktif atau pilihan yang berubah. Ia memanggil `ContentResolver.notifyChange` pada
+   URI Secure tetap, flag 0. Pengamat membaca nilai terkini. Tidak ada penulisan mode, sinkronisasi
+   jaringan, tampilan, izin tambahan atau layanan baru. Tanpa APK, modul mencatat keterbatasan itu.
 3. Satu sampel susulan memeriksa mode **dan** profil. Pengiriman notifikasi saja tidak dianggap berhasil.
    Tidak ada percobaan berulang dari sampel susulan atau saat batas berubah. Jika game ditinggalkan
    lalu segera dibuka lagi, permintaan berikutnya berjarak minimal 180 detik di pekerja yang sama.
+
+### Uji sinkronisasi MLBB
+
+Perangkat RS4 `000470054`, 1 Januari 2027, **satu boot yang sama**, Performa tersimpan, tanpa
+pergantian mode manual. Angka 52/54 °C adalah ambang pembatasan layar berdasarkan suhu papan.
+
+| Pembukaan | Hasil |
+|---|---|
+| 12.04 WIB, `c770feb`, tanpa kabel, 60 detik | `scene_game`, fungsi 0. Android menolak notifikasi dari `app_process` mandiri (`SecurityException: Failed to find PID`). |
+| 12.12 WIB, versi sama, dengan kabel, 48 detik | Tetap fungsi 0 pada lima pembacaan. Membuka dua kali saja belum cukup. Error yang sama pada proses pembantu. |
+| 12.18 WIB, APK 1.2.3, dengan kabel, 90 detik | Detik 10 masih 0. Modul dan APK mencatat satu permintaan pada 12.18.30. Detik 18 sudah 2 dan `scene_game_performance_mode`, bertahan sampai detik 90. Sampel susulan modul: `depan=game`, `multi=false`, 120 Hz. |
+| 12.23 WIB, APK sama, dengan kabel, 48 detik | Lebih dari 180 detik sejak permintaan. Kelima pembacaan langsung menunjukkan fungsi 2 dan profil Performa. Tidak ada permintaan baru di log modul maupun APK. Bypass lepas, arus +5,00 A setelah keluar. |
+
+Sesi `1798780705`: 113,4/118,0 FPS termasuk pemuatan (15 sampel), 119,8/120,0 pada 12 sampel
+mulai detik 27 trace. Dua frame ≥50 ms dari 6.433 frame terukur. Papan/baterai maksimal 45/39 °C,
+tidak ada pembatas kernel/XOS dalam 82 pemeriksaan. Bypass terverifikasi `gate=1`, baterai 28%,
+lalu `gate=0` dan arus +5,10 A sekitar 20 detik sesudah keluar. Governor kembali `schedutil` dan
+profil MediaTek `thermal.conf`. Ini pengujian masuk game, bukan pertandingan. Pemulihan saat MLBB
+sudah terbuka terbukti; pembukaan **pertama** pada dua boot baru masih perlu diuji.
+
+SmartPanel pada sesi ini memakai sekitar 2,52% satu inti sejak peluncuran (228 tick dalam 90,31 detik).
+Pada jendela `gate=1` dari detik 26 hingga 90, kenaikannya hanya 3 tick dalam 63,75 detik, sekitar
+0,05% satu inti. PSS SmartPanel 68–70 MiB pada dua pembacaan. Ini angka seluruh proses, bukan biaya
+Lite atau APK RS4. Jeda log dari permintaan modul hingga balasan APK 127 ms adalah waktu berlalu,
+bukan waktu CPU.
 
 ## Overlay
 

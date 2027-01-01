@@ -92,9 +92,13 @@ bash tests/run.sh
 ## Uji di HP sungguhan
 
 Untuk [#11](https://github.com/Torrayz/rs4-xos-compat-pack/issues/11), ulangi pada dua boot dengan
-**Performa XOS untuk MLBB** aktif dan Performa sudah tersimpan. Buka MLBB pertama kali selama 30 detik
-layar penuh tanpa mengganti mode. Periksa [log profil](PANDUAN.md#otomatis-saat-main) dan bandingkan dengan Seimbang,
-Hemat, XArena nonaktif serta pemetaan nonaktif. Periksa pelepasan saat keluar. Tidak perlu memanaskan HP.
+**Performa XOS untuk MLBB** aktif, APK RS4 1.2.3 terpasang dan Performa sudah tersimpan. Catat mode
+fungsi TranUSF sebelum masuk. Buka MLBB pertama kali selama sekitar satu menit layar penuh tanpa mengganti
+mode. Saat mode tertinggal, cocokkan satu permintaan di log modul dengan satu pengiriman di log APK, lalu
+periksa [mode **dan** profil](PANDUAN.md#otomatis-saat-main) pada sampel susulan. Jika sejak awal sudah
+sesuai, tidak perlu pengiriman; itu bukan uji pemulihan 0 → 2. Bandingkan dengan Seimbang, Hemat,
+XArena nonaktif, APK tidak terpasang serta pemetaan nonaktif. Periksa pelepasan saat keluar. Tidak perlu
+memanaskan HP.
 
 Perlu root, layar menyala, dan tidak ada game yang berjalan. Tiga yang pertama berlangsung di layar virtual yang tidak terlihat.
 

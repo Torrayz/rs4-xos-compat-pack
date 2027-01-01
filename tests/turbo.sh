@@ -357,15 +357,22 @@ cpu_restore; turbo_stop
 
 # First login after boot: XArena says Performance but TranUSF was never
 # notified. Simulate the observer (the test never calls Android's settings).
-title=com.mobile.legends listed=1 panel=performance rs_dir=$tmp/opt
-mkdir "$rs_dir"; echo on > "$rs_dir/mlbb"
+title=com.mobile.legends listed=1 panel=performance rs_dir=$tmp/opt rs_app=$tmp/apk
+mkdir "$rs_dir" "$rs_app"; echo on > "$rs_dir/mlbb"; echo installed > "$rs_dir/widget.sum"
 secure=2 global=1 fail=0 notices=0 visible=1
-mlbb_notify() { notices=$((notices+1)); }
+mlbb_notify() { notices=$((notices+1)); mlbb_send "$1"; }
+echo '10001 com.mobile.legends 80 com.mobile.legends:UnityKillsMe' > "$tb_run/game"
+echo '3100000.12 55.49' > "$tb_proc/uptime"
+reply='result=1, data="RS4:sent"'
 timeout() {
     case "$*" in
         '1 cmd display get-active-mode 0') echo 'Refresh Rate: 120,00 Hz' ;;
         '1 cmd settings --user 0 get global transsion_game_mode') echo "$global" ;;
         '1 cmd settings --user 0 get secure transsion_game_function_mode') echo "$secure"; return "$fail" ;;
+        "4 cmd activity broadcast --user 0 -f 0x10000020 -n local.rs4.widget/.GameModeSync -a local.rs4.widget.SYNC_MLBB --ei mode $secure --el sent 3100000120")
+            echo broadcast >> "$tmp/sent"
+            echo "Broadcast completed: $reply"
+            [ "$reply" != timeout ] ;;
         *) echo "$*" >> "$tmp/unexpected"; return 1 ;;
     esac
 }
@@ -391,6 +398,7 @@ cp "$tmp/stale" "$tmp/usf"
 SECONDS=1500; st_name=; turbo_begin; fr_next=5000; shots=$(wc -l < "$tmp/dumps")
 sample 1505 118 120 120
 [ "$notices:$tb_verify" = 1:2 ] && ! grep -q '^S Thermal MLBB:' "$tmp/issues" || exit 1
+grep -q '^I Thermal MLBB: APK RS4 mengirim' "$tmp/issues"
 sed 's/function mode: 0/function mode: 2/;s/scene_game$/scene_game_performance_mode/' "$tmp/stale" > "$tmp/usf"
 sample 1519 120 120 120
 [ "$(wc -l < "$tmp/dumps")" = $((shots+1)) ] || exit 1
@@ -406,7 +414,7 @@ turbo_begin; sample 1540 120 120 120; [ "$notices:$tb_verify" = 1: ] || exit 1
 SECONDS=1800; turbo_begin; sample 1805 120 120 120
 sed 's/function mode: 0/function mode: 2/' "$tmp/stale" > "$tmp/usf"
 sample 1820 120 120 120
-grep -q '^W Thermal MLBB: profil setelah baca ulang' "$tmp/issues"
+grep -q '^W Thermal MLBB: profil belum terkonfirmasi' "$tmp/issues"
 [ "$notices:$tb_probe" = 2:0 ] && [ "$(grep -c '^S Thermal MLBB:' "$tmp/issues")" = 1 ] || exit 1
 cp "$tmp/stale" "$tmp/usf"; SECONDS=2100; usf_snapshot
 [ "$notices" = 2 ] || exit 1
@@ -427,6 +435,8 @@ listed=0; skip unlisted; listed=1; visible=0; skip left; visible=1
 panel=eco; skip eco; panel=performance; title=com.other.game; skip other; title=com.mobile.legends
 echo off > "$rs_dir/mlbb"; skip disabled; echo on > "$rs_dir/mlbb"
 echo skipped > "$tb_mlbb"; skip unmounted; echo mounted > "$tb_mlbb"
+rmdir "$rs_app"; skip absent; mkdir "$rs_app"
+rm "$rs_dir/widget.sum"; skip unmanaged; echo installed > "$rs_dir/widget.sum"
 tb_xos=1; skip xos; tb_xos=0; tb_limited=1; skip kernel; tb_limited=0; tb_hot=1; skip hot; tb_hot=0
 panel=balanced secure=1 tb_probe=$SECONDS
 usf_snapshot
@@ -434,6 +444,19 @@ usf_snapshot
 sed 's/function mode: 0/function mode: 1/' "$tmp/stale" > "$tmp/usf"
 SECONDS=$tb_usf_due; usf_snapshot
 grep -q '^S Thermal MLBB: mode 1 ' "$tmp/issues"
+# The game may move to the background or be replaced while the child starts.
+visible=0; mlbb_send 1; visible=1
+echo '10001 com.mobile.legends 81 com.mobile.legends' > "$tb_run/game"; mlbb_send 1
+echo '10001 com.other 80 com.other' > "$tb_run/game"; mlbb_send 1
+[ "$(wc -l < "$tmp/sent")" = 3 ] || exit 1
+echo '10001 com.mobile.legends 80 com.mobile.legends' > "$tb_run/game"
+reply='result=0, data="RS4:skip"'; mlbb_send 1
+grep -q '^I Thermal MLBB: sesi atau mode berubah' "$tmp/issues"
+reply='result=0, data="RS4:error"'; mlbb_send 1
+grep -q '^W Thermal MLBB: permintaan baca ulang gagal' "$tmp/issues"
+for reply in 'result=1' 'result=0' timeout; do mlbb_send 1; done
+[ "$(grep -c '^W Thermal MLBB: belum ada konfirmasi' "$tmp/issues")" = 3 ] || exit 1
+[ "$(grep -c '^S Thermal MLBB:' "$tmp/issues")" = 2 ] || exit 1
 [ ! -e "$tmp/unexpected" ] || exit 1
 cpu_restore; turbo_stop
 echo 'Turbo: governor, GPU, XOS limits, cooldown, charging, history, guard and recovery OK'
