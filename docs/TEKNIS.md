@@ -408,6 +408,43 @@ membaca daftar dan di antara aplikasi. Angka ini hanya mengatur kapan tugas lata
 - Pengukuran RAM menghitung setiap PID sekali pada leluhur pekerja terdekat: gaming, bypass, atau widget.
   PSS APK RS4 tidak termasuk.
 
+## Siaga saat layar mati
+
+`smart.sh rest` di Doctor menjumlahkan periode layar mati dengan baterai sejak penghitung Android
+direset. Untuk [#14](https://github.com/Torrayz/rs4-xos-compat-pack/issues/14),
+[`tools/standby.js`](../tools/standby.js) memisahkan tiap sesi dari riwayat `batterystats` format
+checkin v9. [Jalankan sesudah sesi](BUILD.md#riwayat-siaga). Tidak ada proses tambahan saat siaga.
+
+- Batasnya `-S` sampai `+S`, tanpa kabel. Sesi terpotong, melewati pengisian, reset, reboot atau
+  loncatan jam lebih dari satu detik dilewati. Durasi memakai selisih waktu Android, bukan jam dinding.
+  Susut per jam = selisih **poin persentase** dibagi durasi seluruh sesi dalam jam. Indikator dibulatkan;
+  di HP ini `Bcc` juga bergerak per 49 mAh bersamaan dengan satu poin, sehingga bukan bukti kedua.
+- Tidur adalah perkiraan waktu di luar status CPU berjalan (`r`). Doze penuh (`di=full`) membatasi
+  aktivitas latar, tetapi CPU masih bisa terjaga. Jaringan utama mengikuti `Ecn`; Wi-Fi menyala (`W`)
+  tidak berarti tersambung. `Pcn=lte` dan `Pss=4` adalah catatan Android, bukan sinyal per SIM.
+- `wr` menghitung alasan bangun. `Abort:` dihitung terpisah dan tidak sama dengan penghitung kegagalan
+  suspend kernel. Hanya `wr` **sebaris** dengan `+r` yang dipasangkan dengan durasi sampai `-r` atau
+  layar menyala. Modem: `DPMAIF_AP` atau `CCIF_AP_DATA`. RTC: `mt6397-rtc`, bukan identitas pemilik alarm.
+  Sebagian alasan tidak punya pasangan, jadi jumlah periode bisa lebih kecil.
+- Koneksi pesan menghitung irisan pekerjaan `XmppLifecycleWorker` dan waktu CPU terjaga. Median
+  memakai **seluruh** durasi tiap periode bangun dengan/tanpa irisan itu. `+Elw` menandai wakelock
+  panjang. Penanda RS4 mencari awal pekerjaan, alarm atau wakelock bernama `local.rs4.*` / `rs4-appcode`.
+  Angka nol tidak meniadakan biaya CPU skrip shell.
+
+**Dua sesi acuan historis**, sebelum penggantian APK untuk #11. Keduanya seluler, LTE, sinyal tingkat 4
+dan tanpa penghemat. Sakelar Wi-Fi mati pada sesi pertama dan menyala pada sesi kedua.
+
+| Mulai (WIB) | Suhu awal | Layar mati | Baterai | Poin/jam | Tidur | Terjaga | Doze penuh | Irisan koneksi pesan |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 31 Des 2026 08.54 | 37 °C | 180,2 mnt | 34 → 31% | 1,00 | 91,1% | 16,0 mnt | 95,7% | 0,0 mnt |
+| 1 Jan 2027 08.09 | 39 °C | 205,2 mnt | 33 → 28% | 1,46 | 74,4% | 52,5 mnt | 98,2% | 48,4 mnt |
+
+Alasan modem per jam hampir sama (33,6 dan 35,4). Pada 1 Januari, median 62 periode bangun modem
+dengan pekerjaan koneksi pesan adalah 31,3 detik, dibanding 1,1 detik untuk 56 periode lainnya.
+Ini korelasi waktu, bukan konsumsi eksklusif atau hasil sesudah optimasi. Biaya sekali membaca riwayat
+sekitar tujuh hari di HP uji: proses Bun 5,64 detik waktu nyata, 6,19 detik CPU gabungan, RSS puncak
+66,4 MiB. Biaya `dumpsys` dan layanan sistem tidak termasuk.
+
 ## Widget
 
 `widget.apk` menggambar kartu tanpa root. `widget.sh` membaca data yang memerlukan root dan menangani

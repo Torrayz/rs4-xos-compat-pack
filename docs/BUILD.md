@@ -80,6 +80,7 @@ bash tests/run.sh
 | `turbo.sh` | Pengalihan CPU/GPU, pemulihan stabil, cas sambil main, RAM, voice changer, riwayat match, simulasi mode TranUSF tertinggal dan verifikasi profil MLBB |
 | `xos.sh` | Rute Performa MLBB dan fallback, kesamaan tabel suhu, syarat boot dan pembacaan konfigurasi XOS. Tanpa mount |
 | `smart.sh` | Pemisahan jalur SIM dan IMS, waktu tidur serta RAM pekerja |
+| `standby.js` | Riwayat siaga sintetis: batas sesi, cas, reboot, jam berubah, jaringan utama, Doze dan durasi terjaga |
 | `bridge.sh` | Bypass: arus, sakelar, charger, pengaman, kepemilikan XOS, pesan ganda, kegagalan dan hasil SmartPanel |
 | `cpu.sh` | Pergantian governor dan pemulihannya, termasuk saat gagal di tengah |
 | `boot.sh` | Pengaman boot: dua boot gagal mematikan modul, restart biasa tidak |
@@ -88,6 +89,26 @@ bash tests/run.sh
 | `journal.sh` | Rotasi bersamaan, kunci tertahan, kegagalan tulis, pemisahan sumber, APK tidak menjawab, dan hapus log |
 | `hud.sh` | Pembacaan sensor, ping, sisa waktu, peringatan, dan hitungan usapan |
 | `ui.js` | Seluruh WebUI, tiga putaran. Membaca jawaban asli HP lewat root, semua penulisan disimulasikan |
+
+## Riwayat siaga
+
+Untuk [#14](https://github.com/Torrayz/rs4-xos-compat-pack/issues/14), biarkan layar mati tanpa kabel
+selama sekitar tiga jam atau lebih. Setelah layar dinyalakan lagi dan tidak ada game, jalankan dari Termux
+di direktori repo. Tes pertama hanya memakai data contoh. Perintah kedua membaca riwayat Android sekali:
+
+```sh
+bun tests/standby.js
+su -c 'nice -n 13 taskset 0f dumpsys -t 45 batterystats -c --history' |
+    nice -n 14 taskset 30 bun --smol tools/standby.js
+```
+
+Yang keluar hanya ringkasan sesi utuh minimal satu jam dalam riwayat yang masih tersedia. Jangan unggah
+keluaran mentah `dumpsys`. Alat ini di luar ZIP modul dan tidak perlu berjalan saat layar mati.
+
+Bandingkan dua sesi atau lebih dengan lokasi, suhu awal, level baterai, penghemat dan kondisi SIM
+yang mirip. Untuk membandingkan jaringan, pastikan **jaringan utama** tercatat seluler di satu sesi
+dan Wi-Fi stabil di sesi lain. Biarkan pilihan SIM data tetap manual. Pisahkan sesi dengan jaringan
+bercampur atau tidak diketahui. Lihat [cara membaca angka siaga](TEKNIS.md#siaga-saat-layar-mati).
 
 ## Uji di HP sungguhan
 
