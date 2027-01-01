@@ -32,7 +32,7 @@ lanjutan dicatat di [Issues](https://github.com/Torrayz/rs4-xos-compat-pack/issu
 
 <p align="center"><img src="docs/preview/overlay.webp" alt="Overlay di dalam game: versi mini, panel lengkap, dan pesan kunci panel" width="100%"></p>
 
-<p align="center"><img src="docs/preview/halaman.webp" alt="Tiga halaman panel overlay: FPS, Kondisi, dan Alat" width="100%"></p>
+<p align="center"><img src="docs/preview/halaman.webp" alt="Lima halaman overlay: FPS, Kondisi, Alat, Tampil, dan Mini" width="100%"></p>
 
 <p align="center"><img src="docs/preview/widget.webp" alt="Widget beranda dalam beberapa ukuran dan palet warna" width="100%"></p>
 
@@ -50,7 +50,7 @@ Angka di gambar adalah data contoh. Latar game dan wallpaper di gambar dibuat un
 | --- | --- |
 | **Semua game** | Game apa pun yang terdaftar di XArena atau berkategori game langsung dikenali, termasuk yang baru dipasang. Mode Hemat, Seimbang, dan Performa mengikuti XArena |
 | **Performa XOS untuk MLBB** | Pilihan khusus Mobile Legends untuk memakai aturan Performa bawaan XOS. Bawaannya mati. Perlu restart HP |
-| **Overlay FPS** | Hanya angka di tepi, versi mini, atau panel kecil tiga halaman: grafik FPS, kondisi HP, dan alat yang tidak ada di XArena |
+| **Overlay FPS** | Ketuk FPS untuk membaca grafik dan kondisi HP, mengatur respons sentuhan, atau memilih sampai empat info mini tanpa keluar game. [Lihat tombolnya](docs/PANDUAN.md#overlay) |
 | **Kunci panel** | Usapan tak sengaja dari atas tidak membuka notifikasi. Darurat? Usap 2, 3, atau 4 kali beruntun |
 | **Widget beranda** | Baterai, suhu, RAM, match terakhir, dan tombol cepat di beranda. Latarnya kaca buram dari wallpapermu, warnanya ikut palet. Bawaannya tidak terpasang |
 | **Respons sentuhan** | Otomatis mengikuti XArena, atau pilih Ringan, Cepat, dan Maks untuk pemrosesan input saat main |
@@ -141,7 +141,8 @@ match**. Untuk profil bawaan MediaTek, matikan **Longgarkan batas panas**.
 
 <details><summary><b>Panel notifikasi tidak mau terbuka di dalam game?</b></summary>
 
-Itu kuncinya bekerja. Usap dari atas tiga kali beruntun, atau matikan **Kunci panel** di halaman **Alat** panel overlay.
+Ketuk FPS → **Alat**. Lihat angka aktif di **Kunci panel**, lalu usap dari atas sebanyak itu (2, 3 atau 4 kali).
+Kamu juga bisa mematikan kuncinya di sana.
 </details>
 
 <details><summary><b>Kenapa mode dan bypass tidak ada lagi di panel overlay?</b></summary>
@@ -180,7 +181,7 @@ Semua diukur di satu HP, jadi angka di HP lain bisa berbeda. Cara ukurnya ada di
 | Kunci panel terhadap panel XOS asli | satu dan dua usapan tertahan, tiga usapan membuka 5 dari 5 kali |
 | Terkunci lagi setelah panel ditutup | 0,8 sampai 1,5 detik |
 | Tambahan waktu boot dari pengaman boot | sekitar 0,06 detik |
-| Beban overlay di luar game | versi mini 0,85% satu inti kecil, panel terbuka 0,9 sampai 1,35% |
+| Overlay di layar virtual, ukuran 85% | Mini 0,70% satu inti, Alat 0,50%, RAM proses 57–59 MiB. [Cara ukur dan batas uji](docs/TEKNIS.md#tombol-saat-main) |
 | Menutup WebUI di 11 momen berbeda | 66 kali tanpa crash manager. Di v3.2: 5 crash dari 24 |
 | Widget di luar beranda | 0 ms CPU, dan 1–2 ms tiap ganti aplikasi |
 | Widget selama beranda tampil | 0,3–0,9% satu inti kecil, RAM aplikasi 15–17 MB |

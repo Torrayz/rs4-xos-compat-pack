@@ -20,10 +20,11 @@ Supaya tidak ada dua tombol untuk satu hal, panel overlay hanya berisi yang tida
 | Refresh rate, kecerahan, screenshot, rekam layar | ✓ | |
 | FPS yang terus terlihat, grafik, rata-rata, terendah | | ✓ |
 | Suhu, beban tiap inti, daya, sisa waktu main | | ✓ |
-| Kunci panel notifikasi | | ✓ |
+| Kunci panel notifikasi dan 2/3/4 usapan | | ✓ |
+| Respons sentuhan saat Seimbang/Performa | Mengikuti mode | Alat atau WebUI → Gaming: Auto, Ringan, Cepat, Maks |
+| Isi mini, ukuran, kepekatan, interval, peringatan, visibilitas overlay di rekaman | | ✓ |
 | Wi-Fi latensi rendah, utamakan data game | | ✓ |
 | Anti salah sentuh | tidak sampai ke chip | ✓ |
-| Respons sentuhan game | Mengikuti mode | WebUI → Gaming: Otomatis, Ringan, Cepat, Maks |
 
 ## Tab Kinerja
 

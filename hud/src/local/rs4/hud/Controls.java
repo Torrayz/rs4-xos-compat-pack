@@ -7,38 +7,50 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 
 /**
- * Buttons of the full panel. The module's own control.sh does the work and
- * undoes it when the game ends, so the overlay never writes a setting itself.
+ * Buttons of the full panel. Only the module's control.sh changes preferences
+ * or applies temporary game controls. No subprocess until Alat or a tap.
  */
 final class Controls {
     interface Listener { void changed(); }
     interface Answer { void come(String text, boolean good); }
 
-    boolean wifi, data, lock;
-    /** On mobile data: offer to keep that for the game instead of the Wi-Fi switch. */
-    boolean mobile;
+    boolean wifi, reading, failed;
+    String net = "", data = "", touch = "";
     /** Button being applied, the last one that was pressed, and its answer. */
     String pending = "", last = "", note = "";
 
     private final String script;
     private final Handler handler;
     private final Listener listener;
+    private final int pid;
 
-    Controls(String script, Handler handler, Listener listener) {
+    Controls(String script, Handler handler, Listener listener, int pid) {
         this.script = script;
         this.handler = handler;
         this.listener = listener;
+        this.pid = pid;
     }
 
     void read() {
-        if (pending.length() == 0) start("", "play");
+        if (pid <= 0 || reading || session(pending)) return;
+        reading = true;
+        net = data = touch = "";
+        start("", "play");
+    }
+
+    private static boolean session(String name) {
+        return "wifi".equals(name) || "data".equals(name) || "touch".equals(name);
     }
 
     void press(String name, String value) {
-        if (pending.length() > 0) return;
+        if (!pending.isEmpty()) return;
+        boolean session = session(name);
+        if (session && (pid <= 0 || reading)) return;
         note = "";
+        failed = false;
         last = name;
-        start(name, "play", name, value);
+        if (session) start(name, "play", name, value, Integer.toString(pid));
+        else start(name, "play", name, value);
         listener.changed();
     }
 
@@ -82,18 +94,21 @@ final class Controls {
         worker.start();
     }
 
-    /** Every answer ends with the current state; other lines are for people. */
+    /** The HUD preferences themselves are read back by Config, never guessed. */
     private void finish(String name, String answer, boolean good) {
-        if (pending.equals(name)) pending = "";
+        if (name.isEmpty()) reading = false;
+        else {
+            pending = "";
+            failed = !good;
+        }
         for (String line : answer.split("\n")) {
             int cut = line.indexOf('=');
             String key = cut > 0 ? line.substring(0, cut) : "", value = line.substring(cut + 1);
-            boolean on = "on".equals(value);
-            if ("wifi".equals(key)) wifi = on;
-            else if ("data".equals(key)) data = on;
-            else if ("lock".equals(key)) lock = on;
-            else if ("net".equals(key)) mobile = "data".equals(value);
-            else if (line.length() > 0) note = line;
+            if ("wifi".equals(key)) wifi = "on".equals(value);
+            else if ("data".equals(key)) data = value;
+            else if ("touch".equals(key)) touch = value;
+            else if ("net".equals(key)) net = value;
+            else if (line.length() > 0 && !name.isEmpty()) note = line;
         }
         if (!good && name.length() > 0 && note.length() == 0) note = "Belum berhasil. Coba lagi.";
         listener.changed();

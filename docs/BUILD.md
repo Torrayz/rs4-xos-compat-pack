@@ -86,7 +86,7 @@ bash tests/run.sh
 | `apps.sh`, `engine.sh`, `tracer.sh` | Penyiapan aplikasi, boot image, dan modul kernel |
 | `card.sh` | Pekerja widget: kapan mengirim, kapan diam, permintaan yang ditolak, letak kartu, pemasangan aplikasi |
 | `journal.sh` | Rotasi bersamaan, kunci tertahan, kegagalan tulis, pemisahan sumber, APK tidak menjawab, dan hapus log |
-| `hud.sh` | Pembacaan sensor, ping, sisa waktu, peringatan, dan hitungan usapan |
+| `hud.sh` | Pembacaan sensor, ping, sisa waktu, peringatan, hitungan usapan dan pilihan info mini |
 | `ui.js` | Seluruh WebUI, tiga putaran. Membaca jawaban asli HP lewat root, semua penulisan disimulasikan |
 
 ## Uji di HP sungguhan
@@ -100,11 +100,12 @@ sesuai, tidak perlu pengiriman; itu bukan uji pemulihan 0 → 2. Bandingkan deng
 XArena nonaktif, APK tidak terpasang serta pemetaan nonaktif. Periksa pelepasan saat keluar. Tidak perlu
 memanaskan HP.
 
-Perlu root, layar menyala, dan tidak ada game yang berjalan. Tiga yang pertama berlangsung di layar virtual yang tidak terlihat.
+Perlu root, layar menyala, dan tidak ada game yang berjalan. `screen.sh`, `webui.sh` dan `home.sh` memakai layar virtual.
 
 ```sh
 mkdir -p ~/uji
 bash hud/build.sh test ~/uji
+su -c "CLASSPATH=$HOME/uji/hud-test.dex app_process /system/bin local.rs4.hud.Checks $HOME/uji/fixture-panel panel"
 su -c "sh tests/screen.sh $HOME/uji"
 su -c "sh tests/webui.sh $HOME/uji"
 
@@ -117,7 +118,9 @@ su -c "sh tests/newgame.sh /data/adb/modules/rs4_compat_pack $HOME/uji"
 su -c "sh tests/live.sh $HOME/uji"
 ```
 
-- `screen.sh`: overlay sungguhan dengan sentuhan sungguhan, termasuk geser, lempar, tiga halaman panel, ganti ukuran, dan
+- `Checks … panel`: gambar ke bitmap dan periksa bidang ketuk kiri/kanan tanpa membuka layar. XOS memerlukan
+  akses font sistem yang sama dengan overlay. Gunakan folder uji tersendiri.
+- `screen.sh`: overlay sungguhan dengan sentuhan sungguhan, termasuk geser, lempar, lima halaman panel, ganti ukuran, dan
   kunci usapan. Jangan sentuh layar selama uji ini berjalan.
 - `home.sh`: aplikasi widget dan pekerjanya di beranda buatan sendiri. Empat kartu disentuh satu per satu, prosesnya dimatikan
   paksa, dan di luar beranda tidak boleh ada satu pun kiriman.

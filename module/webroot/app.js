@@ -77,7 +77,7 @@ const titles = {
 const hudViews = {
   edge: 'Hanya angka FPS, menempel di sisi kiri atau kanan. Ketuk untuk panel lengkap, tarik ke dalam untuk mini.',
   mini: 'FPS dan info pilihanmu. Geser ke mana saja, atau dorong ke tepi untuk menyembunyikan.',
-  full: 'Tiga halaman: FPS, kondisi HP, dan alat. Ketuk atau geser untuk pindah, ketuk di luar untuk menutup.',
+  full: 'Lima halaman: FPS, Kondisi, Alat, Tampil dan Mini. Ketuk ikon atau geser untuk pindah, ketuk di luar untuk menutup.',
 };
 const hudCells = { cpu: ['42%', 'CPU'], gpu: ['71%', 'GPU'], chip: ['62°', 'CHIP'], board: ['45°', 'PAPAN'], batt: ['56%', 'BAT 38°'], ram: ['3,2G', 'BEBAS'], power: ['2,1W', 'PAKAI'], hz: ['120', 'TARGET'], ping: ['38', 'PING'] };
 const news = [

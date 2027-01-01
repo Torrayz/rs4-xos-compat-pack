@@ -41,7 +41,8 @@ rendah, di luar game dan tanpa charger. Jika kamu mematikannya, baru dicoba lagi
 
 ## Respons sentuhan
 
-Buka **Gaming → Respons sentuhan**. Kalau respons sekarang sudah pas, biarkan **Otomatis**.
+Saat main, ketuk **FPS → Alat → Sentuhan**. Pilihannya sama dengan **Gaming → Respons sentuhan** di WebUI.
+Kalau respons sekarang sudah pas, biarkan **Auto** (Otomatis).
 
 | Pilihan | Cara kerja |
 | --- | --- |
@@ -50,8 +51,8 @@ Buka **Gaming → Respons sentuhan**. Kalau respons sekarang sudah pas, biarkan 
 | Cepat | Prioritas input di antara Ringan dan Maks |
 | Maks | Prioritas input seperti Performa, bisa lebih boros |
 
-Pilihan berlaku untuk semua game. Hemat Daya atau XArena yang dimatikan untuk game terdaftar tetap memakai bawaan.
-Keluar game atau mematikan layar mengembalikan setelannya. Yang diatur adalah cara sistem memproses input. Angka µs
+Pilihan disimpan untuk semua game. Hemat Daya atau XArena yang dimatikan untuk game terdaftar tetap memakai bawaan.
+Keluar game atau mematikan layar memulihkan prioritas input dan permintaan waktu bangun CPU. Angka µs
 menunjukkan permintaan waktu bangun CPU, bukan waktu dari sentuhan sampai gambar berubah. Sensitivitas dan Hz panel tetap.
 
 ## Log diagnostik
@@ -80,7 +81,7 @@ tanpa menghapus setelan atau riwayat match. Log tidak tampil di overlay FPS.
 | --- | --- | --- |
 | Tepi | Angka FPS saja | Dorong atau lempar versi mini ke tepi layar |
 | Mini | FPS dan sampai empat info | Tarik dari tepi ke dalam |
-| Panel | Tiga halaman kecil di bawah ini | Ketuk tepi atau mini |
+| Panel | Lima halaman kecil di bawah ini | Ketuk tepi atau mini |
 
 Panel menutup sendiri setelah 25 detik, atau saat kamu mengetuk di luarnya. Pin supaya tetap terbuka. Pindah halaman dengan
 mengetuk ikon di sisinya atau menggeser ke samping. Halaman terakhir diingat selama gamenya terbuka.
@@ -89,7 +90,19 @@ mengetuk ikon di sisinya atau menggeser ke samping. Halaman terakhir diingat sel
 | --- | --- |
 | **FPS** | FPS sekarang, ping, mode XArena yang sedang aktif, grafik satu menit, rata-rata, terendah, dan persen waktu stabil |
 | **Kondisi** | CPU, GPU, RAM, suhu chip dan papan, beban tiap inti, baterai, daya, dan sisa waktu main |
-| **Alat** | Kunci panel, Wi-Fi responsif atau utamakan data, anti salah sentuh, dan ukuran overlay |
+| **Alat** | Kunci panel, 2/3/4 usapan, Wi-Fi responsif atau utamakan data, anti salah sentuh, dan respons sentuhan |
+| **Tampil** | Ukuran, kepekatan latar, interval 1/2/3 detik, peringatan, dan apakah overlay ikut terlihat di rekaman dan tangkapan layar |
+| **Mini** | Ketuk CPU, GPU, suhu chip/papan, baterai, RAM bebas, daya, target FPS atau ping. Angka kecil menunjukkan urutan |
+
+**Contoh saat main:** ketuk FPS → **Mini**. Lepas info yang tidak perlu, lalu ketuk GPU, suhu papan,
+baterai dan ping. Pilih **Lihat mini**. Kalau sudah ada empat pilihan, lepas satu sebelum menambah.
+FPS selalu ada, termasuk jika semua info dilepas. Untuk tampilan lebih ringan pilih **Tampil → Interval → 2 dtk**.
+
+Di **Alat**, nyalakan kunci panel untuk memilih jumlah usapan. Respons sentuhan mengikuti pilihan
+pada siklus game berikutnya di **Seimbang** dan **Performa**. **Auto** mengikuti mode XArena:
+Ringan di Seimbang, Maks di Performa. Pilihan sentuhan dan tampilan tersimpan seperti di WebUI.
+Prioritas input khusus game dilepas saat keluar. Tombol jaringan hanya untuk sesi ini dan mengikuti
+koneksi saat Alat dibuka. Penghemat data yang sudah dinyalakan pengguna tetap milik pengguna.
 
 Mode, bypass, jangan ganggu, dan pembersihan memori diatur dari panel **XArena**. Pembagiannya ada di [XARENA.md](XARENA.md).
 Bypass butuh adaptor minimal 18 W dan baterai minimal 20%.
@@ -98,7 +111,9 @@ Bypass butuh adaptor minimal 18 W dan baterai minimal 20%.
 **Ping** adalah perkiraan dari koneksi TCP yang dibuka game, jadi bisa sedikit berbeda dari angka di dalam game.
 **Sisa** dihitung dari pemakaian baterai beberapa menit terakhir.
 
-Ukuran, kepekatan, isi versi mini, dan peringatan diatur di **Gaming → Sesuaikan**. Warnanya mengikuti palet di **Tema**.
+Pilihan overlay juga tersedia di **Gaming → Sesuaikan**. Warnanya mengikuti palet di **Tema**.
+Persentase kepekatan berlaku penuh di Tepi dan Mini. Latar panel tetap lebih pekat agar teks terbaca.
+**Peringatan** hanya mengatur pesan overlay. **Ikut rekaman** mengatur visibilitas, bukan memulai perekaman.
 
 ## Kunci panel notifikasi
 
@@ -108,7 +123,7 @@ Aktif sendiri begitu game tampil, dan lepas begitu game ditutup atau layar mati.
 - Usap **3 kali beruntun**, dengan jeda paling lama 2,5 detik, untuk membukanya. Dari sisi kiri terbuka notifikasi, dari sisi
   kanan terbuka pusat kontrol.
 - Setelah kamu menutup panelnya, kuncinya terpasang lagi.
-- Jumlah usapan bisa diganti 2, 3, atau 4 di **Gaming**. Matikan sementara lewat halaman **Alat** di panel overlay.
+- Pilih 2, 3, atau 4 usapan di **Alat** atau **Gaming**. Pilihan jumlah usapan dan sakelar kunci disimpan.
 
 Telepon masuk dan alarm tetap muncul seperti biasa. Game tetap menerima semua sentuhanmu.
 

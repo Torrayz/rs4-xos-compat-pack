@@ -20,7 +20,7 @@ import java.io.FileOutputStream;
 /**
  * Pictures for docs/preview, drawn by the overlay's own code with sample values:
  *   Gallery overlay OUT SETTINGS
- *   Gallery pages OUT SETTINGS      the three pages of the panel, side by side
+ *   Gallery pages OUT SETTINGS      the two readings and three control pages
  *   Gallery phone IN OUT            a screenshot in a phone frame
  *   Gallery banner PHONE1 PHONE2 PHONE3 OUT SETTINGS
  */
@@ -29,7 +29,7 @@ public final class Gallery {
 
     public static void main(String[] args) throws Exception {
         Looper.prepareMainLooper();
-        Hud.fonts();
+        if (!Hud.fonts()) throw new IllegalStateException("Font sistem");
         if ("overlay".equals(args[0])) overlay(args[1], args[2]);
         else if ("pages".equals(args[0])) pages(args[1], args[2]);
         else if ("phone".equals(args[0])) save(frame(BitmapFactory.decodeFile(args[1]), 14, 46), args[2]);
@@ -137,8 +137,8 @@ public final class Gallery {
     }
 
     private static Panel panel(Style style, int page, int side) {
-        Controls controls = new Controls("", new Handler(Looper.myLooper()), null);
-        controls.wifi = controls.lock = true;
+        Controls controls = new Controls("", new Handler(Looper.myLooper()), null, 42);
+        controls.wifi = true; controls.net = "wifi"; controls.touch = "auto";
         Panel panel = new Panel(style, sensors(), stats(), controls, "Neon Racer", side);
         panel.page = page;
         panel.seconds = 761;
@@ -199,12 +199,15 @@ public final class Gallery {
         Config config = new Config(settings);
         config.refresh();
         Style style = new Style(config, 2);
-        int across = (int) style.px(Panel.WIDE), down = (int) style.px(Panel.HIGH), gap = 40, w = 3 * across + 4 * gap, h = down + 2 * gap;
+        int across = (int) style.px(Panel.WIDE), down = (int) style.px(Panel.HIGH), gap = 40, w = 3 * across + 4 * gap, h = 2 * down + 3 * gap;
         Bitmap all = paint(w, h);
         Canvas canvas = new Canvas(all);
         canvas.drawRoundRect(new RectF(0, 0, w, h), 54, 54, fade(0, 0, w, h, 0xff2c6e58, 0xff3d2f7c, 0xffb4527f));
-        for (int page = 0; page < Panel.PAGES; page++)
-            canvas.drawBitmap(part(across, down, null, panel(style, page, Config.LEFT), null), gap + page * (across + gap), gap, null);
+        for (int page = 0; page < Panel.PAGES; page++) {
+            float column = page < Panel.TOOLS ? page + .5f : page - Panel.TOOLS;
+            canvas.drawBitmap(part(across, down, null, panel(style, page, Config.LEFT), null),
+                    gap + column * (across + gap), page < Panel.TOOLS ? gap : down + 2 * gap, null);
+        }
         save(all, out);
     }
 

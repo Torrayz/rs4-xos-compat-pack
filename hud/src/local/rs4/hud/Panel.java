@@ -8,11 +8,11 @@ import android.graphics.Path;
 import android.graphics.Shader;
 
 /**
- * The full view: a small card with three pages. It only holds what the panel of
- * XArena has not got. Mode, bypass, do not disturb and memory live over there.
+ * One card, two live readings and three pages of controls. XArena owns game
+ * mode, bypass, do not disturb and memory. No action here needs a game restart.
  */
 final class Panel {
-    static final int SPEED = 0, DEVICE = 1, TOOLS = 2, PAGES = 3;
+    static final int SPEED = 0, DEVICE = 1, TOOLS = 2, DISPLAY = 3, MINI = 4, PAGES = 5;
     static final float WIDE = 304, HIGH = 196;
     private static final float RAIL = 50, TOP = 41, BOTTOM = 185;
 
@@ -22,14 +22,20 @@ final class Panel {
     private static final String WIFI = "M2 9a15 15 0 0 1 20 0M5.500 12.800a10 10 0 0 1 13 0M9 16.500a5 5 0 0 1 6 0M12 20h.02";
     private static final String DATA = "M8 20V5M3.500 9.500 8 5l4.500 4.500M16 4v15M11.500 14.500 16 19l4.500-4.500";
     private static final String HAND = "M8 13V6.500a1.500 1.500 0 0 1 3 0V11M11 10.500V4.500a1.500 1.500 0 0 1 3 0v6M14 11V6a1.500 1.500 0 0 1 3 0v8.500a6.500 6.500 0 0 1-6.500 6.500c-2 0-3.500-1-4.500-2.500l-3-4.500a1.500 1.500 0 0 1 2.400-1.800L8 15";
-    private static final String SIZE = "M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6";
     private static final String[] TABS = {
             "M3 17l5-6 4 3 8-9M14.500 5H20v5.500",
             "M7 7h10v10H7ZM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
-            "M4 7h8M18 7h2M4 17h2M12 17h8M15 7m-3 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0M9 17m-3 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0"};
-    private static final String[] TAB_NAMES = {"FPS", "Kondisi", "Alat"};
+            "M4 7h8M18 7h2M4 17h2M12 17h8M15 7m-3 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0M9 17m-3 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
+            "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM8 21h8M7 9h10M7 13h6",
+            "M8 6h8a6 6 0 0 1 0 12H8A6 6 0 0 1 8 6ZM8 10v4M12 10v4M16 10v4"};
+    private static final String[] TAB_NAMES = {"FPS", "Kondisi", "Alat", "Tampil", "Mini"};
     private static final String[] SIZES = {"Kecil", "Sedang", "Besar"};
-    private static final int[] SIZE_VALUES = {85, 100, 120};
+    private static final String[] SIZE_VALUES = {"85", "100", "120"};
+    private static final String[] SWIPES = {"2×", "3×", "4×"}, SWIPE_VALUES = {"2", "3", "4"};
+    private static final String[] TOUCH = {"Auto", "Ringan", "Cepat", "Maks"}, TOUCH_VALUES = {"auto", "light", "quick", "max"};
+    private static final String[] ALPHA = {"40%", "60%", "80%", "100%"}, ALPHA_VALUES = {"40", "60", "80", "100"};
+    private static final String[] RATE = {"1 dtk", "2 dtk", "3 dtk"}, RATE_VALUES = {"1000", "2000", "3000"};
+    private static final String[] ITEMS = {"CPU", "GPU", "Suhu chip", "Suhu papan", "Baterai", "RAM bebas", "Daya", "Target FPS", "Ping"};
 
     private final Style style;
     private final Sensors now;
@@ -45,8 +51,8 @@ final class Panel {
     String mode = "";
 
     // Touch areas in units: left, top, right, bottom, then what they do.
-    private final float[][] areas = new float[16][];
-    private final String[] actions = new String[16];
+    private final float[][] areas = new float[24][4];
+    private final String[] actions = new String[areas.length];
     private int count;
 
     Panel(Style style, Sensors now, Stats stats, Controls controls, String title, int side) {
@@ -75,13 +81,16 @@ final class Panel {
     }
 
     private void area(float left, float top, float right, float bottom, String action) {
-        areas[count] = new float[]{left, top, right, bottom};
+        float[] a = areas[count];
+        a[0] = left; a[1] = top; a[2] = right; a[3] = bottom;
         actions[count++] = action;
     }
 
     void paint(Canvas canvas) {
         count = 0;
-        style.block(canvas, 0, 0, px(WIDE), px(HIGH), 22, Style.fade(style.config.base, Math.max(.95f, style.config.alpha / 100f)));
+        // Keep text readable over a bright game even at the lowest mini opacity.
+        float opacity = .75f + style.config.alpha / 400f;
+        style.block(canvas, 0, 0, px(WIDE), px(HIGH), 22, Style.fade(style.config.base, opacity));
         // A soft light of the theme colour from the side of the rail.
         style.fill.setColor(0xffffffff);
         style.fill.setShader(new LinearGradient(side == Config.LEFT ? 0 : px(WIDE), 0, px(WIDE / 2), px(HIGH),
@@ -92,7 +101,13 @@ final class Panel {
         style.outline(canvas, 0, 0, px(WIDE), px(HIGH), 22, 0x22ffffff);
         rail(canvas);
         header(canvas);
-        if (page == DEVICE) device(canvas); else if (page == TOOLS) tools(canvas); else speed(canvas);
+        switch (page) {
+            case DEVICE: device(canvas); break;
+            case TOOLS: tools(canvas); break;
+            case DISPLAY: display(canvas); break;
+            case MINI: mini(canvas); break;
+            default: speed(canvas);
+        }
     }
 
     private void rail(Canvas canvas) {
@@ -101,21 +116,24 @@ final class Panel {
         for (int i = 0; i < PAGES; i++) {
             boolean on = i == page;
             float top = 6 + cell * i, middle = top + cell / 2;
-            if (on) style.block(canvas, px(from + 3), px(top + 3), px(to - 3), px(top + cell - 3), 14, Style.fade(style.config.accent, .24f));
-            style.icon(canvas, TABS[i], px((from + to) / 2), px(middle - 6), 17, on ? style.config.accent : Style.MUTED);
-            style.write(canvas, TAB_NAMES[i], px((from + to) / 2), px(middle + 15), 7.2f, on ? Style.BOLD : Style.MEDIUM, on ? Style.TEXT : Style.MUTED, Paint.Align.CENTER);
+            if (on) style.block(canvas, px(from + 3), px(top + 1), px(to - 3), px(top + cell - 1), 11, Style.fade(style.config.accent, .24f));
+            style.icon(canvas, TABS[i], px((from + to) / 2), px(middle - 5), 15, on ? style.config.accent : Style.MUTED);
+            style.write(canvas, TAB_NAMES[i], px((from + to) / 2), px(middle + 12), 7.6f, on ? Style.BOLD : Style.MEDIUM, on ? Style.TEXT : Style.MUTED, Paint.Align.CENTER);
             area(from - 6, i == 0 ? 0 : top, to + 6, i == PAGES - 1 ? HIGH : top + cell, "page " + i);
         }
     }
 
     private void header(Canvas canvas) {
-        String clock = seconds >= 3600 ? seconds / 3600 + ":" + two(seconds / 60 % 60) + ":" + two(seconds % 60) : seconds / 60 + ":" + two(seconds % 60);
+        // Controls do not need a clock or a redraw on each sensor tick.
+        String clock;
+        if (page >= TOOLS) clock = controls.failed ? "Gagal · coba lagi" : !controls.pending.isEmpty() ? "Menyimpan…" : TAB_NAMES[page];
+        else clock = seconds >= 3600 ? seconds / 3600 + ":" + two(seconds / 60 % 60) + ":" + two(seconds % 60) : seconds / 60 + ":" + two(seconds % 60);
         float room = style.measure(clock, 9.5f, Style.MEDIUM) / style.unit + 13;
         String name = cut(title, 13, Style.BOLD, right - left - 90 - room);
         style.write(canvas, name, px(left), px(26), 13, Style.BOLD, Style.TEXT, Paint.Align.LEFT);
         float x = left + style.measure(name, 13, Style.BOLD) / style.unit + 7;
         style.block(canvas, px(x), px(13), px(x + room), px(30), 8.5f, 0x1affffff);
-        style.write(canvas, clock, px(x + room / 2), px(24.900f), 9.5f, Style.MEDIUM, Style.MUTED, Paint.Align.CENTER);
+        style.write(canvas, clock, px(x + room / 2), px(24.900f), 9.5f, Style.MEDIUM, page >= TOOLS && controls.failed ? Style.HOT : Style.MUTED, Paint.Align.CENTER);
         button(canvas, right - 9, CLOSE, "close", false);
         button(canvas, right - 37, side == Config.LEFT ? HIDE_LEFT : HIDE_RIGHT, "edge", false);
         button(canvas, right - 65, PIN, "pin", pinned);
@@ -280,45 +298,120 @@ final class Panel {
     // ---- tools
 
     private void tools(Canvas canvas) {
+        Config c = style.config;
         boolean grip = Grip.able();
-        int all = grip ? 4 : 3, row = 0;
-        float gap = 4, high = (BOTTOM - TOP + 1 - gap * (all - 1)) / all;
-        tool(canvas, row++, high, gap, "lock", Note.LOCK, "Kunci panel", controls.lock ? "Buka dengan " + style.config.swipes + " usapan dari atas" : "Panel notifikasi bisa terbuka", controls.lock);
-        // This row is about the network in use right now.
-        if (controls.mobile) tool(canvas, row++, high, gap, "data", DATA, "Utamakan data game", controls.data ? "Aplikasi lain menunggu dulu" : "Data dibagi dengan aplikasi lain", controls.data);
-        else tool(canvas, row++, high, gap, "wifi", WIFI, "Wi-Fi responsif", controls.wifi ? "Ping dijaga stabil" : "Wi-Fi hemat daya seperti biasa", controls.wifi);
-        if (grip) tool(canvas, row++, high, gap, "grip", HAND, "Anti salah sentuh", style.config.grip ? "Telapak di sisi layar diabaikan" : "Nyalakan kalau sering salah pencet", style.config.grip);
-        sizes(canvas, TOP - 1 + (high + gap) * row, high);
+        float step = grip ? 37 : 49, top = TOP - 1, high = step - 4;
+        tool(canvas, top, high, "lock", Note.LOCK, "Kunci panel", c.lock ? "Usap dari atas" : "Panel notifikasi bisa terbuka", c.lock);
+        top += step;
+        if ("data".equals(controls.net)) {
+            boolean system = "system".equals(controls.data), on = "on".equals(controls.data);
+            String text = system ? "Penghemat data milik sistem" : on ? "Aplikasi lain menunggu dulu" : "Data dibagi dengan aplikasi lain";
+            tool(canvas, top, high, on || "off".equals(controls.data) ? "data" : null, DATA, "Utamakan data game",
+                    "unknown".equals(controls.data) ? "Status data tidak terbaca" : text, on || system);
+        } else if ("wifi".equals(controls.net)) {
+            tool(canvas, top, high, "wifi", WIFI, "Wi-Fi responsif", controls.wifi ? "Latensi rendah aktif" : "Wi-Fi hemat daya seperti biasa", controls.wifi);
+        } else {
+            tool(canvas, top, high, null, WIFI, "Jaringan game", controls.reading ? "Membaca jaringan…" : "Perlu game dan koneksi aktif", false);
+        }
+        top += step;
+        if (grip) {
+            tool(canvas, top, high, "grip", HAND, "Anti salah sentuh", c.grip ? "Telapak di sisi layar diabaikan" : "Nyalakan kalau sering salah pencet", c.grip);
+            top += step;
+        }
+        if (controls.touch.isEmpty() || !("Seimbang".equals(mode) || "Performa".equals(mode))) {
+            tool(canvas, top, high, null, HAND, "Respons sentuhan", controls.reading ? "Membaca pilihan…" : "Saat main di Seimbang atau Performa", false);
+        } else {
+            style.block(canvas, px(left), px(top), px(right), px(top + high), 11, 0x12ffffff);
+            style.write(canvas, "Sentuhan", px(left + 9), px(top + high / 2 - 1), 9.8f, Style.BOLD, Style.TEXT, Paint.Align.LEFT);
+            style.write(canvas, mode, px(left + 9), px(top + high / 2 + 10), 8.2f, Style.MEDIUM, Style.MUTED, Paint.Align.LEFT);
+            choices(canvas, top, high, left + 60, right - 4, "touch", TOUCH, TOUCH_VALUES, controls.touch);
+        }
     }
 
-    private void tool(Canvas canvas, int row, float high, float gap, String name, String icon, String label, String state, boolean on) {
-        float top = TOP - 1 + (high + gap) * row, bottom = top + high, middle = (top + bottom) / 2;
-        boolean waits = controls.pending.equals(name), said = controls.last.equals(name) && controls.note.length() > 0;
+    private void tool(Canvas canvas, float top, float high, String name, String icon, String label, String state, boolean on) {
+        float bottom = top + high, middle = (top + bottom) / 2;
+        boolean swipes = on && "lock".equals(name);
+        boolean waits = controls.pending.equals(name), said = !swipes && controls.last.equals(name) && !controls.note.isEmpty();
         style.block(canvas, px(left), px(top), px(right), px(bottom), 11, on ? Style.fade(style.config.accent, .15f) : 0x12ffffff);
-        style.icon(canvas, icon, px(left + 17), px(middle), 16, on ? style.config.accent : Style.MUTED);
-        style.write(canvas, label, px(left + 34), px(middle - 1.500f), 10.6f, Style.BOLD, Style.TEXT, Paint.Align.LEFT);
-        // For a moment the answer of the button takes the place of its state.
-        style.write(canvas, cut(waits ? "Sebentar…" : said ? controls.note : state, 8.2f, Style.MEDIUM, right - left - 78), px(left + 34), px(middle + 10), 8.2f, Style.MEDIUM,
+        style.icon(canvas, icon, px(left + 15), px(middle), 15, on ? style.config.accent : Style.MUTED);
+        style.write(canvas, label, px(left + 28), px(middle - 1.5f), swipes ? 9.6f : 10.6f, Style.BOLD, Style.TEXT, Paint.Align.LEFT);
+        style.write(canvas, cut(waits ? "Sebentar…" : said ? controls.note : state, 8.2f, Style.MEDIUM, right - left - 75), px(left + 28), px(middle + 10), 8.2f, Style.MEDIUM,
                 waits || said ? style.config.accent : Style.MUTED, Paint.Align.LEFT);
-        float track = right - 39;
+        if (name == null) return;
+        toggle(canvas, right - 37, middle, on, waits);
+        if (swipes) {
+            choices(canvas, top, high, left + 88, right - 46, "swipes", SWIPES, SWIPE_VALUES, Integer.toString(style.config.swipes));
+            area(left - 4, top - 2, left + 86, bottom + 2, "lock off");
+        }
+        area(swipes ? right - 44 : left - 4, top - 2, right + 6, bottom + 2, name + (on ? " off" : " on"));
+    }
+
+    private void toggle(Canvas canvas, float track, float middle, boolean on, boolean waits) {
         style.block(canvas, px(track), px(middle - 8), px(track + 28), px(middle + 8), 8, on ? Style.fade(style.config.accent, waits ? .5f : 1) : 0x2effffff);
         style.fill.setColor(on ? Style.ink(style.config.accent) : waits ? Style.MUTED : 0xffe6eaf6);
         canvas.drawCircle(px(on ? track + 20 : track + 8), px(middle), px(5.500f), style.fill);
-        area(left - 4, top - gap / 2, right + 6, bottom + gap / 2, name + (on ? " off" : " on"));
     }
 
-    private void sizes(Canvas canvas, float top, float high) {
-        float bottom = top + high, middle = (top + bottom) / 2, from = left + 74, cell = (right - from - 4) / SIZES.length;
-        style.block(canvas, px(left), px(top), px(right), px(bottom), 11, 0x12ffffff);
-        style.icon(canvas, SIZE, px(left + 17), px(middle), 14, Style.MUTED);
-        style.write(canvas, "Ukuran", px(left + 34), px(middle + 3.600f), 10.6f, Style.BOLD, Style.TEXT, Paint.Align.LEFT);
-        int near = 0;
-        for (int i = 1; i < SIZES.length; i++) if (Math.abs(SIZE_VALUES[i] - style.config.size) < Math.abs(SIZE_VALUES[near] - style.config.size)) near = i;
-        for (int i = 0; i < SIZES.length; i++) {
+    private void choices(Canvas canvas, float top, float high, float from, float to, String key, String[] labels, String[] values, String current) {
+        float cell = (to - from) / labels.length;
+        for (int i = 0; i < labels.length; i++) {
             float x = from + cell * i;
-            if (i == near) style.block(canvas, px(x), px(top + 4), px(x + cell), px(bottom - 4), 8, Style.fade(style.config.accent, .26f));
-            style.write(canvas, SIZES[i], px(x + cell / 2), px(middle + 3.300f), 9.2f, Style.BOLD, i == near ? style.config.accent : Style.MUTED, Paint.Align.CENTER);
-            area(x, top - 2, x + cell, HIGH, "size " + SIZE_VALUES[i]);
+            boolean selected = current.equals(values[i]);
+            if (selected) style.block(canvas, px(x), px(top + 4), px(x + cell), px(top + high - 4), 8, Style.fade(style.config.accent, .26f));
+            style.write(canvas, labels[i], px(x + cell / 2), px(top + high / 2 + 3.3f), 9.2f, Style.BOLD, selected ? style.config.accent : Style.MUTED, Paint.Align.CENTER);
+            if (!selected) area(x, top - 2, x + cell, top + high + 2, key + " " + values[i]);
+        }
+    }
+
+    private void display(Canvas canvas) {
+        Config c = style.config;
+        setting(canvas, 40, "Ukuran", "size", SIZES, SIZE_VALUES, c.size);
+        setting(canvas, 77, "Kepekatan", "alpha", ALPHA, ALPHA_VALUES, c.alpha);
+        setting(canvas, 114, "Interval", "rate", RATE, RATE_VALUES, c.rate);
+        float middle = (left + right) / 2;
+        option(canvas, left, middle - 2, "Peringatan", "warn", c.warn);
+        option(canvas, middle + 2, right, "Ikut rekaman", "capture", c.capture);
+    }
+
+    private void setting(Canvas canvas, float top, String label, String key, String[] labels, String[] values, int value) {
+        style.block(canvas, px(left), px(top), px(right), px(top + 33), 11, 0x12ffffff);
+        // The WebUI sliders also allow values between the in-game presets.
+        boolean percent = !"rate".equals(key);
+        style.write(canvas, label, px(left + 9), px(top + (percent ? 15 : 20)), 10, Style.BOLD, Style.TEXT, Paint.Align.LEFT);
+        if (percent) style.write(canvas, value + "%", px(left + 9), px(top + 26), 8.2f, Style.MEDIUM, Style.MUTED, Paint.Align.LEFT);
+        choices(canvas, top, 33, left + 68, right - 4, key, labels, values, Integer.toString(value));
+    }
+
+    private void option(Canvas canvas, float from, float to, String label, String key, boolean on) {
+        style.block(canvas, px(from), px(151), px(to), px(184), 11, on ? Style.fade(style.config.accent, .15f) : 0x12ffffff);
+        style.write(canvas, label, px(from + 9), px(171), 9.6f, Style.BOLD, Style.TEXT, Paint.Align.LEFT);
+        toggle(canvas, to - 36, 167.5f, on, controls.pending.equals(key));
+        area(from, 149, to, 186, key + (on ? " 0" : " 1"));
+    }
+
+    private void mini(Canvas canvas) {
+        Config c = style.config;
+        int n = c.items.size();
+        boolean full = n >= Config.LIMIT;
+        style.write(canvas, n + "/" + Config.LIMIT + (full ? " · Lepas satu dulu" : " · Info selain FPS"), px(left + 2), px(59), 10, Style.BOLD, Style.MUTED, Paint.Align.LEFT);
+        style.block(canvas, px(right - 78), px(40), px(right), px(68), 10, Style.fade(c.accent, .2f));
+        style.write(canvas, "Lihat mini", px(right - 39), px(57), 10, Style.BOLD, c.accent, Paint.Align.CENTER);
+        if (controls.pending.isEmpty()) area(right - 78, 38, right + 5, 70, "mini");
+        float step = (right - left + 4) / 3;
+        for (int i = 0; i < ITEMS.length; i++) {
+            String key = Config.METRICS.get(i);
+            float x = left + step * (i % 3), y = 73 + 38 * (i / 3), end = x + step - 4;
+            int order = c.items.indexOf(key);
+            boolean selected = order >= 0;
+            style.block(canvas, px(x), px(y), px(end), px(y + 34), 10, selected ? Style.fade(c.accent, .18f) : 0x12ffffff);
+            if (selected) {
+                style.fill.setColor(c.accent);
+                canvas.drawCircle(px(x + 11), px(y + 17), px(6.5f), style.fill);
+                style.write(canvas, Integer.toString(order + 1), px(x + 11), px(y + 20), 8.4f, Style.BOLD, Style.ink(c.accent), Paint.Align.CENTER);
+            }
+            style.write(canvas, ITEMS[i], px((x + end) / 2 + (selected ? 8 : 0)), px(y + 20.3f), 9.2f, Style.BOLD,
+                    selected ? Style.TEXT : full ? Style.fade(Style.MUTED, .62f) : Style.MUTED, Paint.Align.CENTER);
+            if (selected || !full) area(x - 2, y - 2, end + 2, y + 36, "metric " + key);
         }
     }
 }
