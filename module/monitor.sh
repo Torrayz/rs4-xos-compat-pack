@@ -67,6 +67,9 @@ if [ "$1" = gaming ]; then
     echo "Termal: $(</data/vendor/thermal/.current_tp)"
     if [ -s /dev/rs4-xarena-bypass/last_release ]; then echo "Bypass lepas: $(</dev/rs4-xarena-bypass/last_release)"; fi
     if [ -s /dev/rs4-xarena-bypass/panel_fix ]; then echo "Panel: $(</dev/rs4-xarena-bypass/panel_fix)"; fi
+    if [ -s /dev/rs4-xarena-bypass/rest ]; then echo "Pemeliharaan: $(</dev/rs4-xarena-bypass/rest)"; fi
+    if [ -s /dev/rs4-xarena-bypass/heal ]; then echo "Pemulihan: $(</dev/rs4-xarena-bypass/heal)"; fi
+    if [ -s /dev/rs4-xarena-bypass/charge_recover ]; then echo "Pemulihan cas: $(</dev/rs4-xarena-bypass/charge_recover)"; fi
     set --
     for file in /data/adb/rs4-compat-history/[0-9]*; do
         case "$file" in *[!0-9]) continue ;; esac
