@@ -4,8 +4,8 @@
 function installGuides() {
   const guides = {
     'Sesuaikan overlay': [
-      'Ukuran mengatur besar panel dan angka. Kepekatan mengatur seberapa jelas latar panel terlihat di atas game.',
-      'Mini|Pilih maksimal empat informasi. Untuk sesi panjang, coba FPS, suhu baterai dan ping saja.',
+      'Saat main, ketuk angka FPS. Di Tampil, atur ukuran, kepekatan latar, interval, peringatan dan apakah overlay ikut terekam.',
+      'Mini|Pilih sampai empat info sesuai urutan ketuk, lalu pilih Lihat mini. Saat penuh, lepas satu dulu. FPS selalu tampil.',
       'Pembaruan|1 detik lebih cepat melihat perubahan. 2 atau 3 detik mengurangi kerja pembaruan.',
       'Peringatan|Pesan singkat saat daya rendah atau baterai panas. Mode rekaman menentukan apakah overlay ikut terlihat di tangkapan layar.',
       'Posisi awal|Mengembalikan letak panel jika sulit dijangkau.',
@@ -49,7 +49,7 @@ function installGuides() {
     ],
     Gaming: [
       'Pengaturan otomatis bekerja saat game berada di depan. Mode utama dipilih dari XArena di dalam game.',
-      'Overlay FPS|Tepi hanya angka, Mini bisa digeser, Panel menampilkan grafik dan alat. Sesuaikan mengatur ukuran, kepekatan, isi, interval dan rekaman.',
+      'Overlay FPS|Ketuk angka FPS. Alat mengatur sentuhan, jaringan dan kunci panel. Tampil dan Mini mengubah overlay tanpa keluar game.',
       'Beban|Pembaruan 1 detik lebih responsif. Pakai 2–3 detik jika cukup melihat tren. Coba di layar hanya sementara.',
       'Kunci panel|Cegah notifikasi terbuka saat main. Usap beruntun dari sisi atas sesuai jumlah pilihan. Kunci dilepas saat game ditutup.',
     ],

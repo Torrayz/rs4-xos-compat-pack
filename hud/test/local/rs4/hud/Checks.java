@@ -1,5 +1,7 @@
 package local.rs4.hud;
 
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
@@ -24,6 +26,15 @@ public final class Checks {
         root = new File(args[0]);
         System.setProperty("rs4.grip", root + "/tp_rotate");
         try {
+            if (args.length > 1 && "panel".equals(args[1])) {
+                // XOS requires the overlay's own privileges to load system fonts.
+                android.os.Looper.prepareMainLooper();
+                is(Hud.fonts(), true, "font sistem");
+                write("/tp_rotate", "");
+                panel();
+                System.out.println("Tombol panel OK");
+                System.exit(0);
+            }
             sensors();
             stats();
             config();
@@ -130,6 +141,9 @@ public final class Checks {
         is(config.size + " " + config.alpha + " " + config.rate + " " + config.capture + " " + config.items, "100 80 1000 true [cpu, gpu, chip]", "bawaan");
         is(config.on + " " + config.lock + " " + config.warn + " " + config.swipes + " " + config.grip, "true true true 3 false", "bawaan kunci");
         is(config.refresh(), false, "tidak berubah");
+        is(config.toggled("ping"), "cpu,gpu,chip,ping", "tambah isi mini");
+        is(config.toggled("gpu"), "cpu,chip", "hapus tanpa mengubah urutan");
+        is(config.toggled("abc"), null, "sensor asing");
         // The lock is no reason to draw everything again.
         write("/hud", "on=0\nlock=0\nwarn=0\nswipes=9\ngrip=1\n");
         is(config.refresh() + " " + config.on + " " + config.lock + " " + config.warn + " " + config.swipes + " " + config.grip, "false false false false 4 true", "kunci");
@@ -149,6 +163,9 @@ public final class Checks {
         write("/hud.pos", "9 9 9999 -5\n");
         again = new Config(root.getPath());
         is(again.view + " " + again.side + " " + again.upright + " " + again.wide, "1 1 1000 0", "posisi dibatasi");
+        config.items.clear();
+        config.items.add("cpu");
+        is(config.toggled("cpu"), "none", "FPS saja");
     }
 
     /** What the driver of the touch chip is told, and what the worker finds if this process dies. */
@@ -166,6 +183,54 @@ public final class Checks {
             said += Config.lines(node).get(0) + (mark.exists() ? "* " : " ");
         }
         is(said, "- - 1* -* 3* 0 3* 0 - ", "arah layar");
+    }
+
+    /** Paint to memory, with no display or real touch injection. Check both rails. */
+    private static void panel() throws IOException {
+        write("/hud", "items=cpu,gpu,chip\nswipes=3\n");
+        Config config = new Config(root.getPath());
+        config.refresh();
+        Controls buttons = new Controls("", null, null, 42);
+        buttons.net = "data"; buttons.data = "off"; buttons.touch = "auto";
+        for (int side = 0; side < 2; side++) {
+            Style style = new Style(config, side == Config.LEFT ? 1.7f : 2f);
+            Bitmap bitmap = Bitmap.createBitmap((int) style.px(Panel.WIDE), (int) style.px(Panel.HIGH), Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bitmap);
+            Panel p = new Panel(style, new Sensors("/nothing", 0), new Stats(), buttons, "MLBB", side);
+            float left = side == Config.LEFT ? 62 : 14;
+            p.page = Panel.TOOLS;
+            p.mode = "Performa";
+            p.paint(canvas);
+            is(p.hit(style.px(left + 24), style.px(57)), "lock off", "kunci");
+            is(p.hit(style.px(left + 104), style.px(57)), "swipes 2", "usapan");
+            is(p.hit(style.px(left + 136), style.px(57)), null, "angka terpilih tidak membuka kunci");
+            is(p.hit(style.px(left + 30), style.px(94)), "data on", "data");
+            is(p.hit(style.px(left + 162), style.px(168)), "touch quick", "sentuhan");
+            p.mode = "Hemat Daya";
+            buttons.data = "system";
+            p.paint(canvas);
+            is(p.hit(style.px(left + 162), style.px(168)), null, "mode hemat");
+            is(p.hit(style.px(left + 30), style.px(94)), null, "penghemat milik pengguna");
+            buttons.data = "off";
+            p.page = Panel.DISPLAY;
+            p.paint(canvas);
+            is(p.hit(style.px(left + 200), style.px(57)), "size 120", "ukuran");
+            is(p.hit(style.px(left + 85), style.px(94)), "alpha 40", "kepekatan");
+            is(p.hit(style.px(left + 146), style.px(131)), "rate 2000", "interval");
+            is(p.hit(style.px(left + 50), style.px(168)), "warn 0", "peringatan");
+            is(p.hit(style.px(left + 190), style.px(168)), "capture 0", "rekaman");
+            p.page = Panel.MINI;
+            p.paint(canvas);
+            is(p.hit(style.px(left + 190), style.px(54)), "mini", "lihat mini");
+            is(p.hit(style.px(left + 190), style.px(166)), "metric ping", "pilih ping");
+            config.items.add("ping");
+            p.paint(canvas);
+            is(config.toggled("ram"), null, "batas empat info");
+            is(p.hit(style.px(left + 190), style.px(128)), null, "info kelima tertutup");
+            is(p.hit(style.px(left + 190), style.px(166)), "metric ping", "bisa lepas saat penuh");
+            config.items.remove("ping");
+            bitmap.recycle();
+        }
     }
 
     private static void names() {

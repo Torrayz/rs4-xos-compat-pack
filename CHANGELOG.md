@@ -2,6 +2,9 @@
 
 ## v3.5 (dalam pengujian)
 
+- **Panel FPS saat main**: respons sentuhan dan jumlah usapan di Alat. Tampil mengatur ukuran, kepekatan,
+  interval, peringatan dan visibilitas di rekaman. Mini memilih sampai empat info sesuai urutan ketuk.
+  Tiga halaman kontrol digambar saat berubah. Membuka grafik FPS tidak lagi memanggil skrip kontrol.
 - Ikon **?** di lima halaman, bagian pengaturan, log, pengaturan overlay, dan RS4 Doctor. Bantuan tersedia offline.
 - **Beranda → Asisten RS4**: pemeriksaan suhu, pengisian, ruang, layanan, kedua SIM, statistik layar mati dan match.
   Pembacaan SIM dan statistik tidur hanya berjalan saat dibuka.

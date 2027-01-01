@@ -6,7 +6,7 @@ cd "${0%/*}/.."
 tmp=$(mktemp -d "${TMPDIR:?}/rs4-control.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 dir=$PWD/module
-. ./module/play.sh; . ./module/turbo.sh; . ./module/control.sh
+. ./module/journal.sh; . ./module/play.sh; . ./module/turbo.sh; . ./module/control.sh
 pl_run=$tmp/run pl_set=$tmp/set pl_proc=$tmp/proc pl_net=$tmp/net ct_vm=$tmp/swap ct_io=$tmp/io ct_online=$tmp/online tb_mem=$tmp/mem
 mkdir "$pl_run" "$tmp/db"; echo 100 > "$ct_vm"; echo '[mq-deadline] kyber none' > "$ct_io"; echo 0 > "$ct_online"; : > "$tmp/calls"
 echo 'MemAvailable: 2048000 kB' > "$tb_mem"
@@ -183,11 +183,46 @@ sleep() { rm -f "$pl_run/shade"; }; shade_open left; is "$(v shown) $(shade)" 'e
 try ct_set lock on; is "$code" 0 90h; shade_lock on; try ct_hud off; [ -e "$pl_run/hud" ] || bad 90h '' 'overlay tetap menghitung'; try ct_set lock off; is "$(shade)" none 90i; [ ! -e "$pl_run/hud" ] || bad 90j overlay ''
 rm "$pl_run/game"; try ct_hud on; try ct_set lock on; is "$(field 'Kunci panel') $(field Overlay)" 'on on' 90k; play_end; dumpsys() { :; }
 
-# Buttons of the overlay end with the whole state. Nothing of XArena is among them.
-is "$(ct_play | tr '\n' ' ')" 'wifi=off lock=on net=wifi ' 90; is "$(ct_play wifi on | tr '\n' ' ')" 'Wi-Fi latensi rendah aktif wifi=on lock=on net=wifi ' 91; ct_play wifi off >/dev/null
-is "$(ct_play size 120 | tr '\n' ' ')$(grep size= "$pl_set/hud")" 'wifi=off lock=on net=wifi size=120' 92; ct_play size 100 >/dev/null
-for bad in 'size 90' 'size' 'mode 2' 'bypass on' 'quiet on' 'clean now' reboot 'wifi x' 'grip 1' 'lock;id on'; do try ct_play $bad; [ "$code" != 0 ] || bad 93 "$bad" ditolak; done
-echo down > "$pl_net/wlan0/operstate"; is "$(ct_play data on | tail -n 2 | tr '\n' ' ')" 'net=data data=on ' 92b; has "$(ct_play data off)" data=off 92c; is "$(ct_play lock off | tail -n 3 | head -n 1)" lock=off 92d; ct_play lock on >/dev/null; echo up > "$pl_net/wlan0/operstate"
+# Alat: no session changes from a demo, a stale HUD or a mode without touch tuning.
+try ct_play wifi on 80; is "$code" 1 hudDemo
+echo '10301 com.game.one 80 x' > "$pl_run/game"; echo 'Hemat Daya' > "$pl_run/last_mode"
+try ct_play wifi on 80; is "$code" 1 hudGone
+sleeper 4242 rs4-hud
+echo auto > "$pl_set/touch"
+try ct_play touch max 80; is "$code $(cat "$pl_set/touch")" '1 auto' hudEco
+echo Performa > "$pl_run/last_mode"
+for bad in 'touch max 81' 'touch quick 0' 'touch quick' 'touch turbo 80' 'data on 81' 'wifi on 81'; do
+    try ct_play $bad; is "$code $(cat "$pl_set/touch")" '1 auto' hudSession
+done
+is "$(ct_play | tr '\n' ' ')" 'touch=auto wifi=off net=wifi ' 90
+has "$(ct_play touch quick 80)" touch=quick hudTouch
+touch_pref; is "$pref" quick hudWorker
+echo Seimbang > "$pl_run/last_mode"; has "$(ct_play touch max 80)" touch=max hudTouch2
+is "$(ct_play wifi on 80 | tr '\n' ' ')" 'Wi-Fi latensi rendah aktif wifi=on net=wifi ' 91; ct_play wifi off 80 >/dev/null
+echo down > "$pl_net/wlan0/operstate"
+try ct_play wifi on 80; is "$code" 1 hudHandover; has "$out" net=data hudHandover
+[ ! -e "$pl_run/wifi" ] || bad hudHandover wifi off
+is "$(ct_play data on 80 | tail -n 2 | tr '\n' ' ')" 'net=data data=on ' 92b; has "$(ct_play data off 80)" data=off 92c
+echo enabled > "$tmp/db/data"; has "$(ct_play)" data=system hudExternal; echo disabled > "$tmp/db/data"
+rm "$pl_run/game" "$pl_run/last_mode" "$pl_run/hud"
+# Changing HUD preferences does not query netpolicy, even on mobile data.
+: > "$tmp/calls"
+for pair in 'size 120' 'swipes 4' 'alpha 40' 'rate 2000' 'warn 0' 'capture 0' 'items none' 'items ping,gpu,batt,hz'; do
+    set -- $pair; try ct_play "$1" "$2"; is "$code $(grep "^$1=" "$pl_set/hud")" "0 $1=$2" "hud/$1"
+done
+is "$(cat "$tmp/calls")" '' hudLocal
+# A concurrent WebUI edit must not erase a live choice or report false success.
+(
+    flock -n 0 || exit 1
+    try ct_play rate 1000; is "$code $(grep '^rate=' "$pl_set/hud")" '1 rate=2000' hudBusy
+) < "$pl_set" || exit 1
+try ct_hud set alpha 55; is "$code" 0 hudSlider
+try ct_play alpha 55; is "$code" 2 hudPreset
+is "$(grep '^alpha=' "$pl_set/hud")" alpha=55 hudKeepsSlider
+ct_play size 100 >/dev/null
+for bad in 'size 90' 'size' 'mode 2' 'bypass on' 'quiet on' 'clean now' reboot 'wifi x 80' 'grip 1' 'lock;id on' 'scale 90' 'alpha 1' 'rate 1' 'swipes 5' 'capture on' 'warn 2' 'items gpu,none' 'items cpu,cpu' 'items a,b' 'items ram,gpu,cpu,batt,ping'; do try ct_play $bad; [ "$code" != 0 ] || bad 93 "$bad" ditolak; done
+is "$(grep '^items=' "$pl_set/hud")" items=ping,gpu,batt,hz hudRejected
+ct_play lock off >/dev/null; hud_pref lock 1; is "$pref" 0 92d; ct_play lock on >/dev/null; echo up > "$pl_net/wlan0/operstate"
 echo 'MemAvailable: 2048000 kB' > "$tb_mem"; is "$(ct_clean)" '2 ditutup • RAM +500 MB' 97
 # Palms at the sides. The other screen of this phone has no such chip. The overlay
 # writes the rotation and a note; whoever ends the game puts the chip back.

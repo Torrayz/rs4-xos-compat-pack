@@ -56,6 +56,8 @@ public final class Hud implements Runnable, Controls.Listener, Shade.Listener {
     private Motion smallMove, largeMove;
     private Panel panel;
     private boolean pinned, leaving, dirty;
+    private int builtSize;
+    private boolean builtCapture, miniDirty;
     private long used;
     /** The page that was open last comes back with the panel. */
     private int page = Panel.SPEED;
@@ -69,7 +71,7 @@ public final class Hud implements Runnable, Controls.Listener, Shade.Listener {
         config = new Config(args[3]);
         sensors = new Sensors("", pid);
         age = demo ? 0 : stats.resume(new File(RUN, "trace"));
-        controls = new Controls(args[2] + "/control.sh", handler, this);
+        controls = new Controls(args[2] + "/control.sh", handler, this, pid);
         note = new Note(handler);
         shade = new Shade(controls, config, handler, this);
         if (args[4].indexOf('.') > 0) readName(args[4]);
@@ -101,7 +103,7 @@ public final class Hud implements Runnable, Controls.Listener, Shade.Listener {
         });
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY);
         Looper.prepareMainLooper();
-        fonts();
+        if (!fonts()) return;
         Hud hud = new Hud(args);
         hud.run();
         // Starting up leaves garbage behind. Hand it back once, then stay small.
@@ -115,11 +117,13 @@ public final class Hud implements Runnable, Controls.Listener, Shade.Listener {
     }
 
     /** The zygote does this for apps. Without it any text aborts the process. */
-    static void fonts() {
+    static boolean fonts() {
         try {
             Typeface.class.getDeclaredMethod("loadPreinstalledSystemFontMap").invoke(null);
+            return true;
         } catch (ReflectiveOperationException error) {
             Log.w(TAG, "System fonts", error);
+            return false;
         }
     }
 
@@ -141,6 +145,7 @@ public final class Hud implements Runnable, Controls.Listener, Shade.Listener {
         high = info.logicalHeight;
         density = info.logicalDensityDpi;
         stack = info.layerStack;
+        int revision = config.revision;
         boolean changed = settings();
         int weight = Math.max(1, config.rate / 1000);
         sensors.sample(large != null && page == Panel.DEVICE);
@@ -155,11 +160,18 @@ public final class Hud implements Runnable, Controls.Listener, Shade.Listener {
             grip.follow(config.grip, rotation);
         }
         if (!config.on && !demo) hide();
-        else if (turned || changed || small == null || !chip.fits()) rebuild();
+        else if (turned || changed || small == null || large == null && !chip.fits()) rebuild(turned);
         else if (large == null && chip.stale()) small.draw();
         if (large != null) {
             if (!pinned && SystemClock.uptimeMillis() - used > IDLE) shut();
-            else paintPanel();
+            else if (page < Panel.TOOLS || revision != config.revision) paintPanel();
+            else if (page == Panel.TOOLS) {
+                String current = mode();
+                if (!current.equals(panel.mode)) {
+                    panel.mode = current;
+                    large.draw();
+                }
+            }
         }
         String warning = config.warn && config.on && !demo ? alerts.next(sensors, sensors.minutes) : null;
         if (warning != null) say(alerts.heat ? Note.HEAT : Note.BATTERY, warning, alerts.serious ? Style.HOT : Style.WARM, 5000);
@@ -169,7 +181,10 @@ public final class Hud implements Runnable, Controls.Listener, Shade.Listener {
     private boolean settings() {
         boolean changed = config.refresh() | dirty;
         dirty = false;
-        if (changed) sensors.shown = " " + String.join(" ", config.items) + " ";
+        if (changed) {
+            sensors.shown = " " + String.join(" ", config.items) + " ";
+            if (builtCapture != config.capture) note.close();
+        }
         return changed;
     }
 
@@ -225,7 +240,7 @@ public final class Hud implements Runnable, Controls.Listener, Shade.Listener {
     @Override public void changed() {
         // The buttons only save a setting: follow it now, not in a second.
         if (config.refresh()) dirty = true;
-        if (dirty && large != null && config.on && !leaving && settings()) rebuild();
+        if (dirty && small != null && (config.on || demo) && !leaving && settings()) rebuild(false);
         if (!demo && !leaving && wide > 0) {
             shade.follow(stack, wide, density / 160f, false);
             grip.follow(config.grip, rotation);
@@ -235,7 +250,13 @@ public final class Hud implements Runnable, Controls.Listener, Shade.Listener {
 
     // ---- small view
 
-    private void rebuild() {
+    private void rebuild(boolean turned) {
+        // Editing several metrics should not recreate two surfaces per tap.
+        // The small one is invisible until shut(); the panel can reuse its canvas.
+        if (large != null && !turned && builtSize == config.size && builtCapture == config.capture) {
+            miniDirty = true;
+            return;
+        }
         style = new Style(config, density / 160f);
         Layer before = small, panelBefore = large;
         if (before != null) smallMove.stop();
@@ -250,6 +271,9 @@ public final class Hud implements Runnable, Controls.Listener, Shade.Listener {
     }
 
     private void makeSmall() {
+        builtSize = config.size;
+        builtCapture = config.capture;
+        miniDirty = false;
         chip = new Chip(style, sensors, config.view, config.side);
         small = new Layer("RS4 HUD", stack, chip.width(), chip.height(), config.capture, Layer.TAKE, new Layer.Client() {
             private float downX, downY, fromX, fromY, lastX, speed;
@@ -359,7 +383,11 @@ public final class Hud implements Runnable, Controls.Listener, Shade.Listener {
         float most = Math.min((wide - 2 * room) / Panel.WIDE, (high - 2 * room) / Panel.HIGH);
         final Style used = fitted.unit <= most ? fitted : new Style(config, dp * most / fitted.unit);
         if (page == Panel.DEVICE) sensors.sample(true);
-        if (!again) controls.note = "";
+        if (!again) {
+            controls.note = "";
+            controls.failed = false;
+            if (page == Panel.TOOLS) controls.read();
+        }
         panel = new Panel(used, sensors, stats, controls, title, config.side);
         final int across = (int) used.px(Panel.WIDE), down = (int) used.px(Panel.HIGH);
         large = new Layer("RS4 HUD panel", stack, across, down, config.capture, Layer.WATCH, new Layer.Client() {
@@ -400,13 +428,13 @@ public final class Hud implements Runnable, Controls.Listener, Shade.Listener {
         large.place(x + (config.side == Config.LEFT ? -26 : 26) * dp, y, 0);
         largeMove.go(x, y, 1, 220, null);
         smallMove.go(small.x, small.y, 0, 120, null);
-        controls.read();
     }
 
     private void turn(int next) {
         if (next < 0 || next >= Panel.PAGES || next == page) return;
         page = next;
         controls.note = "";
+        controls.failed = false;
         if (page == Panel.DEVICE) sensors.sample(true);
         else if (page == Panel.TOOLS) controls.read();
         paintPanel();
@@ -423,7 +451,7 @@ public final class Hud implements Runnable, Controls.Listener, Shade.Listener {
     private void paintPanel() {
         panel.page = page;
         panel.pinned = pinned;
-        if (page == Panel.SPEED) panel.mode = mode();
+        if (page == Panel.SPEED || page == Panel.TOOLS) panel.mode = mode();
         panel.refresh = refresh;
         panel.seconds = age + (int) ((SystemClock.elapsedRealtime() - born) / 1000);
         large.draw();
@@ -440,18 +468,29 @@ public final class Hud implements Runnable, Controls.Listener, Shade.Listener {
                 old.close();
             }
         });
-        chip.stale();
-        small.draw();
+        if (miniDirty || !chip.fits()) {
+            smallMove.stop();
+            small.close();
+            makeSmall();
+            small.place(restX(), restY(), 0);
+        } else {
+            chip.stale();
+            small.draw();
+        }
         smallMove.go(restX(), restY(), 1, 200, null);
     }
 
     private void act(String action) {
         if ("close".equals(action)) {
             shut();
-        } else if ("edge".equals(action)) {
+        } else if ("edge".equals(action) || "mini".equals(action)) {
+            int view = "edge".equals(action) ? Config.EDGE : Config.MINI;
+            if (config.view != view) {
+                config.view = view;
+                miniDirty = true;
+                config.savePlace();
+            }
             shut();
-            if (config.view != Config.EDGE) reshape(Config.EDGE, config.side);
-            config.savePlace();
         } else if ("pin".equals(action)) {
             pinned = !pinned;
             paintPanel();
@@ -459,7 +498,10 @@ public final class Hud implements Runnable, Controls.Listener, Shade.Listener {
             int cut = action.indexOf(' ');
             String name = action.substring(0, cut), value = action.substring(cut + 1);
             if ("page".equals(name)) turn(Integer.parseInt(value));
-            else controls.press(name, value);
+            else if ("metric".equals(name)) {
+                String next = config.toggled(value);
+                if (next != null) controls.press("items", next);
+            } else controls.press(name, value);
         }
     }
 }

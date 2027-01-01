@@ -9,15 +9,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Two small files. "hud" is written by the WebUI, "hud.pos" by the overlay
+ * Two small files. "hud" is written by control.sh, "hud.pos" by the overlay
  * itself when it is moved. Unknown or damaged lines fall back to defaults.
  */
 final class Config {
     static final int LEFT = 0, RIGHT = 1;
     static final int EDGE = 0, MINI = 1;
-    private static final String KNOWN = " cpu gpu chip board batt ram power hz ping ";
+    static final List<String> METRICS = java.util.Arrays.asList("cpu", "gpu", "chip", "board", "batt", "ram", "power", "hz", "ping");
+    static final int LIMIT = 4;
 
     int size, alpha, rate;
+    int revision;
     /** on: show the readings. lock: guard the notification panel, open after this many swipes. */
     boolean on, lock, warn, capture;
     /** Tell the touch chip how the screen is turned while playing. */
@@ -62,6 +64,7 @@ final class Config {
         long now = file.lastModified() ^ (file.length() << 48);
         if (now == stamp) return false;
         stamp = now;
+        revision++;
         reset();
         for (String line : lines(file)) {
             int cut = line.indexOf('=');
@@ -85,7 +88,7 @@ final class Config {
         else if ("items".equals(key)) {
             items.clear();
             for (String item : value.split(","))
-                if (items.size() < 4 && item.length() > 0 && KNOWN.contains(" " + item + " ") && !items.contains(item)) items.add(item);
+                if (items.size() < LIMIT && METRICS.contains(item) && !items.contains(item)) items.add(item);
         } else if ("color".equals(key)) {
             String[] part = value.split("-");
             if (part.length != 3) return;
@@ -97,6 +100,17 @@ final class Config {
             } catch (NumberFormatException ignored) {
             }
         }
+    }
+
+    /** Keep tap order. The existing list remains authoritative until the write succeeds. */
+    String toggled(String metric) {
+        if (!METRICS.contains(metric)) return null;
+        List<String> next = new ArrayList<>(items);
+        if (!next.remove(metric)) {
+            if (next.size() >= LIMIT) return null;
+            next.add(metric);
+        }
+        return next.isEmpty() ? "none" : String.join(",", next);
     }
 
     private void readPlace() {

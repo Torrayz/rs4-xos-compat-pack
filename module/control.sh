@@ -3,7 +3,7 @@
 # list and is read back after it was written. What Android does not remember by
 # itself is saved here and set again after a reboot.
 # Usage: control.sh status | set NAME VALUE | games | scale PACKAGE PERCENT
-#        play [mode|bypass|quiet|wifi|data|lock|clean VALUE] | hud [on|off|set KEY VALUE|demo|stop|reset]
+#        play [KEY VALUE [GAME_PID]] | hud [on|off|set KEY VALUE|demo|stop|reset]
 #        shade on|off|open SIDE | do clean|cache|trim|prepare | stop PACKAGE | power HOW | boot
 ct_vm=/proc/sys/vm/swappiness
 ct_io=/sys/block/sdc/queue/scheduler
@@ -11,9 +11,24 @@ ct_online=/sys/class/power_supply/charger/online
 
 ct_fail() { rs_event E Kontrol "$*"; echo "$*"; exit 1; }
 ct_save() {
-    mkdir -p "$pl_set" && printf '%s\n' "$2" > "$pl_set/$1.new" && mv -f "$pl_set/$1.new" "$pl_set/$1" && return 0
-    rm -f "$pl_set/$1.new"
-    return 1
+    [ -d "$pl_set" ] || mkdir -p "$pl_set" || return 1
+    # Lock the directory, not the inode replaced by mv. Only file I/O under
+    # the lock; the WebUI, widget and HUD may submit different keys together.
+    {
+        rs_lock || return 1
+        ct_lines "$@" > "$pl_set/$1.new" && mv -f "$pl_set/$1.new" "$pl_set/$1" && return 0
+        rm -f "$pl_set/$1.new"
+        return 1
+    } < "$pl_set"
+}
+ct_lines() {
+    local line
+    if [ "$1" = hud ] && [ -s "$pl_set/hud" ]; then
+        while IFS= read -r line; do
+            [ "${line%%=*}" = "${2%%=*}" ] || print -r -- "$line" || return 1
+        done < "$pl_set/hud" || return 1
+    fi
+    print -r -- "$2"
 }
 ct_get() { cmd settings --user 0 get "$1" "$2" </dev/null 2>/dev/null; }
 ct_put() {
@@ -214,11 +229,7 @@ ct_status() {
 # ---- overlay
 
 ct_hud_save() {
-    mkdir -p "$pl_set" || return 1
-    { [ ! -s "$pl_set/hud" ] || grep -v "^$1=" "$pl_set/hud"; echo "$1=$2"; } > "$pl_set/hud.new" &&
-        mv -f "$pl_set/hud.new" "$pl_set/hud" && return 0
-    rm -f "$pl_set/hud.new"
-    return 1
+    ct_save hud "$1=$2"
 }
 # A running game follows at once. The overlay reads its settings by itself every
 # second, so it only has to be started here, or closed when nobody needs it.
@@ -236,7 +247,7 @@ ct_hud_follow() {
 }
 ct_range() { case "$1" in ''|*[!0-9]*|????*) return 1 ;; esac; [ "$1" -ge "$2" ] && [ "$1" -le "$3" ]; }
 ct_hud_set() {
-    local rest one
+    local rest one seen=,
     case "$1" in
         size) ct_range "$2" 70 150 ;;
         alpha) ct_range "$2" 20 100 ;;
@@ -244,11 +255,18 @@ ct_hud_set() {
         capture|lock|warn|grip) case "$2" in 0|1) ;; *) false ;; esac ;;
         swipes) case "$2" in 2|3|4) ;; *) false ;; esac ;;
         items)
+            case "$2" in ''|*,*,*,*,*|*,) return 1 ;; esac
             rest=$2,
             while [ -n "$rest" ]; do
                 one=${rest%%,*}
                 rest=${rest#*,}
-                case "$one" in cpu|gpu|chip|board|batt|ram|power|hz|ping|none) ;; *) return 1 ;; esac
+                case "$one" in
+                    cpu|gpu|chip|board|batt|ram|power|hz|ping) ;;
+                    none) [ "$2" = none ] || return 1 ;;
+                    *) return 1 ;;
+                esac
+                case "$seen" in *,"$one",*) return 1 ;; esac
+                seen=$seen$one,
             done ;;
         color)
             case "$2" in ??????-??????-??????) ;; *) return 1 ;; esac
@@ -283,29 +301,71 @@ ct_hud() {
         *) exit 2 ;;
     esac
 }
-# Called by the overlay's own buttons. The answer ends with the new state. What
-# XArena offers in the game (mode, bypass, do not disturb, memory) is not here.
+# A tap may arrive just after leaving the game. Session controls are never
+# available in the demo (PID 0), nor to an overlay left over from another game.
+ct_playing() {
+    local uid app pid title
+    case "$1" in ''|0|1|*[!0-9]*) return 1 ;; esac
+    [ -s "$pl_run/hud" ] && [ -s "$pl_run/game" ] && read -r uid app pid title < "$pl_run/game" && [ "$pid" = "$1" ]
+}
+ct_play_net() {
+    local net
+    if [ -e "$pl_run/wifi" ]; then echo wifi=on; else echo wifi=off; fi
+    net_now; echo "net=$net"
+    if [ "$net" = data ]; then
+        case "$(data_state)" in
+            *enabled*) if [ -e "$pl_set/undo.data" ]; then echo data=on; else echo data=system; fi ;;
+            *disabled*) echo data=off ;;
+            *) echo data=unknown ;;
+        esac
+    fi
+}
+# Only entering Alat and changing a network option need a network query.
+# The other buttons read back local settings. XArena owns mode and bypass.
 ct_play() {
+    local mode net
     case "${1:-}" in
-        '') ;;
-        wifi)
+        wifi|data|touch) ct_playing "${3:-}" || ct_fail "Sesi game sudah berubah." ;;
+    esac
+    case "${1:-}" in
+        '') touch_pref; echo "touch=$pref"; ct_play_net; return ;;
+        touch)
+            [ -s "$pl_run/last_mode" ] && IFS= read -r mode < "$pl_run/last_mode" || mode=
+            case "$mode" in Seimbang|Performa) ;; *) ct_fail "Gunakan Seimbang atau Performa." ;; esac
+            ct_set touch "$2"
+            echo "touch=$2"
+            return ;;
+        wifi|data)
             ct_switch "$2"
-            wifi_fast "$2" || ct_fail "Belum berhasil."
-            if [ "$2" = on ]; then echo "Wi-Fi latensi rendah aktif"; else echo "Wi-Fi kembali biasa"; fi ;;
-        data)
-            ct_switch "$2"
-            data_first "$2" || ct_fail "Belum berhasil."
-            if [ "$2" = on ]; then echo "Data seluler diutamakan untuk game"; else echo "Data kembali dibagi biasa"; fi ;;
-        lock|grip) ct_set "$1" "$2" ;;
-        size)
-            case "$2" in 85|100|120) ;; *) exit 2 ;; esac
-            ct_hud_save size "$2" || ct_fail "Belum berhasil." ;;
+            # A pinned Alat may still show Wi-Fi after a handover to mobile data.
+            net_now
+            if [ "$net" != "$1" ]; then ct_play_net; ct_fail "Koneksi sudah berganti."; fi
+            if [ "$1" = wifi ]; then
+                wifi_fast "$2" || ct_fail "Belum berhasil."
+                if [ "$2" = on ]; then echo "Wi-Fi latensi rendah aktif"; else echo "Wi-Fi kembali biasa"; fi
+            else
+                data_first "$2" || ct_fail "Belum berhasil."
+            fi ;;
+        lock|grip) ct_set "$1" "$2"; return ;;
+        size|swipes|alpha|rate|warn|capture|items)
+            case "$1:${2:-}" in
+                size:85|size:100|size:120|alpha:40|alpha:60|alpha:80|alpha:100) ;;
+                size:*|alpha:*) exit 2 ;;
+            esac
+            ct_hud_set "$1" "${2:-}" || ct_fail "Setelan overlay tidak tersimpan."
+            hud_pref "$1" ''
+            [ "$pref" = "$2" ] || ct_fail "Setelan belum terbaca."
+            return ;;
         *) exit 2 ;;
     esac
-    if [ -e "$pl_run/wifi" ]; then echo wifi=on; else echo wifi=off; fi
-    hud_pref lock 1; if [ "$pref" = 0 ]; then echo lock=off; else echo lock=on; fi
-    net_now; echo "net=$net"
-    [ "$net" != data ] || case "$(data_state)" in *enabled*) echo data=on ;; *) echo data=off ;; esac
+    if ! ct_playing "$3"; then
+        # If cleanup ran during the Android call, release only our own change.
+        if [ ! -s "$pl_run/game" ] || [ ! -s "$pl_run/hud" ]; then
+            case "$1" in wifi) wifi_fast off ;; data) data_first off ;; esac || : > "$pl_run/retry"
+        fi
+        ct_fail "Sesi game sudah berubah."
+    fi
+    ct_play_net
 }
 
 # ---- tasks
@@ -457,7 +517,7 @@ dir=$(pwd -P)
 . ./journal.sh || exit 1
 . ./play.sh || exit 1
 . ./turbo.sh || exit 1
-mkdir -p "$pl_run" || exit 1
+[ -d "$pl_run" ] || mkdir -p "$pl_run" || exit 1
 case "${1:-}" in
     status) ct_status ;;
     set) ct_set "${2:-}" "${3:-}" ;;

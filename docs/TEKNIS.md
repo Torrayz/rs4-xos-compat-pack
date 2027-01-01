@@ -238,12 +238,44 @@ WindowManager untuk proses seperti ini.
   paling baru aktif dan bukan port web. Tidak ada paket yang dikirim. Dibandingkan dengan `ss`: 57 dan 57,0 ms, 45 dan
   45,2 ms. Biayanya 1,4 ms CPU tiap 5 detik.
 - **Sisa waktu** dari `charge_counter` dibagi rata-rata arus tiga menit terakhir, dikurangi 2%.
-- **Beban**, diukur 20 detik per keadaan di layar uji: versi mini 0,85% satu inti kecil (v3.1: 0,90%), halaman FPS 1,35%,
+- **Pengukuran lama**, 20 detik per keadaan di layar uji: versi mini 0,85% satu inti kecil (v3.1: 0,90%), halaman FPS 1,35%,
   Kondisi 1,15%, Alat 0,90% (panel v3.1: 1,30%). Sensor yang tidak sedang ditampilkan tidak dibaca. RAM 41 MB, 23 MB di
   antaranya salinan boot image yang tidak bisa dibagi oleh proses mandiri. Pengaruhnya ke FPS di dalam game belum diukur.
 - **Mode XArena** hanya ditampilkan, dari berkas yang ditulis mesin gaming begitu modenya berganti. Tombol yang juga ada di
   XArena sengaja tidak dipasang di sini, lihat [XARENA.md](XARENA.md).
 - Sentuhan lewat saluran InputDispatcher sendiri yang ditandai tepercaya, jadi game tidak menganggap layarnya tertutup.
+
+### Tombol saat main
+
+**Alat**, **Tampil** dan **Mini** memakai layer panel yang sama. Gambar diperbarui saat halaman,
+setelan, jawaban tombol, orientasi atau mode terkait berubah. Grafik dan Kondisi tetap mengikuti
+interval sensor. Selama memilih info mini, pembuatan ulang kapsul ditunda sampai panel ditutup.
+Jumlah info tambahan dibatasi empat dan urutannya mengikuti ketukan.
+
+`control.sh play` membaca jaringan dan pilihan sentuhan saat membuka Alat. Perubahan tampilan hanya
+membaca kembali berkas lokal. Penulisan diserialkan dengan `flock` singkat agar pilihan WebUI dan
+overlay tidak saling menimpa. Untuk jaringan dan sentuhan, HUD harus terdaftar dan PID harus cocok
+dengan game di depan yang dicatat pekerja. Ketukan pada koneksi yang sudah berganti memperbarui
+status tanpa mengubah jaringan. Respons sentuhan hanya bisa dipilih saat `last_mode` Seimbang atau Performa.
+Pekerja mengikuti preferensi `touch` pada siklus render biasa. Kontrol ini tidak tersedia di demo.
+
+**Uji terisolasi, 1 Januari 2027.** APK game tidak dijalankan. Ketukan di layar virtual 806 × 360
+memakai `hud.dex` modul, `control.sh` dan berkas uji terpisah. Lulus: jumlah usapan, sentuhan,
+kepekatan, interval, peringatan, pilihan rekaman, isi mini, kembali ke mini dan ubah ukuran.
+Uji bitmap kiri/kanan memeriksa juga mode Hemat, penghemat data milik pengguna dan batas empat info.
+
+Perbandingan terpisah pada layar virtual yang sama: ukuran 85%, interval 1 detik, CPU/GPU/suhu chip,
+sekitar 10 detik per keadaan. CPU proses HUD dari selisih tick pengguna + sistem, 100 tick/detik.
+PSS adalah memori seluruh proses HUD pada akhir tiap jendela, bukan biaya tombol saja.
+
+| Keadaan | CPU satu inti sebelum → sesudah | PSS sebelum → sesudah |
+|---|---:|---:|
+| Mini | 0,80% → 0,70% | 57,8 → 57,3 MiB |
+| Alat terbuka | 0,99% → 0,50% | 59,2 → 58,8 MiB |
+
+Dari membuka grafik lalu pindah ke Alat, panggilan skrip kontrol berkurang dari dua menjadi satu.
+Tidak ada pekerja menetap atau timer baru. Sampel pendek, satu tick setara sekitar 0,1 poin CPU.
+Belum mengukur dampak saat pertandingan, komposisi layar, layanan Android atau biaya sesaat per ketukan.
 
 ## Kunci panel notifikasi
 
