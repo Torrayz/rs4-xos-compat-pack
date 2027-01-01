@@ -354,4 +354,86 @@ cpu_restore; turbo_stop
 title=com.other.game; turbo_begin; sample 1350 119 120 120
 [ "$(wc -l < "$tmp/dumps")" = $((shots+1)) ] || exit 1
 cpu_restore; turbo_stop
+
+# First login after boot: XArena says Performance but TranUSF was never
+# notified. Simulate the observer (the test never calls Android's settings).
+title=com.mobile.legends listed=1 panel=performance rs_dir=$tmp/opt
+mkdir "$rs_dir"; echo on > "$rs_dir/mlbb"
+secure=2 global=1 fail=0 notices=0 visible=1
+mlbb_notify() { notices=$((notices+1)); }
+timeout() {
+    case "$*" in
+        '1 cmd display get-active-mode 0') echo 'Refresh Rate: 120,00 Hz' ;;
+        '1 cmd settings --user 0 get global transsion_game_mode') echo "$global" ;;
+        '1 cmd settings --user 0 get secure transsion_game_function_mode') echo "$secure"; return "$fail" ;;
+        *) echo "$*" >> "$tmp/unexpected"; return 1 ;;
+    esac
+}
+foreground() { [ "$visible" = 1 ]; }
+dumpsys() {
+    case "$*" in
+        *thermal_engine\ state) echo hit >> "$tmp/dumps"; cat "$tmp/usf" ;;
+    esac
+}
+cat > "$tmp/stale" <<'STATE'
+    === Thermal Engine State ===
+    Foreground package: com.mobile.legends
+    Last temperature level: 44
+    Current game mode: 1
+    Current game function mode: 0
+    Last CPU level: 0
+    Last refresh rate: 0
+    Is multi-window: false
+    Current Scene: scene_game
+    === End of Thermal Engine State ===
+STATE
+cp "$tmp/stale" "$tmp/usf"
+SECONDS=1500; st_name=; turbo_begin; fr_next=5000; shots=$(wc -l < "$tmp/dumps")
+sample 1505 118 120 120
+[ "$notices:$tb_verify" = 1:2 ] && ! grep -q '^S Thermal MLBB:' "$tmp/issues" || exit 1
+sed 's/function mode: 0/function mode: 2/;s/scene_game$/scene_game_performance_mode/' "$tmp/stale" > "$tmp/usf"
+sample 1519 120 120 120
+[ "$(wc -l < "$tmp/dumps")" = $((shots+1)) ] || exit 1
+sample 1520 120 120 120; sample 1530 120 120 120
+grep -q '^S Thermal MLBB: mode 2 ' "$tmp/issues"
+[ "$notices:$tb_probe" = 1:0 ] && [ "$(wc -l < "$tmp/dumps")" = $((shots+2)) ] || exit 1
+cpu_restore; turbo_stop
+
+# Quick re-entry, followed by ordinary new sessions. No repeat notification
+# on a stale reply or a thermal edge, and no false success for a stale scene.
+cp "$tmp/stale" "$tmp/usf"
+turbo_begin; sample 1540 120 120 120; [ "$notices:$tb_verify" = 1: ] || exit 1
+SECONDS=1800; turbo_begin; sample 1805 120 120 120
+sed 's/function mode: 0/function mode: 2/' "$tmp/stale" > "$tmp/usf"
+sample 1820 120 120 120
+grep -q '^W Thermal MLBB: profil setelah baca ulang' "$tmp/issues"
+[ "$notices:$tb_probe" = 2:0 ] && [ "$(grep -c '^S Thermal MLBB:' "$tmp/issues")" = 1 ] || exit 1
+cp "$tmp/stale" "$tmp/usf"; SECONDS=2100; usf_snapshot
+[ "$notices" = 2 ] || exit 1
+skip() {
+    tb_probe=$SECONDS tb_verify= tb_sync_after=0
+    usf_snapshot
+    [ "$notices:$tb_verify" = 2: ] || { echo "Unexpected notify: $1"; exit 1; }
+}
+for change in '$d' '/Thermal Engine State/d' '/function mode/d' 's/function mode: 0/function mode: 2/' \
+    's/legends/legends:secondary/' 's/legends/other/' 's/game mode: 1/game mode: 0/' \
+    's/false/true/' 's/refresh rate: 0/refresh rate: 1/' 's/scene_game/defaultScene/'; do
+    sed "$change" "$tmp/stale" > "$tmp/usf"; skip "$change"
+done
+cp "$tmp/stale" "$tmp/usf"
+for secure in 0 1 3 null '' '2 x'; do skip "secure=$secure"; done
+secure=2; fail=1; skip timeout; fail=0; global=0; skip inactive; global=1
+listed=0; skip unlisted; listed=1; visible=0; skip left; visible=1
+panel=eco; skip eco; panel=performance; title=com.other.game; skip other; title=com.mobile.legends
+echo off > "$rs_dir/mlbb"; skip disabled; echo on > "$rs_dir/mlbb"
+echo skipped > "$tb_mlbb"; skip unmounted; echo mounted > "$tb_mlbb"
+tb_xos=1; skip xos; tb_xos=0; tb_limited=1; skip kernel; tb_limited=0; tb_hot=1; skip hot; tb_hot=0
+panel=balanced secure=1 tb_probe=$SECONDS
+usf_snapshot
+[ "$notices:$tb_verify" = 3:1 ] || exit 1
+sed 's/function mode: 0/function mode: 1/' "$tmp/stale" > "$tmp/usf"
+SECONDS=$tb_usf_due; usf_snapshot
+grep -q '^S Thermal MLBB: mode 1 ' "$tmp/issues"
+[ ! -e "$tmp/unexpected" ] || exit 1
+cpu_restore; turbo_stop
 echo 'Turbo: governor, GPU, XOS limits, cooldown, charging, history, guard and recovery OK'

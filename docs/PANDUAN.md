@@ -201,8 +201,10 @@ HP bisa lebih panas dan lebih boros. Ini bukan batas suhu baterai atau jaminan 1
 1. Nyalakan sakelar di **Gaming → Otomatis saat main**, lalu restart HP.
 2. Di **Gaming → Mesin gaming**, cek **Aturan MLBB dimuat XOS**. Jika masih tertulis *Game umum 52 °C*,
    XOS belum memuat perubahan. *Belum terverifikasi* berarti datanya tidak lengkap.
-3. Pilih **Performa** di XArena. Di **Log diagnostik → Modul**, `scene_game_performance_mode` dengan
-   `depan=game` menandakan aturan itu terbaca saat MLBB di depan. Mode lain memakai aturan game umum.
+3. Dengan **Performa** tersimpan di XArena, buka MLBB layar penuh selama 30 detik tanpa mengganti mode.
+   Jika XOS masih membaca mode 0, RS4 bisa meminta pembacaan ulang sekali. Di **Log diagnostik → Modul**,
+   cari `scene_game_performance_mode` bersama `depan=game`, `mode=2` dan `multi=false`. Itulah bukti
+   profil Performa terpilih. Mode lain memakai aturan game umum.
 4. Untuk mengembalikan pilihan asli, matikan sakelar **Performa XOS untuk MLBB** dan restart HP lagi.
 
 **Main sambil mengisi:** setelah tiga sampel mendekati target, CPU boleh kembali mengikuti beban.

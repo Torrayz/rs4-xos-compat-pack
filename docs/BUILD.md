@@ -77,7 +77,7 @@ bash tests/run.sh
 | --- | --- |
 | `settings.sh` | Semua kontrol, kunci panel, resolusi khusus game, dan pemulihan setelah HP mati mendadak |
 | `games.sh` | Unity, Unreal, mesin tak dikenal, dan game Android biasa dikenali dan dibantu dengan cara yang sama |
-| `turbo.sh` | Pengalihan CPU/GPU ketika XOS membatasi, pemulihan stabil, cas sambil main, cadangan RAM, voice changer, riwayat match |
+| `turbo.sh` | Pengalihan CPU/GPU, pemulihan stabil, cas sambil main, RAM, voice changer, riwayat match, simulasi mode TranUSF tertinggal dan verifikasi profil MLBB |
 | `xos.sh` | Rute Performa MLBB dan fallback, kesamaan tabel suhu, syarat boot dan pembacaan konfigurasi XOS. Tanpa mount |
 | `smart.sh` | Pemisahan jalur SIM dan IMS, waktu tidur serta RAM pekerja |
 | `bridge.sh` | Bypass: arus, sakelar, charger, pengaman, kepemilikan XOS, pesan ganda, kegagalan dan hasil SmartPanel |
@@ -90,6 +90,11 @@ bash tests/run.sh
 | `ui.js` | Seluruh WebUI, tiga putaran. Membaca jawaban asli HP lewat root, semua penulisan disimulasikan |
 
 ## Uji di HP sungguhan
+
+Untuk [#11](https://github.com/Torrayz/rs4-xos-compat-pack/issues/11), ulangi pada dua boot dengan
+**Performa XOS untuk MLBB** aktif dan Performa sudah tersimpan. Buka MLBB pertama kali selama 30 detik
+layar penuh tanpa mengganti mode. Periksa [log profil](PANDUAN.md#otomatis-saat-main) dan bandingkan dengan Seimbang,
+Hemat, XArena nonaktif serta pemetaan nonaktif. Periksa pelepasan saat keluar. Tidak perlu memanaskan HP.
 
 Perlu root, layar menyala, dan tidak ada game yang berjalan. Tiga yang pertama berlangsung di layar virtual yang tidak terlihat.
 

@@ -159,9 +159,27 @@ partisi ROM, pemuatan ulang paksa, atau proses pemantau tambahan.
 
 Bedakan pilihan **tersimpan**, berkas **disiapkan**, aturan **dimuat** dan profil **terpilih saat main**.
 `Mesin gaming` membaca `thermal_engine config` saat diminta, memeriksa kedua rute dan ambang layar.
-Saat pemetaan disiapkan, `turbo.sh` memakai satu sampel `thermal_engine state` saat masuk MLBB di
-Seimbang/Performa, berbagi jeda 15 detik dengan pencatatan saat batas berubah. Catatan berisi nama
-aturan dan kecocokan game, bukan nama aplikasi lain.
+Saat pemetaan disiapkan, `turbo.sh` memakai sampel `thermal_engine state` sekitar lima detik setelah
+masuk MLBB di Seimbang/Performa. Pemeriksaan berbagi jeda 15 detik dengan pencatatan saat batas berubah.
+Catatan berisi nama aturan dan kecocokan game, bukan nama aplikasi lain.
+
+**Sinkronisasi setelah reboot ([#11](https://github.com/Torrayz/rs4-xos-compat-pack/issues/11)).**
+Pada build ini, `TranThermalEngine` mulai dengan mode fungsi 0. Pengamat `Settings.Secure` milik
+`TranSystemStateManager` bisa membaca ulang `transsion_game_function_mode` dan mengirimkannya ke mesin
+termal. Mengganti mode manual lalu masuk lagi berhasil memilih profil 54 °C pada perangkat. Jalur
+otomatis di bawah perlu dibuktikan pada dua boot baru.
+
+1. Hanya saat sampel masuk menunjukkan `scene_game`, fungsi 0, game aktif, MLBB tepat di depan,
+   `multi=false` dan tidak ada permintaan batas layar. Periksa penanda pemetaan, pilihan modul, daftar
+   XArena, pembatasan kernel, suhu, serta baca ulang status XArena dan mode pengguna (1 atau 2).
+2. Bila memenuhi syarat, `GameModeSync` dari `hud.dex` berjalan sekali tanpa tampilan, terpisah dari
+   overlay. Proses ini memeriksa lagi catatan sesi dan cpuset PID sebelum memanggil
+   `IContentService.notifyChange` untuk URI Secure tersebut, pengguna 0, flag 0. Pengamat Android
+   membaca nilai terkini. Tidak ada penulisan mode, data suhu buatan atau restart layanan.
+   Batas waktu empat detik, asinkron agar pemeriksaan game tidak tertahan.
+3. Satu sampel susulan memeriksa mode **dan** profil. Pengiriman notifikasi saja tidak dianggap berhasil.
+   Tidak ada percobaan berulang dari sampel susulan atau saat batas berubah. Jika game ditinggalkan
+   lalu segera dibuka lagi, permintaan berikutnya berjarak minimal 180 detik di pekerja yang sama.
 
 ## Overlay
 

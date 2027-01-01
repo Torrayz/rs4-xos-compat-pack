@@ -44,6 +44,7 @@ tb_latency_failed=0
 tb_health=0
 tb_usf_due=0
 tb_mlbb=/dev/rs4-mlbb-xos
+tb_sync_after=0
 cl_next=0
 cl_step=done
 vc_until=0
@@ -217,7 +218,7 @@ turbo_begin() {
     tb_xos=- tb_xos_due=0 tb_clear=-1 tb_good=0 tb_follow=0
     # A mapping being visible at boot is not evidence of the scene selected
     # in a match. Sample once after entering MLBB, sharing the edge rate limit.
-    tb_probe=0
+    tb_probe=0 tb_verify=
     if [ "$title" = com.mobile.legends ] && [ -s "$tb_mlbb" ] && [ "$(<"$tb_mlbb")" = mounted ]; then
         tb_probe=$((SECONDS+5))
     fi
@@ -304,16 +305,61 @@ clean_apps() {
     return 0
 }
 
+# On this port the thermal engine may start at 0 despite a saved XArena
+# choice. Notify the existing Secure observers; never write or toggle a mode.
+mlbb_notify() {
+    # Cold ART startup must not block the thermal guard or the foreground pulse.
+    (
+        CLASSPATH="$dir/hud.dex" timeout 4 /system/bin/app_process -Xmx24m /system/bin \
+            --nice-name=rs4-xarena-sync local.rs4.hud.GameModeSync "$active" ||
+            rs_event W Thermal "MLBB: permintaan baca ulang mode XArena gagal."
+    ) </dev/null >/dev/null 2>&1 &
+}
+
+# Only an entry probe can request a reread. One later snapshot checks the
+# actual scene; thermal edges and the verification itself cannot trigger retries.
+mlbb_sync() {
+    local choice value
+    [ "$title" = com.mobile.legends ] && [ "${listed:-0}" = 1 ] &&
+        [ -s "$tb_mlbb" ] && [ "$(<"$tb_mlbb")" = mounted ] &&
+        [ -s "$rs_dir/mlbb" ] && [ "$(<"$rs_dir/mlbb")" = on ] || return 0
+    case "$panel" in performance) choice=2 ;; balanced) choice=1 ;; *) return 0 ;; esac
+    if [ -n "$tb_verify" ]; then
+        [ "$choice" = "$tb_verify" ] || return 0
+        case "$choice:$1" in
+            2:2:scene_game_performance_mode|1:1:scene_game)
+                rs_event S Thermal "MLBB: mode $choice dan profil TranUSF sesuai setelah baca ulang." ;;
+            *) rs_event W Thermal "MLBB: profil setelah baca ulang belum terkonfirmasi. Periksa mode XArena." ;;
+        esac
+        return 0
+    fi
+    [ "$1" = 0:scene_game ] && [ "$SECONDS" -ge "$tb_sync_after" ] &&
+        [ "$tb_xos:$tb_limited:$tb_hot" = 0:0:0 ] && [ "$tb_boost" != hold ] &&
+        [ "$tb_state" = active ] || return 0
+    # Check both switches again after the Binder dump. In particular, a
+    # missing value, XArena off or a switch to Eco must not request Performance.
+    value=$(timeout 1 cmd settings --user 0 get global transsion_game_mode </dev/null) &&
+        [ "$value" = 1 ] || return 0
+    value=$(timeout 1 cmd settings --user 0 get secure transsion_game_function_mode </dev/null) &&
+        [ "$value" = "$choice" ] && enabled && foreground "$active" || return 0
+    tb_sync_after=$((SECONDS+180))
+    tb_verify=$choice tb_probe=$tb_usf_due
+    rs_event I Thermal "MLBB: XArena $choice, TranUSF 0. Meminta baca ulang mode pengguna."
+    mlbb_notify
+}
+
 # Capture just the decision fields at an edge, not a continuous system log.
 # Never store the name of another foreground app.
 usf_snapshot() {
-    local info
+    local info decision
     tb_usf_due=$((SECONDS+15))
     info=$({
         timeout 1 cmd display get-active-mode 0 </dev/null 2>/dev/null
         dumpsys -t 1 activity service com.transsion.usf/.UsfMainService -thermal thermal_engine state </dev/null 2>/dev/null
     } | awk -v game="$title" '
             BEGIN {hz=level=cpu=mode=multi=scene=fg="?"}
+            /=== Thermal Engine State ===/ {started++}
+            /=== End of Thermal Engine State ===/ {complete++}
             /Refresh Rate:/ && $(NF-1)~/^[0-9]+([,.][0-9]+)?$/ && $NF=="Hz" {hz=$(NF-1)}
             /Foreground package:/ && $NF ~ /^[a-zA-Z0-9_.:]+$/ && $NF!="null" {
                 fg=($NF==game ? "game" : index($NF,game ":")==1 ? "proses game" : "lain")
@@ -322,14 +368,23 @@ usf_snapshot() {
             /Last temperature level:/ && $NF~/^[0-9]+$/ {level=$NF}
             /Last CPU level:/ && $NF~/^[0-9]+$/ {cpu=$NF}
             /Last refresh rate:/ && $NF~/^[01]$/ {flag=$NF}
+            /Current game mode:/ && $NF~/^[01]$/ {inGame=$NF}
             /Current game function mode:/ && $NF~/^[0-3]$/ {mode=$NF}
             /Is multi-window:/ && $NF~/^(true|false)$/ {multi=$NF}
             END {
-                printf "Layar %s Hz · TranUSF: ",hz
+                if (started==1 && complete==1 && inGame=="1" && fg=="game" && multi=="false" && flag=="0")
+                    printf "%s:%s",mode,scene
+                printf " Layar %s Hz · TranUSF: ",hz
                 if (flag!="") printf "%s · depan=%s · level=%s · CPU=%s · refreshRate=%s · mode=%s · multi=%s",scene,fg,level,cpu,flag,mode,multi
                 else printf "keputusan tidak terbaca"
             }')
+    decision=${info%% *}
+    info=${info#* }
     rs_event I Thermal "${info:-Layar dan TranUSF tidak terbaca} · XOS=$tb_xos."
+    if [ "$tb_probe" -gt 0 ] && [ "$SECONDS" -ge "$tb_probe" ]; then
+        tb_probe=0
+        mlbb_sync "$decision"
+    fi
 }
 
 # The global setting is a request, not a measurement of the panel. Reuse
@@ -466,7 +521,6 @@ turbo_update() {
     fi
     if [ "$tb_probe" -gt 0 ] && [ "$SECONDS" -ge "$tb_probe" ]; then tb_capture=1; fi
     if [ "$tb_capture" = 1 ] && [ "$SECONDS" -ge "$tb_usf_due" ] && foreground "$active"; then
-        tb_probe=0
         usf_snapshot
     fi
     return 0

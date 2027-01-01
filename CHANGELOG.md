@@ -18,6 +18,8 @@
 - **Performa XOS untuk MLBB** (opsional, perlu restart): izinkan XOS memilih profil Performa yang sudah ada
   di ROM untuk Mobile Legends. Mode lain memakai aturan game umum. Cek hasil pemuatan di **Gaming → Mesin gaming**.
   Perbaikan: pilihan aktif tidak lagi terlewat saat KernelSU menjalankan skrip boot dengan BusyBox.
+  Jika mode termal XOS tertinggal di 0 saat masuk game, RS4 meminta pembacaan ulang dan memeriksa profil
+  sekali lagi. [Uji dua boot masih diperlukan](https://github.com/Torrayz/rs4-xos-compat-pack/issues/11).
 - **Pengisian**: ketika FPS sudah cukup, CPU bisa kembali dinamis saat dicas. Penyiapan aplikasi otomatis menunggu
   arus cas mereda dan papan dingin. Doctor menampilkan mode cas dan tegangan adaptor saat tersedia.
 - WebUI membedakan skala tersimpan dan mode terpilih, menghitung pekerja widget terpisah, dan menunggu data halaman
