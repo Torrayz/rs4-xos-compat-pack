@@ -9,18 +9,18 @@
 - **Beranda → Asisten RS4**: pemeriksaan suhu, pengisian, ruang, layanan, kedua SIM, statistik layar mati dan match.
   Pembacaan SIM dan statistik tidur hanya berjalan saat dibuka.
 - **Fitur Smart (issue #12)**: sepuluh fitur lokal tanpa daemon, alarm, atau internet tambahan.
-  - **Gaming**: skor performa 0–100 beserta dasar dan data yang kurang; irama patah frame awal/tengah/akhir;
-    perkiraan suhu dan FPS; pola aplikasi latar sebagai korelasi; saran setelan adaptif dari match terukur
-    (tetap satu jalur saran dan menunggu persetujuan). Detail di **RS4 Doctor · Game**.
+  - **Gaming**: skor performa beserta bobot dan cakupan, FPS pada target puncak, jeda frame per fase,
+    perkiraan suhu papan dan pola aktivitas latar. Saran adaptif membandingkan satu perubahan di sesi sebanding.
+    Perubahan resolusi dan profil panas meminta konfirmasi. Detail di **RS4 Doctor · Game**.
   - **Jaringan**: sesi data baru mencatat slot SIM 1/2 tanpa menyimpan nomor langganan; Wi-Fi, SIM 1 dan SIM 2
-    dibandingkan terpisah untuk ping terendah dan lonjakan ≥150 ms. Pemilihan jaringan tetap manual.
+    dibandingkan lewat median P50 dan sebaran P90−P50 dari estimasi RTT TCP. Pemilihan jaringan tetap manual.
   - **Pengisian dan pemeliharaan**: laporan **Pemulihan cas** membandingkan arus, tegangan, suhu, mode dan jeda
     sebelum–sesudah kabel disambung ulang (hanya baca). Penyiapan aplikasi otomatis menunggu HP dingin (<40 °C),
     layar mati, dicas, tanpa game/bypass.
   - **Self-Heal**: `focus.sh` dan `widget.sh` yang mati dicoba pulihkan maksimal 3 kali per boot saat HP siaga,
-    dengan jeda 10 menit; widget hanya bila terpasang.
+    dengan jeda bertahap dan verifikasi pada siklus siaga berikutnya; widget hanya bila terpasang.
   - **Kesehatan**: tab baru di RS4 Doctor dengan ringkasan mingguan otomatis (maks. sekali per 7 hari, hanya saat
-    siaga/dingin/dicas/layar mati tanpa game/bypass, maks. 12 tersimpan) dan tombol **Periksa sekarang**. Data
+    siaga/dingin/dicas/layar mati tanpa game/bypass, maks. 12 tersimpan) dan satu hasil **Periksa sekarang** terpisah. Data
     tidak tersedia dan satuan/siklus baterai yang belum terverifikasi ditandai, bukan dianggap normal.
 - **Kontrol → Otomasi**: Hemat di 15% dan tema malam, keduanya pilihan pengguna.
 - Bypass memastikan identitas dan posisi game di layar. Pemeriksaan SmartPanel tidak lagi mengubah sakelar pengguna.
