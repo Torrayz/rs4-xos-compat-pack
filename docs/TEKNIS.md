@@ -19,6 +19,7 @@ Untuk yang ingin tahu cara kerjanya, atau ingin memindahkan bagian tertentu ke H
 | `hud.dex` | Overlay. Sumbernya di `hud/src` |
 | `widget.sh`, `widget.apk` | Widget beranda dan penerima privat untuk sinkronisasi MLBB. Sumber aplikasinya di `widget/` |
 | `journal.sh` | Catatan kejadian modul dan pengambilan log privat APK saat diminta |
+| `smart.sh` | Asisten RS4: laporan SIM, tidur, game, dan ringkasan kesehatan mingguan hanya saat diminta |
 | `control.sh`, `action.sh`, `monitor.sh` | Yang dipanggil WebUI dan tombol overlay |
 | `bootguard.sh` | Pengaman boot |
 | `activate.sh`, `map.sh`, `tabs.sh`, `limit-init.sh`, `*.policy` | TranCharge dan batas pengisian |
@@ -330,7 +331,7 @@ Satu berkas per sesi, 30 sesi terakhir. Kembali ke game yang sama dalam 3 menit 
 | `P` | Maksimal 60 titik grafik: rata-rata, terendah, suhu papan |
 | `H` | Rentang waktu yang berisi frame 50 ms atau lebih |
 | `S` | Patah menurut penyebab: RAM, penyimpanan, aplikasi latar, game sendiri |
-| `D` | Skala Android, jaringan, baterai awal dan akhir, % waktu dicas, mA rata-rata, pilihan panas dan aplikasi latar, ping, profil Android (sejak 3.5) |
+| `D` | Skala Android, jaringan, baterai awal dan akhir, % waktu dicas, mA rata-rata, pilihan panas dan aplikasi latar, ping, profil Android (sejak 3.5), slot SIM data opsional (sejak fitur Smart) |
 | `T` | Jumlah siklus render, siklus dengan batas kernel, permintaan layar XOS, XOS tidak terbaca, transisi target ≥90 → ≤60, target puncak |
 
 `T` merangkum keadaan terakhir yang diketahui setiap siklus; persentase XOS mengecualikan nilai tidak terbaca.
@@ -341,6 +342,46 @@ penanda XOS (`0`, `1`, `?`), batas kernel dan keadaan dorongan. Target 60 saja t
   CPU minimal 85%, lalu lainnya. Patah dinilai dari PSI memori dan penyimpanan, `allocstall`, dan CPU per UID. Ini perkiraan.
 - Saran dihitung di WebUI, tidak ada proses tambahan. Perbandingan hanya memakai sesi minimal 3 menit dari game yang sama, dan
   hanya **satu** hal yang boleh berbeda. "Membantu" berarti naik minimal 4 FPS atau waktu di bawah target turun minimal 10 poin.
+- Fitur Smart dari issue #12 memakai satu jalur saran yang sama. `smart.js` berisi fungsi murni atas riwayat yang sudah
+  dibaca halaman: skor performa, irama frame, perkiraan suhu/FPS, pola aplikasi latar (korelasi), perbandingan jaringan,
+  dan saran setelan adaptif. Tidak ada timer atau pembacaan baru saat game berjalan.
+
+## Fitur Smart
+
+Semua fitur Smart lokal, tanpa internet dan tanpa daemon tambahan. Ringkasan lengkap ada di
+[SMART.md](SMART.md).
+
+- **WebUI**: `smart.js` memuat `matchScore()`, `framePacing()`, `thermalForecast()`, `appPatterns()`,
+  `networkReport()`, `adaptivePlan()`, `healthReport()`, dan `gameReport()`. Halaman Game dan Kesehatan memanggilnya
+  saat tab dibuka. `advise()` di `app.js` tetap satu-satunya tempat saran Gaming. Tombol saran baru mengubah setelan
+  setelah diketuk.
+- **Jaringan**: `data_slot()` di `play.sh` membaca pemetaan slot–subId dari `dumpsys -t 2 isub` dan hanya memetakan
+  `defaultDataSubId` ke slot 1/2. SubId tidak disimpan atau dicetak. `session_facts()` menambah field ke-14 hanya
+  untuk sesi data bila helper tersedia; riwayat lama dan sesi Wi-Fi tetap terbaca. Perbandingan memisahkan ping
+  rata-rata terendah dari lonjakan ≥150 ms paling jarang, dan pemilihan jaringan tidak pernah otomatis.
+- **Pengisian**: `chargeRecovery()` di `bridge.sh` memakai siklus 30 detik yang sudah ada. Snapshot terakhir saat
+  tercolok (`current_now`, `voltage_now`, suhu, `ADC_Charger_Voltage`, `ADC_Charging_Current`, mode, kecepatan,
+  `Thermal_throttle`, gate) ditulis ke `/dev/rs4-xarena-bypass/charge_before` saat kabel lepas, lalu dibandingkan
+  30 detik setelah tersambung lagi. Hasilnya `charge_recover` di RAM dan tampil di Kondisi, status, monitor Gaming,
+  dan ringkasan kesehatan. Tidak ada penulisan ke charger atau driver.
+- **Self-Heal**: di cabang siaga `bridge.sh`, pid `focus.sh` dan `widget.sh` diperiksa terhadap `/proc/<pid>/cmdline`.
+  Pekerja yang mati dijalankan ulang paling banyak 3 kali per pekerja per boot, jeda 10 menit, hanya saat layar mati,
+  tanpa game, tanpa bypass, dan gate 0. Widget hanya jika `/data/adb/rs4-compat-settings/widget.sum` ada. Catatan
+  terakhir di `/dev/rs4-xarena-bypass/heal`.
+- **Pemeliharaan**: `restTask()` kini menunggu baterai <40 °C, layar mati, dicas, tanpa game dan tanpa bypass.
+  `appcode.sh auto` tetap memeriksa ulang syaratnya sendiri sebelum bertanya ke ART. Waktu dan suhu terakhir di
+  `/dev/rs4-xarena-bypass/rest`.
+- **Health Check**: `smart.sh health manual|auto|report`. Mode `auto` hanya jalan saat layar mati, charger terhubung,
+  gate 0, baterai 0–40 °C, tanpa game, dan ringkasan terakhir ≥7 hari (604.800 detik). Pemeriksaan manual ditolak
+  saat game aktif atau bypass/gate aktif. Ringkasan disimpan atomik di `/data/adb/rs4-compat-settings/health/<epoch>.txt`
+  dengan metadata `# boot=`, `# oom=`, `# compact=`, `# cycles=`, `# memavail=`, `# memtotal=`, `# psi60=`, `# zused=`,
+  `# epoch=`, dan paling banyak 12 nama numerik (yang tertua dihapus). Data hilang ditandai `data terbatas`; siklus
+  nol/turun dan `charge_full` yang beda >15% dari desain ditandai belum terverifikasi. Perbandingan OOM/compaction
+  hanya dalam boot yang sama (`btime`), sedangkan RAM/PSI/ZRAM hanya dibandingkan antar dua ringkasan otomatis.
+  Bacaan pasif saja; tidak ada uji beban, pembersihan, atau perubahan setelan.
+- **Biaya**: hook baru hanya di cabang siaga `bridge.sh` yang sudah bangun tiap 30 detik, ditambah beberapa
+  pembacaan berkas kecil di `chargeRecovery()` saat loop yang sama. Tidak ada alarm, wakeup, soket, atau proses
+  menetap baru. Analisis riwayat berjalan di WebUI saat halaman dibuka.
 
 ## Bypass charging
 

@@ -26,12 +26,23 @@ Di **Beranda → RS4 Doctor**, pilih satu pemeriksaan. Tekan panah untuk mengamb
   selama sedikitnya semenit saat dicas tanpa jeda, kurangi beban lalu periksa suhu dan kabel. Satu angka arus negatif
   belum membuktikan kerusakan. Saat batas cas tercapai atau bypass aktif, pengisian bisa berhenti secara normal.
   Saat mengisi, cek mode cas dan tegangan adaptor. **Hiper** di animasi pengisian XOS adalah pilihan paling cepat.
-  Daya sebenarnya mengikuti suhu, persentase baterai, adaptor, kabel, dan pemakaian HP.
+  Daya sebenarnya mengikuti suhu, persentase baterai, adaptor, kabel, dan pemakaian HP. Setelah kabel dicabut dan
+  disambungkan lagi, catatan **Pemulihan cas** membandingkan arus baterai/adaptor, tegangan, suhu, mode dan jeda
+  sebelum dan sesudahnya; ini hanya pembacaan, tidak mengubah pengisian.
 - **SIM**: lihat jalur internet, kekuatan sinyal dan layanan suara kedua kartu. Jika IMS suara belum terdaftar,
   jaringan otomatis memberi kesempatan telepon beralih ke 2G. Jalur IMS terpisah bukan bukti potong pulsa.
 - **Tidur**: bagian waktu layar mati saat CPU tertidur, dari statistik baterai Android. Angka ini menggabungkan
   beberapa sesi, bukan pengukuran satu malam. Untuk satu periode, pakai **Monitor → Sesi baterai**.
-- **Game**: cari pola FPS, suhu dan ping dari maksimal lima match dengan game dan target sama, minimal tiga menit.
+- **Game**: ringkasan maksimal lima match terakhir dengan game dan target FPS sama, minimal tiga menit. Isinya skor
+  performa (dasar penilaian dan data yang kurang ikut ditulis), irama patah frame awal/tengah/akhir, perkiraan suhu
+  dan FPS, pola aplikasi latar (korelasi, belum tentu penyebab), perbandingan Wi-Fi/SIM 1/SIM 2, serta saran setelan
+  yang terukur lebih stabil. Pemilihan jaringan tetap manual.
+- **Kesehatan**: ringkasan mingguan berisi baterai, pengisian, RAM/tekanan memori, sensor suhu dan indikator keausan
+  penyimpanan. Pemeriksaan otomatis berjalan paling sering sekali per 7 hari, hanya saat HP siaga, dingin, dicas,
+  layar mati dan tanpa game atau bypass; kalau belum cocok, ditunda tanpa alarm tambahan. Maksimal 12 ringkasan
+  disimpan lokal. Tekan **Periksa sekarang** untuk cek manual saat tidak main atau bypass aktif. Data yang tidak
+  tersedia atau belum terverifikasi ditandai, bukan dianggap normal. Satuan `charge_full` dan `charge_full_design`
+  di HP ini belum konsisten sehingga kapasitas belum diverifikasi; `Good` bukan sisa kapasitas.
 
 ## Otomasi
 
@@ -163,7 +174,9 @@ Kembali ke bawaan begitu game ditutup. Sakelarnya tidak muncul di RS4 dengan lay
 ## Saran dari match terakhir
 
 Setelah match minimal 3 menit, buka **Gaming**. Kartu ini membaca penyebab FPS turun lalu memberi **satu** langkah saja,
-karena mengubah banyak hal sekaligus membuat hasilnya tidak bisa dinilai.
+karena mengubah banyak hal sekaligus membuat hasilnya tidak bisa dinilai. Bila beberapa match dengan game dan target FPS
+yang sama menunjukkan satu setelan (resolusi, batas panas atau penutup aplikasi latar) terukur lebih stabil, saran itu
+yang didahulukan; tombolnya tetap baru berlaku setelah kamu ketuk.
 
 1. Ketuk tombol sarannya, misalnya **Coba resolusi 80%**.
 2. Buka ulang gamenya dan main seperti biasa.
@@ -225,8 +238,9 @@ HP bisa lebih panas dan lebih boros. Ini bukan batas suhu baterai atau jaminan 1
 4. Untuk mengembalikan pilihan asli, matikan sakelar **Performa XOS untuk MLBB** dan restart HP lagi.
 
 **Main sambil mengisi:** setelah tiga sampel mendekati target, CPU boleh kembali mengikuti beban.
-RS4 juga menunda penyiapan aplikasi otomatis saat cas deras atau papan sudah hangat. Pilihan mode cas,
-batas pengisian, sakelar bypass dan proteksi arus serta suhu tetap milik sistem dan pengguna.
+RS4 juga menunda penyiapan aplikasi otomatis sampai baterai dingin (di bawah 40 °C), dicas, layar mati dan tidak ada
+game atau bypass aktif. Pilihan mode cas, batas pengisian, sakelar bypass dan proteksi arus serta suhu tetap milik
+sistem dan pengguna. Pemeliharaan dan pemulihan pekerja hanya berjalan saat siaga; tidak ada proses tambahan saat main.
 
 **Riwayat match → Target dan batas panas** membedakan sinyal XOS dari pembatasan CPU/GPU. Misalnya,
 60 dari target 60 tetap dihitung dekat target. Karena itu periksa juga berapa kali target turun dari
