@@ -24,14 +24,37 @@ touch_pref() {
 
 # Android's resolution setting for one game, in percent. The answer is in $scale.
 # It belongs to that package only: the screen itself is never resized.
+mode_scale() {
+    local line=$1 mode=$2
+    case "$line" in *"Game Mode:$mode,"*) line=${line#*"Game Mode:$mode,"}; line=${line%%\]*} ;; *) return 1 ;; esac
+    case "$line" in
+        *Scaling:1.0,*|*Scaling:-1.0,*|*Scaling:0.0,*) scale=100 ;;
+        *Scaling:0.[0-9]*) line=${line#*Scaling:0.}; line=${line%%,*}
+            case "$line" in [3-9]) scale=${line}0 ;; [3-8][05]|90) scale=$line ;; *) return 1 ;; esac ;;
+        *) return 1 ;;
+    esac
+}
 game_scale() {
-    local line
-    scale=100
-    line=$(cmd game list-configs "$1" </dev/null 2>/dev/null)
-    case "$line" in *caling:0.[0-9]*) ;; *) return 0 ;; esac
-    line=${line#*caling:0.}
-    line=${line%%[!0-9]*}
-    case "$line" in ?) scale=${line}0 ;; ??*) scale=${line%"${line#??}"} ;; esac
+    local line modes=${2:-} mode
+    scale=0 gameMode=unknown stored=0
+    [ -n "$modes" ] || modes=$(cmd game list-modes "$1" </dev/null 2>/dev/null) || return 1
+    case "$modes" in
+        *'current mode: standard,'*) mode=1 ;;
+        *'current mode: performance,'*) mode=2 ;;
+        *'current mode: battery,'*) mode=3 ;;
+        *'current mode: custom,'*) mode=4 ;;
+        *) return 1 ;;
+    esac
+    gameMode=${modes#*current mode: }
+    gameMode=${gameMode%%,*}
+    line=$(cmd game list-configs "$1" </dev/null 2>/dev/null) || return 1
+    case "$line" in
+        *'Game Mode:4,'*) mode_scale "$line" 4 && stored=$scale ;;
+        *'Modes: {'*|*'interventions:'*|*'No intervention'*) stored=100 ;;
+        *) return 1 ;;
+    esac
+    scale=0
+    if [ "$mode" = 1 ]; then scale=100; else mode_scale "$line" "$mode"; fi
 }
 # Wi-Fi wins whenever it is connected. The answer is in $net: wifi, data, none.
 net_now() {
@@ -53,7 +76,7 @@ wifi_fast() {
         return 1
     fi
     [ -e "$pl_run/wifi" ] || return 0
-    cmd wifi force-low-latency-mode disabled </dev/null >/dev/null 2>&1
+    cmd wifi force-low-latency-mode disabled </dev/null >/dev/null 2>&1 || return 1
     rm -f "$pl_run/wifi"
 }
 
@@ -67,12 +90,17 @@ data_first() {
         case "$(data_state)" in *disabled*) ;; *) return 0 ;; esac
         mkdir -p "$pl_set" && : > "$pl_set/undo.data" || return 1
         cmd netpolicy set restrict-background true </dev/null >/dev/null 2>&1
-        case "$(data_state)" in *enabled*) return 0 ;; esac
-        rm -f "$pl_set/undo.data"
+        case "$(data_state)" in *enabled*) return 0 ;; *disabled*) rm -f "$pl_set/undo.data" ;; esac
         return 1
     fi
     [ -e "$pl_set/undo.data" ] || return 0
-    cmd netpolicy set restrict-background false </dev/null >/dev/null 2>&1
+    case "$(data_state)" in
+        *disabled*) ;;
+        *enabled*)
+            cmd netpolicy set restrict-background false </dev/null >/dev/null 2>&1
+            case "$(data_state)" in *disabled*) ;; *) return 1 ;; esac ;;
+        *) return 1 ;;
+    esac
     rm -f "$pl_set/undo.data"
 }
 
@@ -89,7 +117,12 @@ quiet_set() {
     fi
     [ -e "$pl_set/undo.quiet" ] || return 0
     # 1: still our priority mode. Anything else was chosen by the user since.
-    [ "$(quiet_zen)" != 1 ] || cmd notification set_dnd off </dev/null >/dev/null 2>&1
+    case "$(quiet_zen)" in
+        0|2|3) ;;
+        1) cmd notification set_dnd off </dev/null >/dev/null 2>&1
+            case "$(quiet_zen)" in 0|2|3) ;; *) return 1 ;; esac ;;
+        *) return 1 ;;
+    esac
     rm -f "$pl_set/undo.quiet"
 }
 
@@ -111,12 +144,11 @@ shade_lock() {
         # Both files must still be there afterwards. If not, the game ended in
         # the meantime, and whoever ended it may have unlocked before us.
         if shade_flag statusbar-expansion && [ -s "$pl_run/game" ] && [ -e "$pl_run/shade" ]; then return 0; fi
-        shade_flag none
-        rm -f "$pl_run/shade"
+        if shade_flag none; then rm -f "$pl_run/shade"; else : > "$pl_run/shade"; fi
         return 1
     fi
     [ -e "$pl_run/shade" ] || return 0
-    shade_flag none
+    shade_flag none || return 1
     rm -f "$pl_run/shade"
 }
 # $1: left for notifications, right for the control centre. The lock would close
@@ -124,7 +156,7 @@ shade_lock() {
 shade_open() {
     local count=0 what=expand-notifications
     [ "$1" != right ] || what=expand-settings
-    shade_flag none
+    shade_flag none || return 1
     cmd statusbar "$what" </dev/null >/dev/null 2>&1
     # The way in when it matters: make sure of it, and ask once more if need be.
     sleep 0.6
@@ -134,10 +166,12 @@ shade_open() {
         count=$((count+1))
         shade_shown || { sleep 0.4; shade_shown || break; }
     done
-    [ -e "$pl_run/shade" ] || return 0
+    [ -e "$pl_run/shade" ] && [ -s "$pl_run/game" ] || return 0
     shade_flag statusbar-expansion
     # The game ended in between: whoever ended it must have the last word.
-    [ -e "$pl_run/shade" ] || shade_flag none
+    if [ ! -e "$pl_run/shade" ] || [ ! -s "$pl_run/game" ]; then
+        shade_flag none || { : > "$pl_run/shade"; : > "$pl_run/retry"; return 1; }
+    fi
     return 0
 }
 
@@ -145,7 +179,7 @@ shade_open() {
 # chip knows three positions; 0 is upright, which is where it starts.
 grip_off() {
     [ -e "$pl_run/grip" ] || return 0
-    { echo 0 > "$pl_proc/tp_rotate"; } 2>/dev/null
+    { echo 0 > "$pl_proc/tp_rotate"; } 2>/dev/null || return 1
     rm -f "$pl_run/grip"
 }
 
@@ -208,15 +242,32 @@ play_begin() {
 # Every twenty seconds: a lock without anyone who counts would shut the user out.
 play_watch() {
     [ -e "$pl_run/shade" ] || [ -e "$pl_run/grip" ] || return 0
-    hud_alive || { shade_lock off; grip_off; rs_event W Gaming "Overlay berhenti. Kunci panel dan anti salah sentuh dilepas."; }
+    if ! hud_alive; then
+        if shade_lock off && grip_off; then rs_event W Gaming "Overlay berhenti. Kunci panel dan anti salah sentuh dilepas."
+        else rs_event E Gaming "Overlay berhenti. Pemulihan panel atau sentuhan belum tuntas."; fi
+    fi
     return 0
 }
 play_end() {
     hud_hide
-    shade_lock off
-    grip_off
-    wifi_fast off
-    quiet_set off
-    data_first off
+    play_restore
+}
+play_restore() {
+    local failed=
+    shade_lock off || failed="panel"
+    grip_off || failed="$failed sentuhan"
+    wifi_fast off || failed="$failed Wi-Fi"
+    quiet_set off || failed="$failed senyap"
+    data_first off || failed="$failed data"
+    if [ -n "$failed" ]; then
+        if [ ! -s "$pl_run/retry" ] || [ "$(<"$pl_run/retry")" != "$failed" ]; then
+            echo "$failed" > "$pl_run/retry"
+            rs_event W Gaming "Pemulihan belum tuntas: $failed. Catatan disimpan untuk dicoba lagi."
+        fi
+        return 1
+    elif [ -e "$pl_run/retry" ]; then
+        rm -f "$pl_run/retry"
+        rs_event S Gaming "Pemulihan setelan game selesai."
+    fi
     return 0
 }

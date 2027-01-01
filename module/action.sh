@@ -65,6 +65,8 @@ case "${1:-status}" in
             monitor) set -- monitor then monitor 0.8 ;;
             look) set -- widget ;;
             logs) set -- logs ;;
+            doctor) set -- status monitor ;;
+            signal|rest|coach) set -- "$2" ;;
             *) exit 2 ;;
         esac
         hush
@@ -81,19 +83,22 @@ case "${1:-status}" in
         # All parts at the same time, then their answers in this order. What comes
         # after "then" is a second reading: it only means something after the first.
         umask 077
-        number=0
+        # jobs -p is not ordered by launch time in mksh. Waiting for a later,
+        # faster reader could otherwise emit an empty file for an earlier one.
+        number=0 readers=
         while [ "$#" -gt 0 ] && [ "$1" != then ]; do
             number=$((number+1))
             section "$1" > "$live.$$.$number" &
+            readers="$readers $!"
             shift
         done
         trap 'rm -f "$live.$$".*' EXIT
         trap 'kill $(jobs -p) 2>/dev/null; exit 3' TERM
         part=0
-        for job in $(jobs -p); do
+        for job in $readers; do
             part=$((part+1))
             wait "$job"
-            printf '%s\n' "$(<"$live.$$.$part")" || exit 1
+            [ -s "$live.$$.$part" ] && printf '%s\n' "$(<"$live.$$.$part")" || exit 1
         done
         [ "$#" -lt 2 ] || { sleep "$3" & wait "$!"; section "$2"; }
         exit 0 ;;
@@ -113,6 +118,7 @@ case "${1:-status}" in
             count=$((count+1))
         done
         exit 0 ;;
+    signal|rest|coach) exec nice -n 15 taskset 03 /system/bin/sh "$dir/smart.sh" "$@" ;;
     battery) exec /system/bin/sh "$dir/limit-action.sh" ;;
     logs)
         umask 077
@@ -121,6 +127,9 @@ case "${1:-status}" in
         exit $? ;;
     voice) exec /system/bin/sh "$dir/voice-action.sh" ;;
     worker)
+        if [ -s /dev/rs4-mlbb-xos ] || [ -s /data/adb/rs4-compat-settings/mlbb ]; then
+            /system/bin/sh "$dir/xos-game.sh" report
+        fi
         if [ -s /dev/rs4-ml-focus/last_cpu ]; then
             echo "Transisi CPU terakhir: $(cat /dev/rs4-ml-focus/last_cpu)"
         fi
@@ -145,26 +154,31 @@ case "${1:-status}" in
     apps)
         case "${2:-}" in on|off) ;; *) echo "Pilihan tidak dikenal."; exit 1 ;; esac
         exec /system/bin/sh "$dir/appcode.sh" "$2" ;;
-    thermal|clean|auto|delay)
-        # Read by the game worker. Nothing changes outside games.
-        case "$1:${2:-}" in thermal:open|thermal:stock|clean:on|clean:off|auto:on|auto:off|delay:fast|delay:stock) ;; *) echo "Pilihan tidak dikenal."; exit 1 ;; esac
+    thermal|clean|auto|delay|mlbb)
+        case "$1:${2:-}" in thermal:open|thermal:stock|clean:on|clean:off|auto:on|auto:off|delay:fast|delay:stock|mlbb:on|mlbb:off) ;; *) echo "Pilihan tidak dikenal."; exit 1 ;; esac
         set=/data/adb/rs4-compat-settings
         name=$1
         [ "$name" != delay ] || name=voice
         umask 077
         . ./journal.sh || exit 1
+        if [ "$name:$2" = mlbb:on ] && ! /system/bin/sh "$dir/xos-game.sh" check; then
+            rs_event W Thermal "Profil MLBB tidak disimpan. Versi XOS atau konfigurasi berbeda."
+            echo "Profil tidak cocok dengan versi XOS ini."
+            exit 1
+        fi
         if ! mkdir -p "$set" || ! echo "$2" > "$set/$name.new" || ! mv -f "$set/$name.new" "$set/$name"; then
             rm -f "$set/$name.new"
-            rs_event E Kontrol "$name tidak tersimpan"
+            rs_event E Kontrol "Pilihan $name: $2 tidak tersimpan"
             echo "Pilihan tidak tersimpan."
             exit 1
         fi
-        rs_event I Kontrol "$name: $2"
+        rs_event S Kontrol "Pilihan $name: $2 tersimpan"
         case "$1:$2" in
+            mlbb:*) echo "Pilihan MLBB tersimpan. Restart HP untuk menerapkan perubahan." ;;
             delay:*) echo "Tutup lalu buka lagi gamenya" ;;
             auto:on) echo "Semua game dikenali otomatis" ;;
             auto:off) echo "Hanya game yang aktif di XArena" ;;
-            *:open) echo "Performa tanpa batas papan, Seimbang versi lite" ;;
+            *:open) echo "Profil Performa dan Lite tersedia. Batas XOS tetap berlaku." ;;
             *:stock) echo "Memakai batas bawaan game" ;;
             *:on) echo "Berlaku mulai sesi main berikutnya" ;;
             *:off) echo "Aplikasi latar tidak ditutup oleh modul" ;;
@@ -192,11 +206,12 @@ worker_pid() {
 }
 if [ "$1" = memory ]; then
     # Only on request: charge each shared page proportionally, and only
-    # inspect memory for the two verified worker trees, not all processes.
-    ml= bp=
+    # inspect memory for the three verified worker trees, not all processes.
+    ml= bp= wg=
     if worker_pid /dev/rs4-ml-focus focus.sh; then ml=$found; fi
     if worker_pid /dev/rs4-xarena-bypass bridge.sh; then bp=$found; fi
-    ps -A -o PID,PPID | awk -v ml="$ml" -v bp="$bp" '
+    if worker_pid /dev/rs4-widget widget.sh; then wg=$found; fi
+    ps -A -o PID,PPID | awk -v ml="$ml" -v bp="$bp" -v wg="$wg" '
         function size(kb, s) {
             s=sprintf("%.2f MiB", kb / 1024)
             sub(/\./, ",", s)
@@ -206,8 +221,8 @@ if [ "$1" = memory ]; then
         END {
             for (id in parent) {
                 p=id
-                while (p>1 && p!=ml && p!=bp && p in parent) p=parent[p]
-                if (p<=1 || (p!=ml && p!=bp)) continue
+                while (p>1 && p!=ml && p!=bp && p!=wg && p in parent) p=parent[p]
+                if (p<=1 || (p!=ml && p!=bp && p!=wg)) continue
                 file="/proc/" id "/smaps_rollup"
                 while ((getline line < file)>0) {
                     if (line !~ /^Pss:/) continue
@@ -219,9 +234,10 @@ if [ "$1" = memory ]; then
                 close(file)
             }
             if (!count) {print "Proses modul belum terdeteksi. Coba lagi."; exit 1}
-            print "Total RAM (PSS): " size(total[ml]+total[bp])
+            print "Total RAM (PSS): " size(total[ml]+total[bp]+total[wg])
             print "Mesin gaming: " (ml ? size(total[ml]) : "Tidak aktif")
             print "Bypass XArena: " (bp ? size(total[bp]) : "Tidak aktif")
+            print "Pekerja widget: " (wg ? size(total[wg]) : "Tidak aktif")
             print "Proses terukur: " count
             print "PSS membagi RAM bersama secara proporsional. Angka ini hanya mencakup proses latar modul dan dapat berubah saat bermain."
         }'
@@ -302,6 +318,7 @@ echo "Kode Android: ${text#*Mesin ket: }"
 bg_status
 worker "Mesin gaming" /dev/rs4-ml-focus focus.sh
 worker "Bypass" /dev/rs4-xarena-bypass bridge.sh
+if [ -s /dev/rs4-xarena-bypass/charge_warn ]; then echo "Daya turun: $(</dev/rs4-xarena-bypass/charge_warn)"; fi
 if [ -s /dev/rs4-ml-focus/last_mode ]; then echo "Mode: $(</dev/rs4-ml-focus/last_mode)"; fi
 if [ -s /dev/rs4-ml-focus/last_session ]; then echo "Game: $(</dev/rs4-ml-focus/last_session)"; fi
 # The newest match with its graph. Names are epoch seconds: the last one wins.

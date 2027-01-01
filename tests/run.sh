@@ -7,10 +7,10 @@
 set -u
 cd "$(dirname "$0")/.."
 failed=0
-for test in settings games turbo bridge cpu boot apps engine tracer card journal; do
+for test in settings games turbo xos bridge cpu boot apps engine tracer card journal smart; do
     /system/bin/sh "tests/$test.sh" | tail -n 1
     [ "${PIPESTATUS[0]}" = 0 ] || { echo "GAGAL: tests/$test.sh"; failed=1; }
 done
 bash tests/hud.sh || { echo "GAGAL: tests/hud.sh"; failed=1; }
-if command -v bun >/dev/null; then bun tests/ui.js || { echo "GAGAL: tests/ui.js"; failed=1; }; fi
+if command -v bun >/dev/null; then bun --prefer-offline tests/ui.js || { echo "GAGAL: tests/ui.js"; failed=1; }; fi
 exit "$failed"

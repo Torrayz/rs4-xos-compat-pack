@@ -15,7 +15,7 @@ Modul KernelSU untuk **itel RS4 (`itel-S666LN`) dengan ROM port XOS 17**. Isinya
 untuk **semua game**, overlay FPS, kunci panel notifikasi saat main, widget beranda, dan perbaikan fitur XOS yang rusak di
 port ini: NFC, TranCharge 45 W, batas pengisian, bypass charging, dan voice changer. Semuanya diatur dari satu WebUI.
 
-**Status:** `main` memuat v3.4 dalam pengujian, termasuk respons sentuhan dan log diagnostik. Untuk pemakaian harian,
+**Status:** v3.5 dalam pengujian, dengan bantuan offline, RS4 Doctor dan otomasi hemat daya. Untuk pemakaian harian,
 gunakan [rilis stabil v3.3](https://github.com/Torrayz/rs4-xos-compat-pack/releases/latest). Hasil audit dan pengujian
 lanjutan dicatat di [Issues](https://github.com/Torrayz/rs4-xos-compat-pack/issues).
 
@@ -49,6 +49,7 @@ Angka di gambar adalah data contoh. Latar game dan wallpaper di gambar dibuat un
 | Fitur | Yang dilakukan |
 | --- | --- |
 | **Semua game** | Game apa pun yang terdaftar di XArena atau berkategori game langsung dikenali, termasuk yang baru dipasang. Mode Hemat, Seimbang, dan Performa mengikuti XArena |
+| **Performa XOS untuk MLBB** | Pilihan khusus Mobile Legends untuk memakai aturan Performa bawaan XOS. Bawaannya mati. Perlu restart HP |
 | **Overlay FPS** | Hanya angka di tepi, versi mini, atau panel kecil tiga halaman: grafik FPS, kondisi HP, dan alat yang tidak ada di XArena |
 | **Kunci panel** | Usapan tak sengaja dari atas tidak membuka notifikasi. Darurat? Usap 2, 3, atau 4 kali beruntun |
 | **Widget beranda** | Baterai, suhu, RAM, match terakhir, dan tombol cepat di beranda. Latarnya kaca buram dari wallpapermu, warnanya ikut palet. Bawaannya tidak terpasang |
@@ -114,7 +115,8 @@ Tidak ada partisi sistem yang ditulis. Tanpa modul ini, HP menyala seperti sebel
 
 Tidak. Yang dikecilkan hanya gambar game itu, lewat fitur resmi Android yang disimpan per aplikasi. Ukuran layar tidak
 pernah diubah, dan Android sendiri menolak setelan ini untuk aplikasi yang bukan game. Ukuran layar saat ini tertulis di
-bawah kartu Resolusi game. Kalau modul dicopot, semua game kembali ke resolusi asli.
+bawah kartu Resolusi game. Mode Android terpilih dan skala tersimpan bisa berbeda. Saat dicopot, modul hanya
+mencoba memulihkan skala yang masih sesuai dengan perubahan terverifikasi miliknya.
 </details>
 
 <details><summary><b>Game yang baru saya unduh perlu diatur dulu?</b></summary>
@@ -131,9 +133,10 @@ Meski begitu, sebagian game melarang HP yang di-root, dan itu di luar kendali mo
 
 <details><summary><b>Kenapa HP lebih hangat di mode Performa?</b></summary>
 
-Karena CPU diminta tetap di kecepatan tertinggi dan batas panas papan dilonggarkan. Batas chip 85 °C tetap berlaku, dan
-modul mundur sendiri di papan 58 °C atau baterai 48 °C. Kalau tidak perlu, pakai Seimbang, atau matikan
-**Longgarkan batas panas** di halaman Gaming.
+Performa bisa meminta CPU bekerja di kecepatan tertinggi. Profil tambahan juga menaikkan target minimum chip,
+ambang papan dan beberapa ambang peringatan suhu bodi Android. XOS tetap bisa membatasi layar lebih awal.
+RS4 melepas dorongan CPU/GPU saat mendeteksi batas panas XOS atau kernel. Lihat rinciannya di **Gaming → Riwayat
+match**. Untuk profil bawaan MediaTek, matikan **Longgarkan batas panas**.
 </details>
 
 <details><summary><b>Panel notifikasi tidak mau terbuka di dalam game?</b></summary>
@@ -155,9 +158,8 @@ beranda tampil. Yang tidak memasangnya tidak mendapat proses tambahan apa pun. A
 
 <details><summary><b>Kenapa widget perlu aplikasi tambahan?</b></summary>
 
-Karena Android hanya menerima widget dari aplikasi. Aplikasinya bernama RS4, sekitar 0,1 MB, tidak meminta izin apa pun, dan
-tidak punya akses root. Tombolnya hanya mengirim permintaan dari daftar tetap, dan modul yang mengerjakannya. Ikut dicopot
-kalau modul dihapus.
+Karena Android hanya menerima widget dari aplikasi. Aplikasi RS4 berukuran sekitar 0,1 MB dan tidak memerlukan
+izin tambahan. Modul menangani pekerjaan yang memerlukan root. Aplikasi ikut dicopot saat modul dihapus.
 </details>
 
 <details><summary><b>FPS pasti naik?</b></summary>

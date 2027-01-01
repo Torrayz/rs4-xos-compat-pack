@@ -14,6 +14,20 @@ public final class JournalChecks {
         if (!site.contains("IllegalStateException") || !site.contains("JournalChecks.java") || site.contains("pribadi")) throw new AssertionError(site);
         String shown = Journal.format("rusak;" + Journal.prepend(log, "E", "Crash: " + site));
         if (!shown.contains("Gagal") || !shown.contains("Peringatan") || !shown.contains("Tombol 59") || shown.contains("rusak")) throw new AssertionError("tampilan");
-        System.out.println("Log APK RS4 OK");
+        if (!Journal.format(Journal.prepend("", "S", "ok")).contains("Berhasil")) throw new AssertionError("berhasil");
+        // Delayed delivery, an unreadable setting, leaving XArena and a manual
+        // change must all cancel the request, including on a long-running boot.
+        long sent = 3100000000L;
+        if (!GameModeSync.current(2, 2, 1, sent, sent + 3999)
+                || !GameModeSync.current(1, 1, 1, sent, sent)) throw new AssertionError("mode sah");
+        if (GameModeSync.current(2, 1, 1, sent, sent)
+                || GameModeSync.current(2, -1, 1, sent, sent)
+                || GameModeSync.current(2, 2, 0, sent, sent)
+                || GameModeSync.current(0, 0, 1, sent, sent)
+                || GameModeSync.current(3, 3, 1, sent, sent)
+                || GameModeSync.current(2, 2, 1, sent, sent + 4000)
+                || GameModeSync.current(2, 2, 1, sent, sent - 1)
+                || GameModeSync.current(2, 2, 1, -1, 10)) throw new AssertionError("permintaan usang");
+        System.out.println("Log APK RS4 dan validasi sesi MLBB OK");
     }
 }

@@ -85,6 +85,18 @@ note 123.overlay.off; is "$fresh$say$(calls)" '1hud off|' 60; note 5.lock.on; is
 echo 'set bypass' > "$tmp/refuse"; bypassed=1; note 8.bypass.on; is "$fresh$say$bypass" '1!Ditolakon' 65; bypassed=0; rm "$tmp/refuse"
 note '1.overlay.on;id' 1.lock '1.lock.on.off' '1.clean.cache' '1.power.off' '1.open.look' '1..' '1.set.lock.on' '3.bypass.maybe'; is "$fresh$hello$say$(calls)" 00 66
 echo '900.50 1' > "$pl_proc/uptime"; note 4.open.gaming; is "$fresh$(cat "$wg_go")" '0gaming 900' 67; has "$(calls)" '-n me.weishu.kernelsu/.ui.webui.WebUIActivity -d kernelsu://webui/rs4_compat_pack' 68
+(
+    cmd() {
+        case "$*" in
+            'activity start '*) echo 'Error: Activity class does not exist.' ;;
+            'activity broadcast '*) echo "$*" >> "$tmp/calls" ;;
+        esac
+    }
+    note 005.open.home 006.open.home
+    [ ! -e "$wg_go" ] || bad stale 'tersisa' ''
+    has "$(cat "$tmp/calls")" 'OPEN_FAILED --es ticket do.005.open.home --ei why 1' refused
+    has "$(cat "$tmp/calls")" 'OPEN_FAILED --es ticket do.006.open.home --ei why 2' missing
+) || exit 1
 
 # The loop. Every line of the story is one wait: what happens during it, then what
 # was sent up to the end of the next round.
@@ -116,7 +128,7 @@ answer=1; front top-app; at 20000; tell 'tidak ada widget' 'lihat 20045|kirim 20
 
 # The app itself: installed when asked, renewed when this pack brings another one.
 unset -f wg_send; echo apk-satu > "$dir/widget.apk"; : > "$tmp/calls"; is "$(wg_install)$(calls)" '' 80; wg_install new; is "$(calls)" 'pasang|' 81; mkdir "$wg_there"; wg_install; is "$(calls)" '' 82; echo apk-dua > "$dir/widget.apk"; wg_install; is "$(calls)" 'pasang|' 83
-echo apk-tiga > "$dir/widget.apk"; : > "$tmp/foreign"; wg_install; is "$(calls)" 'pasang|copot|pasang|' 84; echo apk-empat > "$dir/widget.apk"; installs='Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]'; out=$(wg_install) && bad 85 berhasil gagal; has "$out" INSUFFICIENT 86; calls >/dev/null; wg_install >/dev/null; is "$(calls)" 'pasang|' 87
+echo apk-tiga > "$dir/widget.apk"; : > "$tmp/foreign"; wg_install >/dev/null && bad 84 berhasil gagal; is "$(calls)" 'pasang|' 84; rm "$tmp/foreign"; echo apk-empat > "$dir/widget.apk"; installs='Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]'; out=$(wg_install) && bad 85 berhasil gagal; has "$out" INSUFFICIENT 86; calls >/dev/null; wg_install >/dev/null; is "$(calls)" 'pasang|' 87
 is "$(wg_status | tr '\n' '|')" 'Widget: 1|Latar widget: glass|Pekerja widget: berhenti|' 90; out=$(wg_style merah 2>&1); is "$?" 2 91; is "$(wg_style solid)$(cat "$pl_set/widget")" 'Widget berwarna pekatsolid' 92; out=$(wg_add besar); is "$?" 2 93
 # A worker is known by its script, not by a number that somebody else may have by now.
 echo 77 > "$wg_run/pid"; wg_running && bad 93b launcher 'bukan pekerja'; mkdir "$pl_proc/88"; printf 'sh\0/data/adb/modules/rs4_compat_pack/widget.sh\0run\0' > "$pl_proc/88/cmdline"; echo 88 > "$wg_run/pid"; wg_running || bad 93c '' berjalan; is "$id" 88 93d; has "$(wg_status)" 'Pekerja widget: berjalan' 93e; echo '$' > "$wg_run/pid"; wg_running && bad 93f '$' 'bukan nomor'; rm "$wg_run/pid"

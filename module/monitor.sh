@@ -40,6 +40,11 @@ if [ "$1" = gaming ]; then
     heat=open
     if [ -s /data/adb/rs4-compat-settings/thermal ]; then read -r heat < /data/adb/rs4-compat-settings/thermal; fi
     echo "Panas: $heat"
+    mlbb=off route=none
+    if [ -s /data/adb/rs4-compat-settings/mlbb ] && [ "$(</data/adb/rs4-compat-settings/mlbb)" = on ]; then mlbb=on; fi
+    if [ -s /dev/rs4-mlbb-xos ]; then read -r route < /dev/rs4-mlbb-xos; fi
+    echo "XOS MLBB: $mlbb"
+    echo "Peta MLBB: $route"
     clean=on
     if [ -s /data/adb/rs4-compat-settings/clean ]; then read -r clean < /data/adb/rs4-compat-settings/clean; fi
     echo "Bersih: $clean"
@@ -181,12 +186,23 @@ if [ "$(<"$zone/type")" = soc_max ]; then echo "SoC: $(<"$zone/temp")"; fi
 for zone in /sys/class/thermal/thermal_zone*; do
     if [ "$(<"$zone/type")" = ap_ntc ]; then break; fi
 done
-echo "Online: $(</sys/class/power_supply/charger/online)"
+online=$(</sys/class/power_supply/charger/online)
+echo "Online: $online"
 echo "Jeda: $(</sys/devices/platform/charger/tran_aichg_disable_charger)"
 echo "Arus: $(<"$bat/current_now")"
 echo "Tegangan: $(<"$bat/voltage_now")"
 echo "Papan: $(<"$zone/temp")"
 [ "$1" != live ] || exit 0
+if [ "$online" = 1 ]; then
+    chg=/sys/devices/platform/charger
+    case "$(<"$chg/chgspeed_ctl")" in
+        [0-9]:1) echo "Mode cas: Hiper" ;;
+        [0-9]:2) echo "Mode cas: Pintar" ;;
+        [0-9]:3) echo "Mode cas: Suhu Rendah" ;;
+    esac
+    echo "VBUS: $(<"$chg/ADC_Charger_Voltage")"
+    echo "Termal cas: $(<"$chg/Thermal_throttle")"
+fi
 echo "FPSGO: $(</sys/kernel/fpsgo/common/fpsgo_enable)"
 read -r stored packed rest < /sys/block/zram0/mm_stat && echo "ZRAM: $stored $packed"
 df -k /data | { read -r rest; read -r name total used rest; echo "Simpan: $total $used"; }

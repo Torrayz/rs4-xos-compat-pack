@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.rs4.widget" android:versionCode="2" android:versionName="1.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.rs4.widget" android:versionCode="6" android:versionName="1.2.3">
     <!-- No permissions. Whatever needs root is done by module/widget.sh, on request. -->
     <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="36"/>
     <!-- To show a game by the name under its icon. -->
@@ -23,6 +23,7 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/slim"/>
         </receiver>
         <receiver android:name=".Feed" android:exported="false"/>
+        <receiver android:name=".GameModeSync" android:exported="false"/>
         <receiver android:name=".Tap" android:exported="false"/>
     </application>
 </manifest>

@@ -95,7 +95,8 @@ public final class Journal extends Application {
             } catch (NumberFormatException invalid) {
                 continue;
             }
-            out.append(" · ").append("I".equals(fields[1]) ? "Info" : "W".equals(fields[1]) ? "Peringatan" : "Gagal");
+            out.append(" · ").append("I".equals(fields[1]) ? "Info" : "S".equals(fields[1]) ? "Berhasil" :
+                    "W".equals(fields[1]) ? "Peringatan" : "Gagal");
             out.append('\n').append(fields[3]).append("\n\n");
         }
         return out.length() == 0 ? "Belum ada catatan APK." : out.toString().trim();

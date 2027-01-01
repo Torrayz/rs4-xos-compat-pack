@@ -111,7 +111,7 @@ daily_apply() {
     fi
     trap - EXIT INT TERM HUP
     if [ "$choice" = kernel ]; then rm -f "$baseline"; fi
-    rs_log I RS4Governor "$1: $choice ($goal0 / $goal6)"
+    rs_log S RS4Governor "Profil $choice terverifikasi: CPU 0–5 $goal0, CPU 6–7 $goal6"
     echo "CPU 0–5: $goal0 • CPU 6–7: $goal6"
 }
 

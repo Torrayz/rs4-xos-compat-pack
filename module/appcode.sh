@@ -9,6 +9,8 @@ ac_bat=/sys/class/power_supply/battery
 ac_online=/sys/class/power_supply/charger/online
 ac_light=/sys/class/leds/lcd-backlight/brightness
 ac_game=/dev/rs4-ml-focus/game
+ac_zones=/sys/class/thermal
+ac_board=
 ac_prof=/data/misc/profiles
 ac_run=/dev/rs4-appcode
 ac_most=15
@@ -23,12 +25,30 @@ ac_save() {
     rm -f "$ac_set/$1.new"
     return 1
 }
-# Charging, screen off, no game, and not nearly empty.
+# Automatic compilation can wait until fast charging has tapered. Check
+# before asking ART for the list and again between apps, never mid-compile.
 ac_rest() {
+    local amps zone pcb
     [ "$(<"$ac_online")" = 1 ] && [ "$(<"$ac_light")" = 0 ] &&
-        [ ! -s "$ac_game" ] && [ "$(<"$ac_bat/capacity")" -ge 20 ]
+        [ ! -s "$ac_game" ] && [ "$(<"$ac_bat/capacity")" -ge 20 ] || return 1
+    amps=$(<"$ac_bat/current_now") || return 1
+    case "${amps#-}" in ''|*[!0-9]*|??????????*) return 1 ;; esac
+    [ "$amps" -ge -100000 ] && [ "$amps" -lt 1000000 ] || return 1
+    if [ -z "$ac_board" ]; then
+        for zone in "$ac_zones"/thermal_zone*; do
+            if [ "$(<"$zone/type")" = ap_ntc ]; then ac_board=$zone/temp; break; fi
+        done
+    fi
+    [ -n "$ac_board" ] && pcb=$(<"$ac_board") || return 1
+    case "$pcb" in ''|*[!0-9]*|???????*) return 1 ;; esac
+    [ "$pcb" -gt 0 ] && [ "$pcb" -lt 40000 ]
 }
-ac_cool() { [ "$(<"$ac_bat/temp")" -lt 420 ]; }
+ac_cool() {
+    local temp
+    temp=$(<"$ac_bat/temp") || return 1
+    case "$temp" in ''|*[!0-9]*|????*) return 1 ;; esac
+    [ "$temp" -gt 0 ] && [ "$temp" -lt 420 ]
+}
 # "package path" of every app whose main file has no compiled code. The path
 # of an installed app changes with each update, so it also names the version.
 ac_list() {
@@ -66,9 +86,10 @@ ac_compile() {
 # $1: auto stops as soon as the phone is picked up. $2: optional package list.
 # Leaves "ready" and, when nothing is left over, "finished" set.
 ac_work() {
-    local size name path tried=0
-    ready=0 finished=0
-    ac_pending > "$ac_run/list" || return 1
+    local size name path
+    ready=0 finished=0 tried=0
+    # An unavailable ART service is not an empty list of pending apps.
+    (set -o pipefail; ac_pending) > "$ac_run/list" || return 1
     while read -r size name path; do
         case " ${2:-$name} " in *" $name "*) ;; *) continue ;; esac
         [ "$1" != auto ] || ac_rest || return 0
@@ -80,6 +101,16 @@ ac_work() {
         sleep 1
     done < "$ac_run/list"
     finished=1
+}
+ac_result() {
+    if [ "$tried" -gt "$ready" ]; then
+        rs_log W RS4AppCode "Penyiapan: $ready dari $tried aplikasi terverifikasi. $((tried-ready)) gagal atau hasil kompilasi tidak ditemukan."
+    elif [ "$ready" -gt 0 ]; then
+        rs_log S RS4AppCode "Penyiapan: hasil kompilasi $ready aplikasi terverifikasi."
+    elif [ "$1" = now ]; then
+        if [ "$finished" = 1 ]; then rs_log I RS4AppCode "Tidak ada aplikasi yang perlu disiapkan."
+        else rs_log W RS4AppCode "Penyiapan ditunda. Suhu baterai atau batas sesi belum memungkinkan."; fi
+    fi
 }
 ac_status() {
     local last=
@@ -99,15 +130,16 @@ mode=${1:-}
 case "$mode" in
     status) ac_status; exit 0 ;;
     on|off)
-        ac_save appcode "$mode" || { echo "Pilihan tidak tersimpan."; exit 1; }
+        ac_save appcode "$mode" || { rs_event E RS4AppCode "Pilihan otomatis $mode gagal disimpan."; echo "Pilihan tidak tersimpan."; exit 1; }
+        rs_event S RS4AppCode "Pilihan otomatis $mode tersimpan."
         if [ "$mode" = on ]; then echo "Berjalan sekali sehari saat dicas dan layar mati"; else echo "Penyiapan otomatis dimatikan"; fi
         exit 0 ;;
     auto|now) ;;
     *) exit 2 ;;
 esac
-mkdir -p "$ac_run" "$ac_set" && : >> "$ac_run/lock" || exit 1
+mkdir -p "$ac_run" "$ac_set" && : >> "$ac_run/lock" || { rs_event E RS4AppCode "Gagal membuka penyimpanan penyiapan aplikasi."; exit 1; }
 exec <"$ac_run/lock"
-flock -n 0 || exit 0
+flock -n 0 || { [ "$mode" != now ] || rs_event I RS4AppCode "Penyiapan aplikasi sudah berjalan."; exit 0; }
 if [ "$mode" = auto ]; then
     ac_wanted && ac_rest && ac_cool || exit 0
     # Finished within the last 20 hours: nothing to do today.
@@ -123,13 +155,15 @@ fi
 echo "rs4-appcode 900000000000" > /sys/power/wake_lock
 trap 'echo rs4-appcode > /sys/power/wake_unlock; rm -f "$ac_run/list"' EXIT
 trap 'exit 1' HUP INT TERM
-if [ "$mode" = auto ]; then ac_work auto; else ac_work now "$*"; fi
+if [ "$mode" = auto ]; then ac_work auto; else ac_work now "$*"; fi ||
+    { rs_event E RS4AppCode "Daftar aplikasi tidak bisa disiapkan."; exit 1; }
 if [ "$finished" = 1 ] && [ "$mode" = auto ]; then
     read -r up rest < /proc/uptime
     echo "${up%%.*}" > "$ac_run/finished"
 fi
 if [ "$ready" -gt 0 ]; then
-    ac_save appcode.last "$(date '+%d/%m %H:%M') • $ready aplikasi disiapkan"
-    rs_log I RS4AppCode "$mode: $ready aplikasi disiapkan"
+    ac_save appcode.last "$(date '+%d/%m %H:%M') • $ready aplikasi disiapkan" ||
+        rs_event W RS4AppCode "Ringkasan penyiapan gagal disimpan."
 fi
+ac_result "$mode"
 echo "$ready aplikasi disiapkan"

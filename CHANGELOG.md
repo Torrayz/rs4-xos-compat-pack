@@ -1,11 +1,43 @@
 # Perubahan
 
-## v3.4 (dalam pengujian)
+## v3.5 (dalam pengujian)
+
+- Ikon **?** di lima halaman, bagian pengaturan, log, pengaturan overlay, dan RS4 Doctor. Bantuan tersedia offline.
+- **Beranda → Asisten RS4**: pemeriksaan suhu, pengisian, ruang, layanan, kedua SIM, statistik layar mati dan match.
+  Pembacaan SIM dan statistik tidur hanya berjalan saat dibuka.
+- **Kontrol → Otomasi**: Hemat di 15% dan tema malam, keduanya pilihan pengguna.
+- Bypass memastikan identitas dan posisi game di layar. Pemeriksaan SmartPanel tidak lagi mengubah sakelar pengguna.
+  Catatan daya turun memakai beberapa sampel saat charger terhubung dan jeda mati.
+- **SmartPanel Lite 1.2** (tambahan Vector terpisah) mencegah pembaca suhu berulang jika perangkat sensor
+  tidak ada dan menyaring fitur XArena serta Video yang tidak didukung. [Hasil tiga sesi MLBB](docs/SMARTPANEL.md#ringkasan-tiga-sesi-mlbb).
+- Pemulihan setelan game yang ditolak bisa dicoba lagi. Jika proteksi tidak terkonfirmasi, optimasi sementara dilepas.
+  Mode XArena tidak terbaca memakai bawaan. Respons sentuhan mengikuti perubahan pada siklus berikutnya.
+- **Gaming**: dorongan CPU/GPU mengikuti sinyal batas panas XOS dan kernel. Setelah lima detik stabil, modul
+  melihat kebutuhan game sebelum memacu CPU lagi. Riwayat membedakan penurunan target FPS, permintaan batas layar
+  dan batas CPU/GPU. Log merekam keputusan TranUSF dan mode layar pada saat perubahan bila terbaca.
+- **Performa XOS untuk MLBB** (opsional, perlu restart): izinkan XOS memilih profil Performa yang sudah ada
+  di ROM untuk Mobile Legends. Mode lain memakai aturan game umum. Cek hasil pemuatan di **Gaming → Mesin gaming**.
+  Perbaikan: pilihan aktif tidak lagi terlewat saat KernelSU menjalankan skrip boot dengan BusyBox.
+  Jika mode termal XOS tertinggal di 0, APK RS4 1.2.3 bisa meminta pembacaan ulang tanpa mengganti mode.
+  [Uji pertama setelah reboot](docs/TEKNIS.md#uji-sinkronisasi-mlbb) lulus: mode 0 → 2 dan profil Performa
+  aktif pada detik ke-18 tanpa membuka ulang MLBB. [Satu boot lagi perlu diuji](https://github.com/Torrayz/rs4-xos-compat-pack/issues/11).
+- **Pengisian**: ketika FPS sudah cukup, CPU bisa kembali dinamis saat dicas. Penyiapan aplikasi otomatis menunggu
+  arus cas mereda dan papan dingin. Doctor menampilkan mode cas dan tegangan adaptor saat tersedia.
+- WebUI membedakan skala tersimpan dan mode terpilih, menghitung pekerja widget terpisah, dan menunggu data halaman
+  sesuai urutan.
+- **APK RS4 1.2.3** mencatat kegagalan membuka manager dan permintaan sinkronisasi tanpa izin tambahan.
+  Pembaruan APK tidak mencopot aplikasi saat tanda tangan berbeda.
+
+## v3.4 (pengujian)
 
 - **Gaming → Respons sentuhan**: Otomatis, Ringan, Cepat, dan Maks. Otomatis mempertahankan perilaku v3.3. Pilihan
   manual mengatur prioritas input game dan permintaan waktu bangun CPU di Seimbang dan Performa.
 - **Beranda atau Tema → Log diagnostik**: lihat kejadian modul, WebUI, dan APK RS4 berdasarkan waktu. Bisa menyaring
   masalah, menyalin hasil, dan menghapus log tanpa menghapus riwayat match.
+- Log membedakan **Info**, **Berhasil**, **Peringatan**, dan **Gagal**. Salinan menyertakan milidetik. Jika log
+  terkunci, pekerja melanjutkan tugasnya dan sebisa mungkin menandai catatan yang terlewat.
+- Bypass membedakan sakelar XArena OFF, charger terputus, perubahan driver, dan pelepasan oleh pengaman RS4.
+  Hasil jeda diperiksa lewat arus baterai. SmartPanel menampilkan beban CPU sebelum dan sesudah permintaan.
 - **APK RS4 1.1** mencatat kegagalan dan lokasi crash. Tekan lama ikonnya → **Log APK RS4** untuk membaca catatan
   aplikasi meskipun dashboard gagal dibuka.
 - Jika kernel menolak permintaan waktu bangun, pekerja gaming tetap berjalan dan mencatat peringatan.

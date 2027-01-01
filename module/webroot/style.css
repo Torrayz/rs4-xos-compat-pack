@@ -311,6 +311,35 @@ details summary { cursor: pointer; } #raw { margin-top: 12px; font-size: .86rem;
 #toast[data-error=true] { color: #fff; background: #ab2f27; }
 @media (max-width: 21rem) { .options { grid-template-columns: 1fr 1fr; } .palettes { grid-template-columns: repeat(3, 1fr); } }
 
+/* A small glyph, with the tap area in the existing title margins. */
+.guide { flex: none; width: 40px; min-height: 40px; padding: 0; background: transparent; color: var(--one); border-radius: 50%; }
+.guide .icon { width: 18px; height: 18px; }
+.guide:active { background: var(--well); }
+#pageHelp { margin-right: -8px; }
+#pageHelp .icon { width: 21px; height: 21px; }
+.page .guided { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.guided .guide { margin: -9px -9px -9px 0; }
+dialog h2.guided { display: flex; align-items: center; gap: 4px; }
+dialog .guided .guide { margin: -6px 0; }
+.field .guide { margin-right: -10px; min-height: 36px; }
+#summary .manual p { color: var(--muted); font-size: .88rem; line-height: 1.54; margin: 4px 0; font-weight: 450; }
+#summary .manual p:first-child { color: var(--text); padding: 13px 15px; background: color-mix(in oklab, var(--one) 9%, transparent); border-radius: 16px; margin: 0 0 14px; }
+.manual b { display: block; margin-top: 14px; color: var(--one); font-size: .9rem; }
+.assist { background: linear-gradient(125deg, color-mix(in oklab, var(--one) 6%, transparent), transparent 62%), var(--card); }
+#doctorHint[data-level=warm] { color: var(--tone); }
+#doctor > .line { margin: 0 0 12px; }
+#doctorTitle { margin: 0; }
+#doctorTabs { margin-bottom: 14px; }
+#diagnosis { min-height: 10rem; overflow-wrap: anywhere; }
+#diagnosis .verdict { background: color-mix(in oklab, var(--tone) 10%, transparent); padding: 14px; border-radius: 17px; margin-bottom: 5px; }
+.verdict b { color: var(--tone); font-size: 1.05rem; }
+#diagnosis em { line-height: 1.5; margin-top: 4px; }
+#diagnosis .check:last-child { border: 0; }
+@media (max-width: 22rem) {
+  .assist .badge { width: 34px; height: 34px; border-radius: 12px; }
+  #doctorTabs button { font-size: .74rem; }
+}
+
 /* Only transform, opacity and stroke move, so the page stays smooth. */
 @media (prefers-reduced-motion: no-preference) {
   button { transition: scale .18s ease-out, color .2s, background-color .2s, border-color .2s; }

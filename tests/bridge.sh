@@ -9,9 +9,21 @@ code=$(sed '/^enabled || exit 0$/,$d' module/bridge.sh)
 eval "$code"
 mkdir -p "$tmp/run" "$tmp/bat" "$tmp/chg" "$tmp/proc/50"
 run=$tmp/run bat=$tmp/bat chg=$tmp/chg gate=$tmp/gate online=$tmp/online light=$tmp/light proc=$tmp/proc
+dvchg=$tmp/divider
+mkdir "$dvchg"; echo 3 > "$dvchg/current_now"
+echo P5 > "$chg/Charging_mode"; echo 2:1 > "$chg/chgspeed_ctl"; echo 0 > "$chg/Thermal_throttle"
 game=1 sw=1 calls=$tmp/calls; : > "$calls"
 bad() { echo "GAGAL baris $1: owner='$owner' state='$state' hold=$hold gate=$(<"$gate")"; exit 1; }
-note() { :; }; guard() { :; }; enabled() { :; }; top() { [ "$game" = 1 ]; }; findGame() { pkg=game; }
+eval "test_$(typeset -f guard)"
+eval "test_$(typeset -f top)"
+eval "test_$(typeset -f findGame)"
+reservePref=$tmp/reserve
+groups=$tmp/groups
+timeout() { shift; "$@"; }
+events=$tmp/events
+rs_log() { echo "$1|$3" >> "$events"; }
+rs_event() { echo "$*" >> "$tmp/trace"; }
+guard() { :; }; enabled() { :; }; top() { [ "$game" = 1 ]; }; findGame() { pkg=game; }
 heartbeat() { :; }; gameFile=$tmp/game; pidof() { echo 50; }; getprop() { echo 0; }
 # The real driver answers a request of 110 with 1.
 stamp() { [ "$(<"$gate")" != 110 ] || echo 1 > "$gate"; echo fixed; }
@@ -23,6 +35,74 @@ good() { echo 1 > "$online"; echo 500 > "$light"; echo Good > "$bat/health"; ech
 printf "com.transsion.smartpanel\0" > "$proc/50/cmdline"
 eval "real_$(typeset -f evaluate)"; evaluate() { settingsAfter=0; real_evaluate; }
 good; echo 0 > "$gate"; ticks 100 0
+(
+    # Gate accepted, but the current hasn't settled yet. No premature success,
+    # no repeated warning while it stays high, then one verified result.
+    SECONDS=1000
+    evaluate
+    grep -q '^I|.*gate=1' "$events" && ! grep -q '^S|' "$events" || bad current1
+    SECONDS=1007; evaluate; evaluate
+    [ "$(grep -c '^W|.*2500 mA' "$events")" = 1 ] || bad current2
+    echo -4000 > "$bat/current_now"; evaluate; evaluate
+    [ "$(grep -c '^S|.*-4 mA' "$events")" = 1 ] || bad current3
+    : > "$bat/current_now"; evaluate; evaluate
+    [ "$(grep -c '^E|.*arus baterai' "$events")" = 1 ] || bad current4
+    good
+    # A normal OFF, an already released gate, an unplug, and a failed read.
+    : > "$events"; sw=0; evaluate; evaluate
+    grep -q '^S|.*XArena OFF.*gate=0' "$events" && [ "$(wc -l < "$events")" = 1 ] || bad switch1
+    sw=1; evaluate; echo 0 > "$gate"; sw=0; evaluate
+    grep -q '^I|.*XArena OFF.*gate=0' "$events" || bad switch2
+    sw=1; evaluate; echo 0 > "$gate"; echo 0 > "$online"; evaluate
+    grep -q '^I|.*charger tidak terhubung.*gate=0' "$events" && ! grep -q '^[WE]|' "$events" || bad cable
+    (
+        # Switch has changed, but the worker has not seen the file event yet.
+        good; evaluate; : > "$events"; echo 0 > "$gate"
+        global() { echo 0; }
+        real_evaluate
+        grep -q '^I|.*XArena OFF.*gate=0' "$events" && [ "$hold" = 0 ] || bad switchRace
+    ) || exit 1
+    good; evaluate; sw=null; evaluate; evaluate
+    [ "$(grep -c '^E|.*XArena tidak terbaca' "$events")" = 1 ] && [ "$(<"$gate")" = 0 ] || bad switch3
+    sw=1; evaluate; chmod 400 "$gate"; sw=0; evaluate 2>/dev/null
+    [ -n "$owner" ] && grep -q '^E|.*melepas bypass' "$events" || bad refused
+    chmod 600 "$gate"; evaluate; [ "$(<"$gate")" = 0 ] || bad recover
+    # An empty heartbeat only during a write is re-read. A persistent gap,
+    # a real timeout and a dead worker are distinct, with one warning each.
+    sleep() {
+        if [ "$1" = 0.02 ]; then [ "$fault" != gap ] || echo 100 > "$run/heartbeat"; return 0; fi
+        [ "$step" = 0 ] || exit 0
+        step=1
+    }
+    for fault in gap healthy empty stale corrupt dead disabled; do
+        sw=1; hold=0; evaluate; : > "$events"; step=0; echo 89 > "$run/heartbeat"
+        case "$fault" in
+            gap|empty) : > "$run/heartbeat"; expected='kosong' ;;
+            stale) echo 88 > "$run/heartbeat"; expected='12 detik lalu' ;;
+            corrupt) echo 'rusak' > "$run/heartbeat"; expected=rusak ;;
+            dead) expected='tidak ditemukan' ;;
+            disabled) expected=dinonaktifkan ;;
+        esac
+        (
+            if [ "$fault" = dead ]; then kill() { return 1; }; fi
+            if [ "$fault" = disabled ]; then enabled() { return 1; }; fi
+            test_guard "$$"
+        )
+        evaluate
+        case "$fault" in
+            gap|healthy) [ -n "$owner" ] && [ ! -s "$events" ] && [ "$(<"$gate")" = 1 ] || bad "$fault"; sw=0; evaluate ;;
+            *)
+                [ -z "$owner" ] && [ "$(<"$gate")" = 0 ] && [ "$hold" -gt "$SECONDS" ] || bad "$fault"
+                [ "$(wc -l < "$events")" = 1 ] && grep -q "^W|Pengaman RS4: .*$expected.*gate=0" "$events" &&
+                    grep -q "$expected" "$run/last_release" || bad "log $fault"
+                sw=0; evaluate; SECONDS=$((SECONDS+65)); evaluate; [ "$(<"$gate")" = 0 ] || bad offAfterGuard ;;
+        esac
+    done
+    # A newer request belongs to its author, even if it also says 1.
+    sw=1; evaluate; stamp() { echo changed; }; evaluate
+    grep -q '^W|.*waktu tulis driver berubah' "$events" && [ "$(<"$gate")" = 1 ] && [ -z "$owner" ] || bad takeover
+) || exit 1
+good; echo 0 > "$gate"; : > "$events"
 evaluate; [ -n "$owner" ] && [ "$(<"$gate")" = 1 ] || bad 1
 # Heavy scenes: the battery helps, the bypass stays.
 echo -800000 > "$bat/current_now"; evaluate; [ "$drain" = 0 ] && [ -n "$owner" ] || bad 2
@@ -43,18 +123,74 @@ echo 19 > "$bat/capacity"; evaluate; [ -z "$owner" ] || bad 14; good; sw=0; eval
 sw=1; evaluate; [ -n "$owner" ] || bad 16; game=0; evaluate; [ -z "$owner" ] && [ "$(<"$gate")" = 0 ] || bad 17; game=1
 # Someone else's pause (the XOS limit) is never taken over.
 echo 1 > "$gate"; evaluate; [ -z "$owner" ] && [ "$(<"$gate")" = 1 ] || bad 18; echo 0 > "$gate"
-# Panel loop: two busy intervals in a row, then exactly one signal; switch back on.
+# Panel loop: warn while ON, only relay an actual OFF. Never toggle a setting.
 : > "$calls"; spinAt=; ticks 200 0; evaluate; ticks 210 300; evaluate; [ ! -s "$calls" ] || bad 19
 ticks 220 1250; evaluate; [ ! -s "$calls" ] || bad 20; ticks 230 2200; evaluate
-[ "$(wc -l < "$calls")" = 3 ] && [ "$sw" = 1 ] && [ -n "$owner" ] || bad 21
-sed -n 2p "$calls" | grep -q 'broadcast --user 0 -a ACTION_BYPASS_CHANGER -p com.transsion.smartpanel' || bad 22
+[ ! -s "$calls" ] && [ "$sw" = 1 ] && [ -n "$owner" ] || bad 21
+sw=0; ticks 240 3150; evaluate
+[ "$sw" = 0 ] && [ -z "$owner" ] && [ "$(wc -l < "$calls")" = 1 ] && grep -q 'broadcast --user 0 -a ACTION_BYPASS_CHANGER -p com.transsion.smartpanel' "$calls" || bad 22
 grep -q 'beban 95% satu inti' "$run/panel_fix" || bad 23
-ticks 240 2210; evaluate; ticks 250 2220; evaluate; [ "$(wc -l < "$calls")" = 3 ] || bad 24
+grep -q 'Menunggu hasil' "$run/panel_fix" || bad panel1
+ticks 250 3160; evaluate; [ "$(wc -l < "$calls")" = 1 ] || bad 24
+grep -q '^S|SmartPanel: .*95% → 1%' "$events" || bad panel2
+(
+    cmd() { case "$*" in *'activity broadcast '*) return 6 ;; *) bad unexpected ;; esac; }
+    : > "$events"; spinHigh=1; spinWarn=1; sw=0
+    ticks 260 4160; panelCheck
+    grep -q '^E|SmartPanel: .*kode 6' "$events" && [ "$sw" = 0 ] || bad signal
+) || exit 1
 # Busy for another reason with the switch off: leave the panel alone.
-sw=0; ticks 260 3200; evaluate; ticks 270 4200; evaluate; [ "$(wc -l < "$calls")" = 3 ] || bad 25; sw=1
-# Never more than five signals while one charger stays connected.
+sw=0; ticks 260 4160; evaluate; ticks 270 5160; evaluate; [ "$(wc -l < "$calls")" = 1 ] || bad 25; sw=1
+# Never repeat while the switch stays on.
 i=0; t=300; c=5000; while [ $i -lt 40 ]; do t=$((t+10)); c=$((c+950)); ticks $t $c; evaluate; i=$((i+1)); done
-[ "$(grep -c broadcast "$calls")" = 5 ] || bad 26
+[ "$(grep -c broadcast "$calls")" = 1 ] && ! grep -q 'settings .*put' "$calls" || bad 26
+(
+    # The focus worker stalls. A stale marker alone cannot start or retain a pause.
+    top() { test_top; }; findGame() { test_findGame; }
+    topSlow() { [ "$fg" = 1 ]; }
+    good; owner=; echo 0 > "$gate"; game=0; sw=1; fg=0
+    mkdir -p "$proc/9" "$groups/uid_10301/pid_9"
+    echo '10301 com.game 9 com.game:render' > "$gameFile"
+    printf 'com.game:render\0' > "$proc/9/cmdline"; echo /top-app > "$proc/9/cpuset"
+    echo "9 10" > "$tmp/pulse"; evaluate; [ -z "$owner" ] || bad stale
+    echo "9 $t" > "$tmp/pulse"; evaluate; [ -n "$owner" ] || bad fresh
+    echo /foreground > "$proc/9/cpuset"; fg=1; evaluate; [ -n "$owner" ] || bad peek
+    fg=0; evaluate; [ -z "$owner" ] && [ "$(<"$gate")" = 0 ] || bad gone
+    echo /top-app > "$proc/9/cpuset"; evaluate; [ -n "$owner" ] || bad back
+    printf 'com.other\0' > "$proc/9/cmdline"; evaluate; [ -z "$owner" ] || bad reused
+    rm "$gameFile" "$tmp/pulse"
+) || exit 1
+(
+    good; : > "$events"; sw=0; game=0; owner=; echo 0 > "$gate"
+    echo -450000 > "$bat/current_now"; SECONDS=2000; evaluate
+    echo 59 > "$bat/capacity"; SECONDS=2030; evaluate; [ ! -s "$run/charge_warn" ] || bad dip
+    SECONDS=2060; evaluate; SECONDS=2090; evaluate
+    [ "$(grep -c '60% → 59%' "$events")" = 1 ] && [ -s "$run/charge_warn" ] || bad discharge
+    [ "$(grep -c 'Baterai turun .*VBUS 9000 mV .*mode=P5 .*speed=2:1 .*thermal=0 .*dvchg(raw)=3' "$tmp/trace")" = 1 ] || bad snapshot
+    good; SECONDS=2120; evaluate; [ ! -e "$run/charge_warn" ] && grep -q '^S|.*arus kembali masuk' "$events" || bad charging
+    [ "$(grep -c 'Arus kembali masuk .*2500 mA' "$tmp/trace")" = 1 ] || bad recovery
+    echo 1 > "$gate"; echo -450000 > "$bat/current_now"; SECONDS=2150; evaluate
+    echo 58 > "$bat/capacity"; SECONDS=2250; evaluate; [ ! -e "$run/charge_warn" ] || bad otherPause
+    (
+        cmd() { case "$*" in *protection_level) echo 90 ;; *protection) echo 1 ;; *) return 1 ;; esac; }
+        echo 0 > "$gate"; echo 90 > "$bat/capacity"; SECONDS=2300; chargeSample
+        SECONDS=2330; chargeSample; echo 89 > "$bat/capacity"; SECONDS=2360; chargeSample
+        [ ! -e "$run/charge_warn" ] || bad atLimit
+        SECONDS=2390; chargeSample; SECONDS=2420; chargeSample
+        echo 88 > "$bat/capacity"; SECONDS=2450; chargeSample
+        [ -s "$run/charge_warn" ] || bad belowLimit
+        chargeReset test
+    ) || exit 1
+    echo 0 > "$gate"; echo 15 > "$bat/capacity"; : > "$calls"
+    echo on > "$reservePref"; echo 0 > "$tmp/saver"
+    cmd() { echo "$*" >> "$calls"; echo 1 > "$tmp/saver"; }
+    global() { case "$1" in low_power) cat "$tmp/saver" ;; transsion_game_mode) echo "$game" ;; *) echo 0 ;; esac; }
+    evaluate; echo 0 > "$online"; game=1; SECONDS=2300; evaluate; [ ! -s "$calls" ] || bad playing
+    game=0; evaluate; echo 0 > "$tmp/saver"; SECONDS=2350; evaluate
+    [ "$(cat "$calls")" = 'power set-mode 1' ] || bad repeated
+    echo 25 > "$bat/capacity"; SECONDS=2400; evaluate; [ ! -e "$run/reserve" ] || bad cycle
+    rm "$reservePref"
+) || exit 1
 # Between settings events no Android command runs, and a recognised game is
 # enough without XArena's own game mode.
 good; sw=1; game=0; evaluate; game=1; evaluate; [ -n "$owner" ] || bad 27

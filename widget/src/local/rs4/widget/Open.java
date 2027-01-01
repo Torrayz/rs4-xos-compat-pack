@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.widget.Toast;
 import java.io.File;
+import java.lang.ref.WeakReference;
 
 /**
  * The icon in the app list: opens the dashboard of the module. With "pin" it offers
@@ -21,6 +22,16 @@ public final class Open extends Activity implements Runnable {
     private final Handler later = new Handler();
     private File asked;
     private int looks;
+    private boolean accepted;
+    private static WeakReference<Open> waiting = new WeakReference<>(null);
+
+    static void failed(String ticket) {
+        Open screen = waiting.get();
+        if (screen == null || screen.asked == null || !screen.asked.getName().equals(ticket)
+                || screen.isFinishing() || !screen.hasWindowFocus()) return;
+        screen.later.removeCallbacks(screen);
+        screen.showLog();
+    }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -39,6 +50,7 @@ public final class Open extends Activity implements Runnable {
             showLog();
             return;
         }
+        waiting = new WeakReference<>(this);
         later.postDelayed(this, LOOK);
     }
 
@@ -56,7 +68,17 @@ public final class Open extends Activity implements Runnable {
 
     /** The module takes the note away as soon as it has read it. */
     @Override public void run() {
-        if (!asked.exists()) finish();
+        // The worker taking the note only acknowledges delivery. If the manager
+        // really opened we will have lost the foreground before this check.
+        if (!asked.exists()) {
+            if (!accepted) {
+                accepted = true;
+                later.postDelayed(this, 1800);
+            } else if (hasWindowFocus()) {
+                Journal.add(this, "E", "Permintaan diterima, tetapi dashboard tidak muncul. Periksa manager.");
+                showLog();
+            } else finish();
+        }
         else if (++looks < PATIENCE) later.postDelayed(this, LOOK);
         else {
             asked.delete();
@@ -65,7 +87,16 @@ public final class Open extends Activity implements Runnable {
         }
     }
 
+    @Override protected void onStop() {
+        super.onStop();
+        if (asked != null) {
+            later.removeCallbacks(this);
+            finish();
+        }
+    }
+
     private void showLog() {
+        if (waiting.get() == this) waiting.clear();
         final String text = Journal.display(this);
         AlertDialog sheet = new AlertDialog.Builder(this).setTitle(R.string.log).setMessage(text)
                 .setPositiveButton("Tutup", null)
@@ -81,6 +112,7 @@ public final class Open extends Activity implements Runnable {
     }
 
     @Override protected void onDestroy() {
+        if (waiting.get() == this) waiting.clear();
         later.removeCallbacksAndMessages(null);
         super.onDestroy();
     }

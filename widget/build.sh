@@ -5,8 +5,8 @@
 # those packages. "test DIR" also puts the drawing code into DIR for the gallery.
 #
 # Android only accepts an update that is signed with the same key, so the key is
-# made once and kept outside the repository. Another key also works: phones then
-# have to remove the old app first, which module/widget.sh does by itself.
+# made once and kept outside the repository. The updater keeps the old app
+# when the signatures do not match.
 set -euo pipefail
 cd "$(dirname "$0")"
 tools=${TOOLS_PREFIX:-${PREFIX:?Run in Termux}}

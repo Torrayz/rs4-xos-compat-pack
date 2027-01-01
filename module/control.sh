@@ -17,8 +17,14 @@ ct_save() {
 }
 ct_get() { cmd settings --user 0 get "$1" "$2" </dev/null 2>/dev/null; }
 ct_put() {
-    cmd settings --user 0 put "$1" "$2" "$3" </dev/null >/dev/null 2>&1
-    [ "$(ct_get "$1" "$2")" = "$3" ]
+    local value rc=0
+    cmd settings --user 0 put "$1" "$2" "$3" </dev/null >/dev/null 2>&1 || rc=$?
+    value=$(ct_get "$1" "$2") || value=
+    if [ "$rc" != 0 ]; then detail="Perintah Android gagal (kode $rc)."
+    elif [ "$value" = "$3" ]; then return 0
+    elif [ -z "$value" ] || [ "$value" = null ]; then detail="Nilai tidak terbaca setelah disimpan."
+    else detail="Nilai yang dibaca kembali berbeda."; fi
+    return 1
 }
 ct_switch() { case "$1" in on|off) ;; *) ct_fail "Pilihan tidak dikenal." ;; esac; }
 # A plain package name, nothing a shell or an option parser could misread.
@@ -63,7 +69,7 @@ ct_dns() {
 }
 
 ct_set() {
-    local key done=0
+    local key done=0 detail="Perubahan belum terkonfirmasi." result=
     case "$1" in
         refresh)
             case "$2" in 10000|60|90|120) ;; *) ct_fail "Pilihan tidak dikenal." ;; esac
@@ -93,13 +99,16 @@ ct_set() {
             cmd power set-mode "$key" </dev/null >/dev/null 2>&1
             [ "$(ct_get global low_power)" != "$key" ] || done=1
             if [ "$2" = on ]; then say="Penghemat baterai menyala"; else say="Penghemat baterai mati"; fi ;;
+        reserve)
+            ct_switch "$2"
+            ct_save reserve "$2" && done=1
+            if [ "$2" = on ]; then say="Otomatis hemat di 15%"; else say="Hemat otomatis dimatikan"; fi ;;
         quiet)
             ct_switch "$2"
             if [ "$2" = on ]; then key=priority; else key=off; fi
             cmd notification set_dnd "$key" </dev/null >/dev/null 2>&1
             # A choice made here is the user's own: the end of a game keeps it.
-            rm -f "$pl_set/undo.quiet"
-            case "$2$(ct_get global zen_mode)" in on[1-3]|off0) done=1 ;; esac
+            case "$2$(ct_get global zen_mode)" in on[1-3]|off0) done=1; rm -f "$pl_set/undo.quiet" ;; esac
             if [ "$2" = on ]; then say="Jangan ganggu menyala"; else say="Jangan ganggu mati"; fi ;;
         scan)
             ct_switch "$2"
@@ -111,7 +120,8 @@ ct_set() {
             ct_switch "$2"
             if [ "$2" = on ]; then key=1; else key=0; fi
             ct_put global game_bypass_charging "$key" && done=1
-            if [ "$2" = on ]; then say="Bypass aktif saat main dan dicas"; else say="Bypass dimatikan"; fi ;;
+            if [ "$2" = on ]; then say="Sakelar bypass XArena ON"; else say="Sakelar bypass XArena OFF"; fi
+            result="$say (terbaca kembali)" ;;
         dns)
             case "$2" in auto|off|adguard|cloudflare|google) ;; *) ct_fail "Pilihan tidak dikenal." ;; esac
             ct_dns "$2" && done=1
@@ -129,8 +139,9 @@ ct_set() {
             ct_switch "$2"
             case "$1" in fastwifi) key=wifi ;; silent) key=quiet ;; *) key=data ;; esac
             ct_save "$key" "$2" && done=1
-            if [ -s "$pl_run/game" ]; then
-                case "$key" in wifi) wifi_fast "$2" ;; quiet) quiet_set "$2" ;; *) data_first "$2" ;; esac
+            if [ "$done" = 1 ] && [ -s "$pl_run/game" ]; then
+                case "$key" in wifi) wifi_fast "$2" ;; quiet) quiet_set "$2" ;; *) data_first "$2" ;; esac ||
+                    ct_fail "$1: $2 tersimpan, tetapi gagal diterapkan ke sesi ini."
             fi
             if [ "$2" = on ]; then say="Berlaku otomatis tiap main"; else say="Tidak lagi diatur saat main"; fi ;;
         lock)
@@ -150,8 +161,12 @@ ct_set() {
             if [ "$2" = on ]; then say="Telapak di sisi layar diabaikan"; else say="Sentuhan kembali seperti bawaan"; fi ;;
         *) ct_fail "Kontrol tidak dikenal." ;;
     esac
-    [ "$done" = 1 ] || ct_fail "Belum berhasil diterapkan. Sistem menolak perubahan ini."
-    rs_log I RS4Control "$1: $2"
+    [ "$done" = 1 ] || ct_fail "$1: $2 gagal. $detail"
+    # A saved preference is not proof of a change to a running game.
+    case "$1" in
+        color|swap|io|fastwifi|silent|firstdata|lock|touch|grip) result="Pilihan $1: $2 tersimpan" ;;
+    esac
+    rs_log S RS4Control "${result:-$say}"
     echo "$say"
 }
 
@@ -186,6 +201,7 @@ ct_status() {
     pl_pref wifi on; echo "Wi-Fi main: $pref"
     pl_pref quiet off; echo "Senyap main: $pref"
     pl_pref data off; echo "Data main: $pref"
+    pl_pref reserve off; echo "Hemat otomatis: $pref"
     touch_pref; echo "Respons sentuhan: $pref"
     hud_pref lock 1; if [ "$pref" = 0 ]; then echo "Kunci panel: off"; else echo "Kunci panel: on"; fi
     if [ ! -e "$pl_proc/tp_rotate" ]; then echo "Anti salah sentuh: none"
@@ -251,11 +267,11 @@ ct_hud() {
             if [ "$1" = on ]; then one=1; else one=0; fi
             ct_hud_save on "$one" || ct_fail "Pilihan tidak tersimpan."
             ct_hud_follow
-            rs_event I Kontrol "Overlay: $1"
+            rs_event S Kontrol "Pilihan overlay: $1 tersimpan"
             if [ "$1" = off ]; then echo "Overlay dimatikan"
             elif [ -s "$pl_run/game" ]; then echo "Overlay tampil"
             else echo "Overlay muncul saat game berikutnya dibuka"; fi ;;
-        set) ct_hud_set "${2:-}" "${3:-}" || ct_fail "Setelan overlay tidak dikenal."; echo "Tersimpan" ;;
+        set) ct_hud_set "${2:-}" "${3:-}" || ct_fail "Setelan overlay tidak tersimpan."; rs_event S Kontrol "Overlay: $2 tersimpan"; echo "Tersimpan" ;;
         demo)
             [ ! -s "$pl_run/game" ] || ct_fail "Overlay sudah tampil di dalam game."
             hud_start demo 30 "Uji coba" || ct_fail "Overlay tidak bisa dimulai."
@@ -295,32 +311,43 @@ ct_play() {
 # ---- tasks
 
 ct_clean() {
-    local app count=0 before
+    local app count=0 refused=0 before
     free_mb
     before=$mb
     for app in $(idle_apps); do
-        cmd activity kill --user 0 "$app" </dev/null >/dev/null 2>&1 && count=$((count+1))
+        if cmd activity kill --user 0 "$app" </dev/null >/dev/null 2>&1; then count=$((count+1))
+        else refused=$((refused+1)); fi
     done
-    [ "$count" -gt 0 ] || { echo "Tidak ada aplikasi menganggur"; return 0; }
+    if [ "$count" = 0 ]; then
+        [ "$refused" = 0 ] || ct_fail "Tutup aplikasi latar: $refused permintaan ditolak."
+        rs_event I Kontrol "Tidak ada aplikasi menganggur"
+        echo "Tidak ada aplikasi menganggur"; return 0
+    fi
     sleep 1
     free_mb
+    if [ "$refused" = 0 ]; then rs_event I Kontrol "Tutup aplikasi latar: $count permintaan diterima. RAM $before → $mb MB."
+    else rs_event W Kontrol "Tutup aplikasi latar: $count diterima, $refused ditolak. RAM $before → $mb MB."; fi
     if [ "$mb" -gt "$before" ]; then echo "$count ditutup • RAM +$((mb-before)) MB"; else echo "$count aplikasi ditutup"; fi
 }
 ct_do() {
-    local before after
-    case "$1" in clean|cache|trim|prepare) rs_event I Kontrol "Permintaan: $1" ;; esac
+    local before after result
     case "$1" in
         clean) ct_clean ;;
         cache)
             before=$(df -k /data | awk 'END {print $4}')
             # Asks for more room than there is, so every app cache goes.
-            cmd package trim-caches 999999999999999 </dev/null >/dev/null 2>&1
+            cmd package trim-caches 999999999999999 </dev/null >/dev/null 2>&1 || ct_fail "Pembersihan cache gagal (kode $?)."
             after=$(df -k /data | awk 'END {print $4}')
-            echo "$before $after" | awk '{d=($2-$1)/1024; if (d<1) print "Cache sudah bersih"; else if (d<1024) printf "%d MB dibebaskan\n", d; else {s=sprintf("%.1f GB dibebaskan", d/1024); sub(/\./, ",", s); print s}}' ;;
+            case "$before:$after" in :*|*:|*[!0-9:]*) ct_fail "Cache: perubahan ruang kosong tidak terukur." ;; esac
+            result=$(echo "$before $after" | awk '{d=($2-$1)/1024; if (d<1) print "Ruang kosong tidak bertambah signifikan"; else if (d<1024) printf "%d MB dibebaskan\n", d; else {s=sprintf("%.1f GB dibebaskan", d/1024); sub(/\./, ",", s); print s}}')
+            rs_event I Kontrol "Pembersihan cache selesai: $result"
+            echo "$result" ;;
         trim)
             sm fstrim </dev/null >/dev/null 2>&1 || ct_fail "TRIM tidak bisa dimulai."
+            rs_event I Kontrol "Permintaan TRIM diterima Android. Hasil akhir belum tersedia."
             echo "TRIM berjalan di latar" ;;
         prepare)
+            rs_event I Kontrol "Penyiapan aplikasi diminta. Menunggu hasil Android."
             setsid /system/bin/sh "$dir/appcode.sh" now </dev/null >/dev/null 2>&1 &
             echo "Aplikasi disiapkan di latar, bisa beberapa menit" ;;
         *) exit 2 ;;
@@ -331,7 +358,8 @@ ct_stop() {
     ct_name "$1" || ct_fail "Nama aplikasi tidak dikenal."
     case "$1" in com.resukisu.*|me.weishu.kernelsu) ct_fail "Aplikasi ini dipakai untuk membuka halaman ini." ;; esac
     case "$(cmd package path --user 0 "$1" </dev/null 2>/dev/null)" in package:/data/app/*) ;; *) ct_fail "Aplikasi sistem tidak dihentikan." ;; esac
-    cmd activity force-stop --user 0 "$1" </dev/null >/dev/null 2>&1 || ct_fail "Belum berhasil dihentikan."
+    cmd activity force-stop --user 0 "$1" </dev/null >/dev/null 2>&1 || ct_fail "Perintah berhenti paksa gagal (kode $?)."
+    rs_event I Kontrol "Permintaan berhenti paksa diterima Android"
     echo "Dihentikan sampai dibuka lagi"
 }
 ct_power() {
@@ -350,7 +378,11 @@ ct_power() {
 
 # Only games. Android refuses this for any other app by itself, and keeps it per
 # package: nothing here touches the screen, the launcher or an app next to it.
-ct_is_game() { case "$(cmd game list-modes "$1" </dev/null 2>/dev/null)" in *'available game modes'*custom*) return 0 ;; esac; return 1; }
+ct_is_game() {
+    modes=$(cmd game list-modes "$1" </dev/null 2>/dev/null) || return 1
+    case "$modes" in *'available game modes'*custom*) return 0 ;; esac
+    return 1
+}
 # Whom to put back to full resolution when the pack is removed, see uninstall.sh.
 ct_scaled() {
     mkdir -p "$pl_set" || return 1
@@ -360,7 +392,7 @@ ct_scaled() {
 # The size of the screen, then "package percent supported" for every installed
 # game listed in XArena or played before. Percent is 100 without an override.
 ct_games() {
-    local app scale installed nl='
+    local app scale installed modes nl='
 '
     installed=$nl$(cmd package list packages --user 0 </dev/null 2>/dev/null)$nl
     cmd window size </dev/null 2>/dev/null | sed -n 's/^Physical size: /Layar asli: /p; s/^Override size: /Layar diubah: /p'
@@ -369,25 +401,42 @@ ct_games() {
         sed -n 's/^M|[0-9]*|\([a-zA-Z][a-zA-Z0-9_]*\.[a-zA-Z0-9_.]*\)|.*/\1/p' /data/adb/rs4-compat-history/[0-9]* 2>/dev/null
     } | sort -u | while read -r app; do
         case "$installed" in *"${nl}package:$app$nl"*) ;; *) continue ;; esac
-        game_scale "$app"
-        if ct_is_game "$app"; then echo "Game: $app $scale 1"; else echo "Game: $app $scale 0"; fi
+        if ct_is_game "$app"; then
+            game_scale "$app" "$modes" || scale=0
+            echo "Game: $app $scale 1"
+            echo "Profil: $app $gameMode $stored"
+        else echo "Game: $app 0 0"; fi
     done
 }
 ct_scale() {
-    local scale
+    local scale modes old oldMode saved previous record expected
     ct_name "$1" || ct_fail "Nama game tidak dikenal."
     case "$2" in 100|90|80|70|60) ;; *) ct_fail "Pilihan tidak dikenal." ;; esac
     ct_is_game "$1" || ct_fail "Resolusi hanya untuk game. Aplikasi biasa tidak diubah."
-    if [ "$2" = 100 ]; then cmd game reset "$1" </dev/null >/dev/null 2>&1
-    else ct_scaled "$1" "$2" && cmd game set --downscale "0.${2%0}" "$1" </dev/null >/dev/null 2>&1; fi
-    game_scale "$1"
-    [ "$scale" = "$2" ] || ct_fail "Android menolak setelan ini untuk game tersebut."
-    rs_event I Kontrol "Resolusi $1: $scale%"
+    game_scale "$1" "$modes" && [ "$stored" != 0 ] || ct_fail "Profil game belum terbaca. Coba lagi."
+    old=$stored oldMode=$gameMode record="scale.$1"
+    if [ -s "$pl_set/$record" ]; then
+        read -r previous saved expected < "$pl_set/$record"
+        if [ "$gameMode" = custom ] && [ "$expected" = "$stored" ]; then old=$saved oldMode=$previous; fi
+    fi
     if [ "$2" = 100 ]; then
-        ct_scaled "$1" 100
-        echo "Resolusi penuh. Buka ulang gamenya"
+        cmd game set --downscale disable "$1" </dev/null >/dev/null 2>&1 || ct_fail "Android menolak reset skala."
     else
-        echo "Resolusi $2% untuk game ini saja. Buka ulang gamenya"
+        cmd game set --downscale "0.${2%0}" "$1" </dev/null >/dev/null 2>&1 || ct_fail "Android menolak skala game."
+    fi
+    game_scale "$1" || ct_fail "Profil setelah penyimpanan belum terkonfirmasi. Perbarui halaman."
+    [ "$stored" = "$2" ] || ct_fail "Android tidak menyimpan skala yang diminta."
+    [ "$scale" = "$2" ] || ct_fail "Tersimpan $2%, tetapi profil $gameMode terpilih. Periksa mode game Android."
+    if [ "$2" = 100 ]; then
+        ct_scaled "$1" 100 || ct_fail "Skala direset, catatan pemulihan gagal diperbarui."
+        rm -f "$pl_set/$record"
+        rs_event S Kontrol "Reset skala $1 terkonfirmasi. Ukuran render belum diukur."
+        echo "Skala direset. Buka ulang gamenya"
+    else
+        [ "$gameMode" = custom ] || ct_fail "Skala disimpan, profil khusus belum terpilih."
+        ct_save "$record" "$oldMode $old $2" && ct_scaled "$1" "$2" || ct_fail "Catatan pemulihan skala gagal disimpan."
+        rs_event S Kontrol "Profil khusus $1 terpilih, skala $scale%. Ukuran render belum diukur."
+        echo "Skala Android $2%. Buka ulang gamenya"
     fi
 }
 

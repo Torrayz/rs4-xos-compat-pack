@@ -6,7 +6,19 @@ set=/data/adb/rs4-compat-settings
 # A small job waits for that: games back to their full resolution, anything that a
 # game which was cut off had switched on, and the app of the widget.
 games=
-if [ -s "$set/scaled" ]; then games=$(tr '\n' ' ' < "$set/scaled"); fi
+if [ -s "$set/scaled" ]; then
+    while read -r pkg; do
+        case "$pkg" in ''|*[!a-zA-Z0-9_.]*) continue ;; esac
+        # Older versions recorded even failed requests. A package name alone
+        # isn't proof that the current setting belongs to us.
+        [ -s "$set/scale.$pkg" ] || continue
+        read -r mode saved expected < "$set/scale.$pkg" || continue
+        case "$mode" in standard|custom|performance|battery) ;; *) continue ;; esac
+        case "$saved" in 100|[3-8][05]|90) ;; *) continue ;; esac
+        case "$expected" in [6-9]0) ;; *) continue ;; esac
+        games="$games $pkg:$mode:$saved:$expected"
+    done < "$set/scaled"
+fi
 data=
 [ ! -e "$set/undo.data" ] || data=1
 quiet=
@@ -24,7 +36,14 @@ if [ -n "$games$data$quiet$widget" ]; then
             sleep 4
         done
         sleep 10
-        for game in $1; do cmd game reset "$game" </dev/null; done
+        for row in $1; do
+            game=${row%%:*}; row=${row#*:}; mode=${row%%:*}; row=${row#*:}
+            saved=${row%:*}; expected=${row##*:}
+            case "$(cmd game list-modes "$game" </dev/null)" in *"current mode: custom,"*) ;; *) continue ;; esac
+            case "$(cmd game list-configs "$game" </dev/null)" in *"Game Mode:4,Scaling:0.${expected%0},"*) ;; *) continue ;; esac
+            if [ "$saved" = 100 ]; then value=disable; else value=0.${saved%0}; fi
+            cmd game set --downscale "$value" "$game" </dev/null && cmd game mode "$mode" "$game" </dev/null
+        done
         [ -z "$2" ] || cmd netpolicy set restrict-background false </dev/null
         [ -z "$3" ] || [ "$(cmd settings --user 0 get global zen_mode </dev/null)" != 1 ] || cmd notification set_dnd off </dev/null
         [ -z "$4" ] || cmd package uninstall --user 0 local.rs4.widget </dev/null

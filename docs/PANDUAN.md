@@ -9,6 +9,36 @@ samping. Semua pilihan langsung berlaku kecuali ditulis lain.
 2. **Gaming → Coba di layar**: overlay tampil 30 detik. Geser, ketuk, dan dorong ke tepi supaya hafal gerakannya.
 3. Buka game dari ikon biasa. Mode performanya mengikuti XArena.
 
+## Asisten RS4
+
+Ketuk **?** di kanan judul untuk membaca fungsi, pilihan dan pengaruhnya pada HP. Bantuan tersedia tanpa internet.
+Di **Beranda → RS4 Doctor**, pilih satu pemeriksaan. Tekan panah untuk mengambil sampel baru.
+
+<details><summary>Contoh pemeriksaan RS4 Doctor (data simulasi)</summary>
+
+<p align="center">
+  <img src="preview/doctor.webp" alt="Hasil pemeriksaan kondisi HP" width="320">
+</p>
+
+</details>
+
+- **Kondisi**: suhu chip, papan dan baterai, arus bersih, RAM, ruang penyimpanan dan layanan. Jika daya turun
+  selama sedikitnya semenit saat dicas tanpa jeda, kurangi beban lalu periksa suhu dan kabel. Satu angka arus negatif
+  belum membuktikan kerusakan. Saat batas cas tercapai atau bypass aktif, pengisian bisa berhenti secara normal.
+  Saat mengisi, cek mode cas dan tegangan adaptor. **Hiper** di animasi pengisian XOS adalah pilihan paling cepat.
+  Daya sebenarnya mengikuti suhu, persentase baterai, adaptor, kabel, dan pemakaian HP.
+- **SIM**: lihat jalur internet, kekuatan sinyal dan layanan suara kedua kartu. Jika IMS suara belum terdaftar,
+  jaringan otomatis memberi kesempatan telepon beralih ke 2G. Jalur IMS terpisah bukan bukti potong pulsa.
+- **Tidur**: bagian waktu layar mati saat CPU tertidur, dari statistik baterai Android. Angka ini menggabungkan
+  beberapa sesi, bukan pengukuran satu malam. Untuk satu periode, pakai **Monitor → Sesi baterai**.
+- **Game**: cari pola FPS, suhu dan ping dari maksimal lima match dengan game dan target sama, minimal tiga menit.
+
+## Otomasi
+
+Keduanya di **Kontrol → Otomasi**, awalnya mati. **Hemat di 15%** meminta penghemat daya Android sekali saat daya
+rendah, di luar game dan tanpa charger. Jika kamu mematikannya, baru dicoba lagi setelah daya naik di atas 15%.
+**Tema malam RS4** memakai gelap saat RS4 dibuka pukul 19.00 sampai sebelum 06.00. Mode Hitam tetap Hitam.
+
 ## Respons sentuhan
 
 Buka **Gaming → Respons sentuhan**. Kalau respons sekarang sudah pas, biarkan **Otomatis**.
@@ -30,6 +60,15 @@ menunjukkan permintaan waktu bangun CPU, bukan waktu dari sentuhan sampai gambar
 2. Pilih **Masalah** untuk melihat peringatan dan kegagalan. **Modul** mencakup WebUI. **APK RS4** hanya menampilkan
    kejadian aplikasi. Ketuk tombol perbarui untuk memuat kejadian terbaru.
 3. Ketuk **Salin tampilan** untuk menyalin hasil filter. Saat melaporkan bug, sertakan apa yang kamu lakukan dan waktunya.
+
+Pilih **Semua** untuk melihat apakah masalah sudah pulih. **Info** bisa berarti perintah baru dikirim.
+**Berhasil** berlaku untuk langkah yang tertulis. **Peringatan** menjelaskan gangguan atau tindakan pengaman,
+sedangkan **Gagal** menunjukkan langkah yang gagal atau tidak bisa diverifikasi.
+
+Contohnya, **sakelar XArena ON** berarti pilihan tersimpan. Saat game dan charger aktif, RS4 memeriksa apakah
+driver menerima jeda, lalu memeriksa arus baterai. **Sakelar OFF** dan **charger tidak terhubung** adalah kondisi
+normal. Jika pengaman melepas jeda, satu pesan memuat pemicu dan hasilnya. Untuk SmartPanel, cek catatan berikutnya
+yang menunjukkan apakah beban CPU turun. Saat mengirim laporan, salin **Semua** agar hasilnya ikut terbaca.
 
 Jika dashboard sulit dibuka, tekan lama ikon RS4 → **Log APK RS4** di launcher yang mendukung pintasan. Aplikasi juga
 menawarkan catatannya saat modul tidak menjawab. Log disimpan di HP. **Hapus semua** berlaku untuk semua filter,
@@ -120,7 +159,9 @@ kembalikan saja. Kalau match-nya masih sedikit, kartu ini mengatakannya.
 
 ## Resolusi game
 
-Game digambar lebih kecil lalu dibesarkan ke layar penuh. GPU lebih ringan, gambar sedikit lebih lembut.
+Jika game mengikuti skala Android, gambar dibuat lebih kecil lalu diperbesar ke layar penuh. GPU bisa lebih ringan,
+gambar sedikit lebih lembut. **Standar** berarti skala khusus tidak terpilih, meski Android masih menyimpan misalnya 80%.
+RS4 menampilkan profil Android; ukuran gambar di dalam game belum diukur.
 
 - Hanya untuk game, dan hanya game yang kamu pilih. Layar HP dan aplikasi lain tetap 720 × 1612.
 - Berlaku setelah gamenya ditutup dan dibuka lagi.
@@ -138,14 +179,44 @@ Game digambar lebih kecil lalu dibesarkan ke layar penuh. GPU lebih ringan, gamb
 | Jangan ganggu | Mati | Telepon dan alarm mengikuti aturan prioritasmu |
 | Anti salah sentuh | Mati | Lihat penjelasan di atas |
 | Longgarkan batas panas | Nyala | Lihat tabel di bawah |
+| Performa XOS untuk MLBB | Mati | Khusus Mobile Legends. Restart HP setelah mengubah pilihan |
 | Tutup aplikasi latar | Nyala | Sekali di awal main, hanya yang benar-benar menganggur |
 | Voice changer lebih cepat | Nyala | Jeda suara turun sekitar 0,1 detik |
 
-| Mode XArena | CPU | Batas panas papan | Pengaman |
+| Mode XArena | CPU | Profil MediaTek | Pengaman |
 | --- | --- | --- | --- |
 | Hemat Daya | Governor harian | Bawaan | Bawaan |
 | Seimbang | Governor harian | Versi lite | Mundur di papan 55 °C atau baterai 46 °C |
-| Performa | Kecepatan tertinggi | Dilonggarkan | Mundur di papan 58 °C atau baterai 48 °C |
+| Performa | Bisa meminta kecepatan tertinggi | Performa RS4 | Mundur di papan 58 °C atau baterai 48 °C |
+
+**Saat XOS atau kernel membatasi karena panas**, RS4 melepas dorongan CPU dan GPU. Setelah sinyal reda
+selama lima detik, bantuan bisa kembali jika FPS kurang. XOS menentukan kapan layar boleh naik lagi.
+Sakelar **Longgarkan batas panas** mengatur profil MediaTek yang menaikkan target minimum chip, ambang
+papan dan beberapa peringatan suhu bodi Android. Mematikannya mengembalikan profil vendor.
+
+**Performa XOS untuk MLBB** adalah pilihan terpisah. Saat XOS membaca mode Performa, aturan ini meminta
+pembatasan layar pada suhu papan 54 °C, dibandingkan 52 °C di aturan game umum. Pengaturan CPU juga berbeda.
+HP bisa lebih panas dan lebih boros. Ini bukan batas suhu baterai atau jaminan 120 FPS.
+
+1. Nyalakan sakelar di **Gaming → Otomatis saat main**, lalu restart HP.
+2. Di **Gaming → Mesin gaming**, cek **Aturan MLBB dimuat XOS**. Jika masih tertulis *Game umum 52 °C*,
+   XOS belum memuat perubahan. *Belum terverifikasi* berarti datanya tidak lengkap.
+3. Dengan **Performa** tersimpan di XArena, buka MLBB layar penuh selama sekitar satu menit tanpa mengganti mode.
+   Jika XOS masih membaca mode 0, RS4 bisa meminta pembacaan ulang sekali dalam sesi itu. Fitur baca ulang
+   memerlukan APK RS4 1.2.3 atau lebih baru dari [Widget beranda](#widget-beranda). Tidak perlu membuka
+   aplikasi saat main. Jika APK tidak terpasang, pemetaan tetap ada tetapi tidak ada permintaan baca ulang.
+   Di **Log diagnostik → Modul**, cari `scene_game_performance_mode` bersama `depan=game`, `mode=2`
+   dan `multi=false`. Itulah bukti profil Performa terpilih. Mode lain memakai aturan game umum.
+4. Untuk mengembalikan pilihan asli, matikan sakelar **Performa XOS untuk MLBB** dan restart HP lagi.
+
+**Main sambil mengisi:** setelah tiga sampel mendekati target, CPU boleh kembali mengikuti beban.
+RS4 juga menunda penyiapan aplikasi otomatis saat cas deras atau papan sudah hangat. Pilihan mode cas,
+batas pengisian, sakelar bypass dan proteksi arus serta suhu tetap milik sistem dan pengguna.
+
+**Riwayat match → Target dan batas panas** membedakan sinyal XOS dari pembatasan CPU/GPU. Misalnya,
+60 dari target 60 tetap dihitung dekat target. Karena itu periksa juga berapa kali target turun dari
+90 FPS atau lebih ke 60 FPS atau kurang. Angka ini bisa ikut menghitung lobi. Lihat **Log diagnostik →
+Modul** untuk mode layar dan aturan TranUSF yang terbaca pada saat perubahan.
 
 ## Kontrol
 

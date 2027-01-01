@@ -8,8 +8,10 @@ trap 'rm -rf "$tmp"' EXIT
 . ./module/turbo.sh
 mkdir -p "$tmp/run" "$tmp/k" "$tmp/power/battery" "$tmp/power/charger"
 tb_power=$tmp/power; echo 60 > "$tb_power/battery/capacity"; echo -500000 > "$tb_power/battery/current_now"; echo 0 > "$tb_power/charger/online"
+tb_gate=$tmp/gate; echo 0 > "$tb_gate"
+tb_mlbb=$tmp/mlbb
 # These two live in play.sh and ask Android and the network.
-fixed=100; game_scale() { scale=$fixed; }; net_now() { net=wifi; }
+fixed=100; game_scale() { scale=$fixed; gameMode=custom; }; net_now() { net=wifi; }
 tb_run=$tmp/run tb_dir=$tmp tb_client=$tmp/client tb_lat=$tmp/latency tb_pref=$tmp/pref
 tb_bat=$tmp/batt tb_board=$tmp/board tb_kernel=$tmp/k tb_frames=$tmp/fps tb_gpu=$tmp/gpu tb_hist=$tmp/hist tb_vm=$tmp/vm tb_groups=$tmp/groups tb_bg=$tmp/bg tb_clean=$tmp/clean tb_mem=$tmp/mem tb_voice=$tmp/voice
 # The audio server: one value, answered in the hex-dump layout of "service call".
@@ -45,7 +47,10 @@ pidof() { echo 70; }
 load() { echo "cpu $1 0 0 $2 0 0 0 0 0" > "$tb_proc/stat"; echo "$3 0" > "$tb_proc/uptime"; mkdir -p "$tb_proc/70"; echo "70 (a b) S 1 1 0 0 0 0 0 0 0 0 $4 0 0 0" > "$tb_proc/70/stat"; }
 healthy=1
 protections_active() { [ "$healthy" = 1 ]; }
-cpu_state=idle current_render=77 title=com.mobile.legends label=Performa
+cpu_state=idle current_render=77 title=com.mobile.legends label=Performa active=80
+foreground() { [ "$1" = 80 ]; }
+cpu_update() { :; }
+xos_limit() { echo 0; }
 temps() { echo "$1" > "$tb_board"; echo "$2" > "$tb_bat"; }
 vendor() { printf %s "$1" > "$tmp/.current_tp"; }
 is() { [ "$(<"$tmp/.current_tp")" = "$1" ] || { echo "Line $2: expected $1, got $(<"$tmp/.current_tp")"; exit 1; }; }
@@ -61,12 +66,15 @@ vendor thermal_policy_08.conf; turbo_begin
 (
     tb_lat=$tmp/no-device
     latency_set 150; latency_set 350
-    [ -z "$tb_us" ] && [ ! -e "$tb_lat" ] && [ "$(wc -l < "$tmp/issues")" = 1 ] || exit 1
+    [ -z "$tb_us" ] && [ ! -e "$tb_lat" ] && [ "$(grep -c '^W ' "$tmp/issues")" = 1 ] && ! grep -q '^S ' "$tmp/issues" || exit 1
     tb_lat=$tmp/latency; turbo_begin; latency_set 1050
     [ "$tb_us" = 1050 ] && [ "$(cat "$tb_lat")" = 0x0000041a ] || exit 1
+    latency_release; latency_set 1050
+    [ "$(grep -c '^S Sentuhan .*1050' "$tmp/issues")" = 1 ] || exit 1
     printf() { return 1; }
     latency_set 350; latency_set 150
-    [ -z "$tb_us" ] && [ "$(wc -l < "$tmp/issues")" = 2 ] && [ ! -e /proc/self/fd/4 ] || exit 1
+    [ -z "$tb_us" ] && [ "$(grep -c '^W ' "$tmp/issues")" = 2 ] && [ ! -e /proc/self/fd/4 ] || exit 1
+    [ "$(grep -c '^S ' "$tmp/issues")" = 1 ] || exit 1
 )
 turbo_update relaxed 350; is rs4_game.conf 1
 [ "$(tail -n 1 "$tb_lat")" = 0x0000015e ] || exit 1
@@ -114,9 +122,10 @@ is thermal.conf 21; clean; [ -z "$tb_us" ] || exit 1; turbo_update relaxed 350; 
 vendor other.conf; turbo_begin; turbo_update relaxed 350; is other.conf 23; clean; turbo_stop; is other.conf 24
 vendor thermal.conf; turbo_begin; turbo_update relaxed 350; vendor other.conf; turbo_update relaxed 350
 is other.conf 25; clean
-vendor thermal.conf; turbo_begin; i=0
+vendor thermal.conf; turbo_begin; i=0; n=$(calls)
 while [ $i -lt 25 ]; do turbo_update relaxed 350; vendor thermal_policy_02.conf; i=$((i+1)); done
 turbo_update relaxed 350; is thermal_policy_02.conf 26; clean; turbo_stop
+[ "$(calls)" = $((n+2)) ] || { echo 'Fighting PowerHAL'; exit 1; }
 # thermal_core stops answering, first on entry and then on exit.
 vendor thermal.conf; turbo_begin; : > "$tmp/deaf"; turbo_update relaxed 350; is thermal.conf 27; clean
 rm "$tmp/deaf"; turbo_begin; turbo_update relaxed 350; is rs4_game.conf 28
@@ -129,7 +138,7 @@ tb_ready=1; turbo_begin; turbo_update relaxed 350; session_pause; [ ! -e "$tb_ru
 st_name=; turbo_begin; echo 1 > "$tmp/k/is_cpu_limit"; temps 49300 421; i=0
 while [ $i -lt 60 ]; do turbo_update relaxed 350; st_next=0; i=$((i+1)); done
 turbo_stop; st_from=$((st_from-61)); session_pause; cat "$tb_run/last_session"
-grep -q 'FPS rata-rata 100, target rata-rata 120 • turun 100%.*papan maks. 49 °C • baterai maks. 42 °C • dibatasi panas 100%' "$tb_run/last_session"
+grep -q 'FPS rata-rata 100, target rata-rata 120 • turun 100%.*papan maks. 49 °C • baterai maks. 42 °C • batas kernel 60/60 • XOS 0/60' "$tb_run/last_session"
 # The long session cleaned exactly once, later sessions wait for the cooldown.
 [ "$(sort "$tmp/am" | tr '\n' ' ')" = 'activity kill --user 0 com.idle.app activity kill --user 0 com.unused.app ' ] || { cat "$tmp/am"; exit 1; }
 [ "$(<"$tb_run/last_clean")" = 'com.mobile.legends • 2 aplikasi • RAM tersedia 2000 → 2500 MB' ] || exit 1
@@ -164,9 +173,9 @@ rm -rf "$tb_hist"; frames_start; frames_read; st_id=100; st_ticks=60; st_from=$(
 [ "$(sed -n 2p "$tb_hist/100")" = 'P|120,120,42 90,90,42 90,90,42 90,90,42 90,90,42 90,90,42 120,120,42' ] || { cat "$tb_hist/100"; exit 1; }
 grep -q '^H|[0-9]*|[0-9]*|[0-9]*-[0-9]*:3 [0-9]*-[0-9]*:3$' "$tb_hist/100" || { cat "$tb_hist/100"; exit 1; }
 # The conditions of the session: resolution, network, battery, drain, choices, ping.
-[ "$(grep '^D|' "$tb_hist/100")" = 'D|100|wifi|60|60|0|500|open|on|0|0|0' ] || { cat "$tb_hist/100"; exit 1; }
+[ "$(grep '^D|' "$tb_hist/100")" = 'D|100|wifi|60|60|0|500|open|on|0|0|0|custom' ] || { cat "$tb_hist/100"; exit 1; }
 fixed=80; st_name=; turbo_begin; echo 40 > "$tb_power/battery/capacity"; echo -900000 > "$tb_power/battery/current_now"; one; echo 1 > "$tb_power/charger/online"; echo -90000 > "$tb_power/battery/current_now"; one; echo 0 > "$tb_power/charger/online"; echo 300000 > "$tb_power/battery/current_now"; one; echo -700000 > "$tb_power/battery/current_now"; one
-echo '35 95 210' > "$tb_run/ping"; echo stock > "$tb_pref"; [ "$(session_facts)" = 'D|80|wifi|60|40|25|800|stock|on|35|95|210' ] || { session_facts; exit 1; }
+echo '35 95 210' > "$tb_run/ping"; echo stock > "$tb_pref"; [ "$(session_facts)" = 'D|80|wifi|60|40|25|800|stock|on|35|95|210|custom' ] || { session_facts; exit 1; }
 echo open > "$tb_pref"; rm "$tb_run/ping"; turbo_stop; fixed=100; st_id=100
 printf '%s\n' '@30-60 8ms=3500 50ms=2 300ms=1' '@60-90 8ms=3600' '@90-121 8ms=3500 49ms=9' '@121-150 8ms=3000 1000ms=1' > "$tb_run/frames"
 [ "$(frames_spans)" = 'H|30|150|30-60:3 121-150:1' ] || { frames_spans; exit 1; }
@@ -207,6 +216,13 @@ temps 42000 390; echo open > "$tb_pref"; st_name=; vendor thermal.conf; frames 9
 frames 118; gpu 100 390000; one; one; one; floor 37 2
 frames 90; gpu 60 390000; one; one; floor 37 3
 gpu 99 600000; one; floor 11 4; [ -e "$tb_run/gpu" ] || exit 1
+healthy=0; tb_health=0; one; floor 37 protection; vmis 10 protection; bg 0-3 protection
+[ -z "$tb_us" ] && [ "$tb_state" = external ] || exit 1
+temps 62000 505; one; floor 37 hot; vmis 10 hot; bg 0-3 hot
+healthy=1; temps 42000 390; turbo_begin; one; floor 11 resumed
+vendor other.conf; turbo_update relaxed 350; floor 37 external; vmis 10 external; bg 0-3 external
+[ -z "$tb_us" ] || exit 1
+vendor thermal.conf; turbo_begin; one; floor 11 resumed2
 frames 119; gpu 95 857000; one; one; one; one; one; floor 11 5; one; floor 37 6; [ ! -e "$tb_run/gpu" ] || exit 1
 frames 90; gpu 99 600000; one; floor 11 7; frames 119; one; one; one; frames 100; one; frames 119; one; one; one; one; one; floor 11 8; one; floor 37 9
 frames 90; one; floor 11 10; temps 58000 390; one; floor 37 11; temps 42000 390; one; floor 11 12
@@ -241,4 +257,206 @@ panel_cores off; no "$B" 1; panel_cores on; yes "$F" 2; [ "$ld_panel$ld_up" = 70
 reset; pan /foreground 200; panel_cores on; no "$F" 5; no "$tb_run/panel" 6; pan /background 900; panel_cores on; pan /foreground 200; panel_cores off; no "$B" 7
 reset; pan /background 900; panel_cores on; pan /background 900; panel_cores off; no "$B" 8
 reset; panel_cores on; pan /foreground 900; printf 'com.other\0' > "$tb_proc/70/cmdline"; turbo_stop; no "$B" 9; no "$tb_run/panel" 10
-echo 'Turbo: apply, reapply, heat, sensors, exit, guard, opt-out, competitor and failure OK'
+# Exercise the real governor handoff, GPU floor, FPSGO and profile client
+# together. Only the nodes, time, Binder commands and foreground are fixtures.
+. ./module/cpu.sh
+cpu_root=$tmp/cpu cpu_run=$tb_run guard=$$
+for policy in policy0 policy6; do
+    base=$cpu_root/$policy
+    mkdir -p "$base/schedutil"
+    echo mtk-cpufreq-hw > "$base/scaling_driver"
+    echo 'performance schedutil' > "$base/scaling_available_governors"
+    echo schedutil > "$base/scaling_governor"
+    echo 1000 > "$base/schedutil/rate_limit_us"
+done
+enabled() { :; }
+protections_active() { :; }
+governor() {
+    [ "$(<"$cpu_root/policy0/scaling_governor")" = "$1" ] && [ "$(<"$cpu_root/policy6/scaling_governor")" = "$1" ] ||
+        { echo "Governor $2: $cpu_state, $tb_boost"; exit 1; }
+}
+flag=0
+xos_limit() { echo "$flag" >> "$tmp/checks"; [ "$flag" != fail ] && echo "$flag"; }
+timeout() { [ "$*" = '1 cmd display get-active-mode 0' ] && echo 'Mode ID: 1, Resolution: 720x1612, Refresh Rate: 60,00 Hz'; }
+dumpsys() {
+    case "$*" in
+        *thermal_engine*)
+            echo hit >> "$tmp/dumps"
+            printf '%s\n' 'Foreground package: com.private.example' 'Current Scene: scene_video_call' 'Last refresh rate: 1' 'Last CPU level: 17' ;;
+    esac
+}
+sample() {
+    SECONDS=$1
+    printf '77 0x1 Thread-9 %s %s 0\n88 0x2 Other 21 30 0\ndfps_ceiling:%s\n' "$2" "$3" "$4" > "$tb_frames"
+    one
+}
+st_name=; SECONDS=1000; temps 47000 390; vendor thermal_policy_08.conf
+echo 37 > "$tb_gpu/custom_boost_gpu_freq"; gpu 99 600000
+turbo_begin; fr_next=5000; sample 1000 91 120 120; governor performance first; floor 11 first
+n=$(calls); flag=1; sample 1005 59 60 60
+governor schedutil cap; floor 37 cap; is rs4_game.conf cap
+[ "$st_xos:$st_limited:$st_drops:$s_ceiling" = 1:0:1:60 ] && [ "$tb_us" = 150 ] || exit 1
+grep -q 'Layar 60,00 Hz .*scene_video_call · depan=lain .*refreshRate=1' "$tmp/issues"
+if grep -q 'com.private.example' "$tmp/issues"; then exit 1; fi
+sample 1010 60 60 60
+[ "$(wc -l < "$tmp/dumps")" = 1 ] && [ "$(calls)" = "$n" ] || exit 1
+# The flag flickers, and then a read fails. Neither is a confirmed release.
+tb_xos_due=0; flag=0; sample 1011 85 120 120; governor schedutil clearing
+tb_xos_due=0; flag=1; sample 1014 57 60 60; governor schedutil relimit
+tb_xos_due=0; flag=0; sample 1016 110 120 120
+flag=fail; sample 1021 90 120 120; governor schedutil missing; floor 37 missing
+[ "$st_unknown" = 1 ] && [ "$(calls)" = "$n" ] || exit 1
+vendor thermal_policy_08.conf; flag=0; sample 1026 90 120 120; is thermal_policy_08.conf takeover
+sample 1031 119 120 120; governor schedutil steady; is rs4_game.conf recovered
+sample 1036 90 120 120; governor performance demand; floor 11 demand
+# Kernel limits take effect even before the next five-second frame sample.
+echo 1 > "$tb_kernel/is_gpu_limit"; turbo_update relaxed 150
+governor schedutil kernel; floor 37 kernel
+echo 0 > "$tb_kernel/is_gpu_limit"; sample 1040 110 120 120; sample 1045 90 120 120
+governor performance cool; floor 11 cool
+temps 58000 420; turbo_update relaxed 150; governor schedutil hot; floor 37 hot
+temps 46000 390; sample 1050 90 120 120; governor performance normal
+cpu_restore; turbo_stop; st_ticks=60; session_pause
+grep -q '^T|60|1|3|1|2|120$' "$tb_hist/$st_id"
+# Opening at 60 is not heat. Only a simultaneous ceiling and target
+# reduction prompts coasting; a low target alone must not suppress help.
+st_name=; turbo_begin; fr_next=5000; sample 1100 60 60 60; governor performance lobby
+sample 1105 118 120 120; sample 1110 59 60 120; governor performance low
+sample 1115 120 120 120; sample 1120 60 60 60; governor schedutil ceiling
+[ "$st_xos:$st_limited:$st_drops" = 0:0:2 ] || exit 1
+sample 1125 80 120 120; governor performance climb
+# During actual charging, back off when comfortably on target, but
+# do not churn governors on a brief miss. XOS charge pauses are exempt.
+echo 1 > "$tb_power/charger/online"; echo 2600000 > "$tb_power/battery/current_now"; echo 1 > "$tb_gate"
+for t in 1160 1165 1170; do sample "$t" 119 120 120; done
+governor performance paused
+echo 0 > "$tb_gate"
+sample 1175 119 120 120; sample 1180 120 120 120; governor performance early
+sample 1185 119 120 120; governor schedutil charging; floor 37 charging
+sample 1190 90 120 120; governor performance deficit; floor 11 deficit
+for t in 1195 1200 1205; do sample "$t" 120 120 120; done
+governor performance cooldown
+cpu_restore; turbo_stop; clean; governor schedutil exit; floor 37 exit
+# A game resumed under a pre-existing XOS cap never pulses maximum.
+flag=1; st_name=; n=$(calls); turbo_begin; sample 1210 40 60 60
+governor schedutil resumed; floor 37 resumed; [ "$(calls)" = "$n" ] || exit 1
+shots=$(wc -l < "$tmp/dumps"); sample 1225 58 60 60; sample 1240 60 60 60
+[ "$(wc -l < "$tmp/dumps")" = $((shots+1)) ] || exit 1
+turbo_stop
+# A boot mapping is not a match-time observation. Confirm the selected
+# scene once after entering MLBB, without logging other foreground names.
+flag=0; st_name=; echo mounted > "$tb_mlbb"; SECONDS=1300
+shots=$(wc -l < "$tmp/dumps"); turbo_begin; sample 1300 119 120 120; sample 1304 118 120 120
+[ "$(wc -l < "$tmp/dumps")" = "$shots" ] || exit 1
+sample 1305 120 120 120; sample 1330 119 120 120
+[ "$(wc -l < "$tmp/dumps")" = $((shots+1)) ] || exit 1
+cpu_restore; turbo_stop
+title=com.other.game; turbo_begin; sample 1350 119 120 120
+[ "$(wc -l < "$tmp/dumps")" = $((shots+1)) ] || exit 1
+cpu_restore; turbo_stop
+
+# First login after boot: XArena says Performance but TranUSF was never
+# notified. Simulate the observer (the test never calls Android's settings).
+title=com.mobile.legends listed=1 panel=performance rs_dir=$tmp/opt rs_app=$tmp/apk
+mkdir "$rs_dir" "$rs_app"; echo on > "$rs_dir/mlbb"; echo installed > "$rs_dir/widget.sum"
+secure=2 global=1 fail=0 notices=0 visible=1
+mlbb_notify() { notices=$((notices+1)); mlbb_send "$1"; }
+echo '10001 com.mobile.legends 80 com.mobile.legends:UnityKillsMe' > "$tb_run/game"
+echo '3100000.12 55.49' > "$tb_proc/uptime"
+reply='result=1, data="RS4:sent"'
+timeout() {
+    case "$*" in
+        '1 cmd display get-active-mode 0') echo 'Refresh Rate: 120,00 Hz' ;;
+        '1 cmd settings --user 0 get global transsion_game_mode') echo "$global" ;;
+        '1 cmd settings --user 0 get secure transsion_game_function_mode') echo "$secure"; return "$fail" ;;
+        "4 cmd activity broadcast --user 0 -f 0x10000020 -n local.rs4.widget/.GameModeSync -a local.rs4.widget.SYNC_MLBB --ei mode $secure --el sent 3100000120")
+            echo broadcast >> "$tmp/sent"
+            echo "Broadcast completed: $reply"
+            [ "$reply" != timeout ] ;;
+        *) echo "$*" >> "$tmp/unexpected"; return 1 ;;
+    esac
+}
+foreground() { [ "$visible" = 1 ]; }
+dumpsys() {
+    case "$*" in
+        *thermal_engine\ state) echo hit >> "$tmp/dumps"; cat "$tmp/usf" ;;
+    esac
+}
+cat > "$tmp/stale" <<'STATE'
+    === Thermal Engine State ===
+    Foreground package: com.mobile.legends
+    Last temperature level: 44
+    Current game mode: 1
+    Current game function mode: 0
+    Last CPU level: 0
+    Last refresh rate: 0
+    Is multi-window: false
+    Current Scene: scene_game
+    === End of Thermal Engine State ===
+STATE
+cp "$tmp/stale" "$tmp/usf"
+SECONDS=1500; st_name=; turbo_begin; fr_next=5000; shots=$(wc -l < "$tmp/dumps")
+sample 1505 118 120 120
+[ "$notices:$tb_verify" = 1:2 ] && ! grep -q '^S Thermal MLBB:' "$tmp/issues" || exit 1
+grep -q '^I Thermal MLBB: APK RS4 mengirim' "$tmp/issues"
+sed 's/function mode: 0/function mode: 2/;s/scene_game$/scene_game_performance_mode/' "$tmp/stale" > "$tmp/usf"
+sample 1519 120 120 120
+[ "$(wc -l < "$tmp/dumps")" = $((shots+1)) ] || exit 1
+sample 1520 120 120 120; sample 1530 120 120 120
+grep -q '^S Thermal MLBB: mode 2 ' "$tmp/issues"
+[ "$notices:$tb_probe" = 1:0 ] && [ "$(wc -l < "$tmp/dumps")" = $((shots+2)) ] || exit 1
+cpu_restore; turbo_stop
+
+# Quick re-entry, followed by ordinary new sessions. No repeat notification
+# on a stale reply or a thermal edge, and no false success for a stale scene.
+cp "$tmp/stale" "$tmp/usf"
+turbo_begin; sample 1540 120 120 120; [ "$notices:$tb_verify" = 1: ] || exit 1
+SECONDS=1800; turbo_begin; sample 1805 120 120 120
+sed 's/function mode: 0/function mode: 2/' "$tmp/stale" > "$tmp/usf"
+sample 1820 120 120 120
+grep -q '^W Thermal MLBB: profil belum terkonfirmasi' "$tmp/issues"
+[ "$notices:$tb_probe" = 2:0 ] && [ "$(grep -c '^S Thermal MLBB:' "$tmp/issues")" = 1 ] || exit 1
+cp "$tmp/stale" "$tmp/usf"; SECONDS=2100; usf_snapshot
+[ "$notices" = 2 ] || exit 1
+skip() {
+    tb_probe=$SECONDS tb_verify= tb_sync_after=0
+    usf_snapshot
+    [ "$notices:$tb_verify" = 2: ] || { echo "Unexpected notify: $1"; exit 1; }
+}
+for change in '$d' '/Thermal Engine State/d' '/function mode/d' 's/function mode: 0/function mode: 2/' \
+    's/legends/legends:secondary/' 's/legends/other/' 's/game mode: 1/game mode: 0/' \
+    's/false/true/' 's/refresh rate: 0/refresh rate: 1/' 's/scene_game/defaultScene/'; do
+    sed "$change" "$tmp/stale" > "$tmp/usf"; skip "$change"
+done
+cp "$tmp/stale" "$tmp/usf"
+for secure in 0 1 3 null '' '2 x'; do skip "secure=$secure"; done
+secure=2; fail=1; skip timeout; fail=0; global=0; skip inactive; global=1
+listed=0; skip unlisted; listed=1; visible=0; skip left; visible=1
+panel=eco; skip eco; panel=performance; title=com.other.game; skip other; title=com.mobile.legends
+echo off > "$rs_dir/mlbb"; skip disabled; echo on > "$rs_dir/mlbb"
+echo skipped > "$tb_mlbb"; skip unmounted; echo mounted > "$tb_mlbb"
+rmdir "$rs_app"; skip absent; mkdir "$rs_app"
+rm "$rs_dir/widget.sum"; skip unmanaged; echo installed > "$rs_dir/widget.sum"
+tb_xos=1; skip xos; tb_xos=0; tb_limited=1; skip kernel; tb_limited=0; tb_hot=1; skip hot; tb_hot=0
+panel=balanced secure=1 tb_probe=$SECONDS
+usf_snapshot
+[ "$notices:$tb_verify" = 3:1 ] || exit 1
+sed 's/function mode: 0/function mode: 1/' "$tmp/stale" > "$tmp/usf"
+SECONDS=$tb_usf_due; usf_snapshot
+grep -q '^S Thermal MLBB: mode 1 ' "$tmp/issues"
+# The game may move to the background or be replaced while the child starts.
+visible=0; mlbb_send 1; visible=1
+echo '10001 com.mobile.legends 81 com.mobile.legends' > "$tb_run/game"; mlbb_send 1
+echo '10001 com.other 80 com.other' > "$tb_run/game"; mlbb_send 1
+[ "$(wc -l < "$tmp/sent")" = 3 ] || exit 1
+echo '10001 com.mobile.legends 80 com.mobile.legends' > "$tb_run/game"
+reply='result=0, data="RS4:skip"'; mlbb_send 1
+grep -q '^I Thermal MLBB: sesi atau mode berubah' "$tmp/issues"
+reply='result=0, data="RS4:error"'; mlbb_send 1
+grep -q '^W Thermal MLBB: permintaan baca ulang gagal' "$tmp/issues"
+for reply in 'result=1' 'result=0' timeout; do mlbb_send 1; done
+[ "$(grep -c '^W Thermal MLBB: belum ada konfirmasi' "$tmp/issues")" = 3 ] || exit 1
+[ "$(grep -c '^S Thermal MLBB:' "$tmp/issues")" = 2 ] || exit 1
+[ ! -e "$tmp/unexpected" ] || exit 1
+cpu_restore; turbo_stop
+echo 'Turbo: governor, GPU, XOS limits, cooldown, charging, history, guard and recovery OK'

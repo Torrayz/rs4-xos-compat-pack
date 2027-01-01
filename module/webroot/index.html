@@ -6,6 +6,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'">
   <title>RS4 XOS Compatibility Pack</title>
   <link rel="stylesheet" href="style.css">
+  <script src="guide.js" defer></script>
+  <script src="smart.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -47,6 +49,8 @@
       <symbol id="i-data" viewBox="0 0 24 24"><path d="M8 20V5M3.500 9.500 8 5l4.500 4.500M16 4v15M11.500 14.500 16 19l4.500-4.500"/></symbol>
       <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21.500h4M8.500 14.500a6.500 6.500 0 1 1 7 0c-.8.7-1 1.500-1 3.500h-5c0-2-.2-2.800-1-3.500Z"/></symbol>
       <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8.500h.02"/></symbol>
+      <symbol id="i-question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.25"/><path d="M9.4 9a2.65 2.65 0 1 1 4.16 2.16C12.53 11.91 12 12.25 12 13.55M12 16.7h.01"/></symbol>
+      <symbol id="i-doctor" viewBox="0 0 24 24"><path d="M3 4h2m6 0h2M3 4v5a5 5 0 0 0 10 0V4M8 14v1a5.5 5.5 0 0 0 11 0v-2.5"/><circle cx="19" cy="10" r="2.5"/></symbol>
     </defs>
   </svg>
 
@@ -54,6 +58,7 @@
     <header>
       <svg class="logo" viewBox="0 0 42 34" aria-hidden="true"><path class="fill1" d="M14 2h12L12 32H0Z"/><path class="fill2" d="M30 2h12L28 32H16Z"/></svg>
       <div><h1 id="pageName">Beranda</h1><span id="hello">itel RS4 · XOS 17</span></div>
+      <button id="pageHelp" class="guide" aria-label="Bantuan halaman"><svg class="icon"><use href="#i-question"/></svg></button>
       <button id="refresh" class="circle" aria-label="Perbarui data"><svg class="icon"><use href="#i-refresh"/></svg></button>
     </header>
     <p id="notice" role="status" hidden></p>
@@ -106,6 +111,15 @@
         <span id="matchSpark" class="spark"></span>
         <span class="stats"><span>Papan<b id="matchBoard">—</b></span><span>Baterai<b id="matchBatt">—</b></span><span>Di bawah target<b id="matchHeat">—</b></span></span>
       </button>
+
+      <h2>Asisten RS4</h2>
+      <section class="card assist">
+        <button id="doctorOpen" class="row">
+          <span class="badge"><svg class="icon"><use href="#i-doctor"/></svg></span>
+          <span>RS4 Doctor<em id="doctorHint">Kondisi HP, SIM, tidur dan game</em></span>
+          <svg class="icon next"><use href="#i-next"/></svg>
+        </button>
+      </section>
 
       <h2>Layanan modul</h2>
       <section class="card services" id="services">
@@ -189,7 +203,8 @@
         <label class="row switch"><span class="badge b4"><svg class="icon"><use href="#i-data"/></svg></span><span>Utamakan data untuk game<em>Aplikasi latar menunggu sampai game ditutup. Pesan masuk bisa terlambat, jadi bawaannya mati</em></span><input id="firstdata" data-switch="firstdata" type="checkbox" role="switch" disabled></label>
         <label class="row switch"><span class="badge b5"><svg class="icon"><use href="#i-quiet"/></svg></span><span>Jangan ganggu<em>Notifikasi disenyapkan dan dikembalikan saat game ditutup</em></span><input id="silent" data-switch="silent" type="checkbox" role="switch" disabled></label>
         <label class="row switch"><span class="badge b2"><svg class="icon"><use href="#i-hand"/></svg></span><span>Anti salah sentuh<em>Telapak di sisi kiri dan kanan layar diabaikan saat HP mendatar. Coba dulu satu match, bisa dimatikan dari overlay</em></span><input id="grip" data-switch="grip" type="checkbox" role="switch" disabled></label>
-        <label class="row switch"><span class="badge b3"><svg class="icon"><use href="#i-temp"/></svg></span><span>Longgarkan batas panas<em>Performa tanpa batas panas papan, Seimbang versi lite. Pengaman darurat di papan 58 °C atau baterai 48 °C</em></span><input id="heat" type="checkbox" role="switch" disabled></label>
+        <label class="row switch"><span class="badge b3"><svg class="icon"><use href="#i-temp"/></svg></span><span>Longgarkan batas panas<em>Profil game MediaTek lebih longgar. XOS tetap bisa membatasi layar dan CPU. Performa mundur di papan 58 °C atau baterai 48 °C.</em></span><input id="heat" type="checkbox" role="switch" disabled></label>
+        <label class="row switch"><span class="badge b2"><svg class="icon"><use href="#i-game"/></svg></span><span>Performa XOS untuk MLBB<em id="mlbbHint" aria-live="polite">Profil bawaan XOS untuk mode Performa. Perubahan perlu restart HP.</em></span><input id="mlbb" type="checkbox" role="switch" disabled></label>
         <label class="row switch"><span class="badge b2"><svg class="icon"><use href="#i-broom"/></svg></span><span>Tutup aplikasi latar<em>Sekali di awal main, hanya yang tidak terpakai. Yang sedang bekerja dijaga</em></span><input id="clean" type="checkbox" role="switch" disabled></label>
         <label class="row switch"><span class="badge b5"><svg class="icon"><use href="#i-mic"/></svg></span><span>Voice changer lebih cepat<em>Jeda suara turun sekitar 0,1 detik di Seimbang dan Performa</em></span><input id="voice-fast" type="checkbox" role="switch" disabled></label>
       </section>
@@ -208,7 +223,7 @@
         <div class="facts">
           <div>Bypass terakhir dilepas<b id="lastRelease">—</b></div>
           <div>Perbaikan beban panel XArena<b id="panelFix">—</b></div>
-          <div>Batas panas aktif<b id="policy">—</b></div>
+          <div>Profil panas MediaTek<b id="policy">—</b></div>
           <div>Transisi CPU<b id="lastCpu">—</b></div>
           <div>Penutup aplikasi latar<b id="lastClean">—</b></div>
         </div>
@@ -242,6 +257,12 @@
       <section class="card pad fields">
         <div class="field"><b>DNS pribadi</b><div class="options" data-control="dns"><button data-value="auto">Otomatis</button><button data-value="off">Mati</button><button data-value="adguard">AdGuard<small>Blokir iklan</small></button><button data-value="cloudflare">Cloudflare<small>1.1.1.1</small></button><button data-value="google">Google<small>8.8.8.8</small></button></div></div>
         <label class="row switch flat"><span>Pindai Wi-Fi di latar<em>Dipakai lokasi walau Wi-Fi mati. Matikan untuk sedikit lebih hemat</em></span><input id="scan" data-switch="scan" type="checkbox" role="switch" disabled></label>
+      </section>
+
+      <h2>Otomasi</h2>
+      <section class="card">
+        <label class="row switch"><span class="badge b2"><svg class="icon"><use href="#i-leaf"/></svg></span><span>Hemat di 15%<em>Sekali per siklus baterai, di luar game dan saat tidak dicas</em></span><input id="reserve" data-switch="reserve" type="checkbox" role="switch" disabled></label>
+        <label class="row switch"><span class="badge b5"><svg class="icon"><use href="#i-moon"/></svg></span><span>Tema malam RS4<em>Saat dibuka pukul 19.00–06.00, gunakan tema gelap</em></span><input id="night" type="checkbox" role="switch"></label>
       </section>
 
       <h2>Memori dan penyimpanan</h2>
@@ -295,7 +316,7 @@
 
       <h2>Suhu</h2>
       <section class="card pad bars">
-        <div id="socRow"><div class="line"><span>Chip</span><b id="soc">—</b></div><div class="gauge"><i id="socBar"></i></div><small>Batas chip 85 °C</small></div>
+        <div id="socRow"><div class="line"><span>Chip</span><b id="soc">—</b></div><div class="gauge"><i id="socBar"></i></div><small>Target maksimum profil 85 °C</small></div>
         <div id="boardRow"><div class="line"><span>Papan mesin</span><b id="board">—</b></div><div class="gauge"><i id="boardBar"></i></div><small>Pengaman 58 °C di Performa</small></div>
         <div id="tempRow"><div class="line"><span>Baterai</span><b id="temp">—</b></div><div class="gauge"><i id="tempBar"></i></div><small>Pengaman 48 °C di Performa</small></div>
       </section>
@@ -351,15 +372,15 @@
         <p class="caption" id="widgetHint"></p>
         <div class="field"><b>Latar kartu</b><div class="seg" id="widgetLook" role="group" aria-label="Latar kartu"><button data-value="glass">Kaca</button><button data-value="solid">Pekat</button></div></div>
         <div class="pair"><button id="widgetAdd" class="primary" disabled>Pasang</button><button id="widgetDrop" disabled>Hapus</button></div>
-        <p class="caption">Memasang aplikasi kecil bernama RS4, sekitar 0,1 MB dan tanpa izin apa pun. Berhenti total saat main dan saat layar mati.</p>
+        <p class="caption">Widget berhenti memperbarui saat main atau layar mati.</p>
       </section>
       <h2>Modul</h2>
       <section class="card">
         <button id="logLook" class="row"><span class="badge"><svg class="icon"><use href="#i-pulse"/></svg></span><span>Log diagnostik<em>Periksa dan salin catatan RS4</em></span><svg class="icon next"><use href="#i-next"/></svg></button>
         <button id="memory" class="row"><span class="badge b4"><svg class="icon"><use href="#i-chip"/></svg></span><span>Pemakaian RAM modul<em>Ukur proses latar sekarang</em></span><svg class="icon next"><use href="#i-next"/></svg></button>
-        <button id="news" class="row"><span class="badge b2"><svg class="icon"><use href="#i-info"/></svg></span><span>Yang baru di v3.4<em>Respons sentuhan dan log diagnostik</em></span><svg class="icon next"><use href="#i-next"/></svg></button>
+        <button id="news" class="row"><span class="badge b2"><svg class="icon"><use href="#i-info"/></svg></span><span>Yang baru di v3.5<em>Bantuan, RS4 Doctor dan otomasi</em></span><svg class="icon next"><use href="#i-next"/></svg></button>
       </section>
-      <p class="caption about">RS4 XOS Compatibility Pack v3.4 · XOS 17 · DWYOR</p>
+      <p class="caption about">RS4 XOS Compatibility Pack v3.5 · XOS 17 · DWYOR</p>
     </div>
     <footer id="updated"></footer>
   </main>
@@ -375,6 +396,15 @@
 
   <dialog id="details" aria-labelledby="title"><i class="grip" aria-hidden="true"></i><h2 id="title"></h2><div id="summary"></div><details id="raw"><summary>Data lengkap</summary><pre></pre></details><form method="dialog"><button class="primary">Tutup</button></form></dialog>
   <dialog id="ask" aria-labelledby="askTitle"><i class="grip" aria-hidden="true"></i><h2 id="askTitle"></h2><p id="askText"></p><div class="pair"><button id="askNo">Batal</button><button id="askYes" class="primary">Lanjutkan</button></div></dialog>
+  <dialog id="doctor" aria-labelledby="doctorTitle">
+    <i class="grip" aria-hidden="true"></i>
+    <div class="line"><h2 id="doctorTitle">RS4 Doctor</h2><button id="doctorRead" class="circle" aria-label="Periksa lagi"><svg class="icon"><use href="#i-refresh"/></svg></button></div>
+    <div id="doctorTabs" class="seg" role="group" aria-label="Pemeriksaan">
+      <button data-value="doctor">Kondisi</button><button data-value="signal">SIM</button><button data-value="rest">Tidur</button><button data-value="coach">Game</button>
+    </div>
+    <div id="diagnosis" role="status" aria-live="polite"></div>
+    <form method="dialog"><button class="primary">Tutup</button></form>
+  </dialog>
   <dialog id="logs" aria-labelledby="logTitle">
     <i class="grip" aria-hidden="true"></i>
     <div class="line"><h2 id="logTitle">Log diagnostik</h2><button id="logRead" class="circle" aria-label="Perbarui log"><svg class="icon"><use href="#i-refresh"/></svg></button></div>

@@ -20,4 +20,16 @@ fi
 /system/bin/cmp -s "$dir/contexts" /proc/1/root/product/etc/selinux/product_service_contexts || exit 0
 # initrc/rs4-boot.rc starts the HAL once this is set. setprop would block here.
 /data/adb/ksud resetprop -n rs4.trancharge.label 1 || :
-exec /system/bin/sh "$dir/limit-init.sh"
+/system/bin/sh "$dir/limit-init.sh"
+# Optional, only at boot. A mismatch or a previous failed start leaves the
+# original TranUSF file visible. Do not make Android wait for any services.
+# KernelSU can run this hook with BusyBox ash: $(<file) silently returns
+# nothing there. Read the line from action.sh and keep the journal in mksh.
+pref=/data/adb/rs4-compat-settings/mlbb
+if [ -s "$pref" ] && IFS= read -r mlbb < "$pref" && [ "$mlbb" = on ]; then
+    /system/bin/nsenter -t 1 -m -- /system/bin/sh "$dir/xos-game.sh" boot || /system/bin/sh -c '
+        echo skipped > /dev/rs4-mlbb-xos
+        . ./journal.sh
+        rs_event W Thermal "Pemetaan MLBB tidak terpasang saat boot. Cek kecocokan ROM dan pengaman boot."
+    ' || :
+fi
