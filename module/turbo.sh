@@ -49,6 +49,7 @@ cl_next=0
 cl_step=done
 vc_until=0
 st_name=
+st_controls=
 st_scale=100
 st_paused=0
 
@@ -206,6 +207,10 @@ latency_release() {
     tb_us=
 }
 
+session_controls() {
+    if [ -n "$st_controls" ] && [ "$st_controls" != "$1:$2" ]; then st_mixed=1; fi
+    st_controls="$1:$2"
+}
 turbo_begin() {
     tb_state=active
     tb_logged_us=
@@ -229,11 +234,21 @@ turbo_begin() {
     case "$ld_panel" in *[!0-9]*) ld_panel= ;; esac
     # Another resolution needs a fresh start of the game: that is a new session.
     game_scale "$title" || scale=0
+    if [ "$st_name" = "$title" ] && [ "$st_scale" = "$scale" ] && [ $((SECONDS-st_paused)) -le 180 ]; then
+        [ "$st_profile" = "${gameMode:-unknown}" ] || st_mixed=1
+        # play_begin resets the RTT summary, so a resumed segment cannot
+        # represent the whole match.
+        if [ -n "$st_route" ]; then st_route=mixed; fi
+        return 0
+    fi
     st_profile=${gameMode:-unknown}
-    if [ "$st_name" = "$title" ] && [ "$st_scale" = "$scale" ] && [ $((SECONDS-st_paused)) -le 180 ]; then return 0; fi
+    st_controls= st_mixed=0 st_scene=unknown st_route= st_heat=open st_clean=on
+    if [ -s "$tb_pref" ]; then read -r st_heat < "$tb_pref"; fi
+    if [ -s "$tb_clean" ]; then read -r st_clean < "$tb_clean"; fi
+    if command -v route_sample >/dev/null 2>&1; then route_sample; fi
     st_scale=$scale
     st_level=$(<"$tb_power/battery/capacity")
-    st_ma=0 st_drains=0 st_plugged=0
+    st_ma=0 st_drains=0 st_plugged=0 st_pauses=0 st_power_unknown=0 st_kernel_unknown=0
     st_dur=0 st_ticks=0 st_limited=0 st_board=0 st_batt=0 st_hot=0
     st_xos=0 st_unknown=0 st_drops=0 st_peak=0 st_prev=0
     tb_boost=ready tb_charge_after=0
@@ -371,7 +386,7 @@ mlbb_sync() {
 # Capture just the decision fields at an edge, not a continuous system log.
 # Never store the name of another foreground app.
 usf_snapshot() {
-    local info decision
+    local info decision context
     tb_usf_due=$((SECONDS+15))
     info=$({
         timeout 1 cmd display get-active-mode 0 </dev/null 2>/dev/null
@@ -392,14 +407,20 @@ usf_snapshot() {
             /Current game function mode:/ && $NF~/^[0-3]$/ {mode=$NF}
             /Is multi-window:/ && $NF~/^(true|false)$/ {multi=$NF}
             END {
-                if (started==1 && complete==1 && inGame=="1" && fg=="game" && multi=="false" && flag=="0")
-                    printf "%s:%s",mode,scene
+                valid=started==1 && complete==1 && inGame=="1" && fg=="game" && multi=="false"
+                if (valid && flag=="0") printf "%s:%s",mode,scene
+                printf "|%s", (valid && flag=="1" && scene~/^scene_game(_performance_mode)?$/ ? "game" : "mixed")
                 printf " Layar %s Hz · TranUSF: ",hz
                 if (flag!="") printf "%s · depan=%s · level=%s · CPU=%s · refreshRate=%s · mode=%s · multi=%s",scene,fg,level,cpu,flag,mode,multi
                 else printf "keputusan tidak terbaca"
             }')
     decision=${info%% *}
+    context=${decision#*'|'}
+    decision=${decision%%'|'*}
     info=${info#* }
+    if [ "$tb_xos" = 1 ] && [ "$st_scene" != mixed ]; then
+        if [ "$context" = game ]; then st_scene=game; else st_scene=mixed; fi
+    fi
     rs_event I Thermal "${info:-Layar dan TranUSF tidak terbaca} · XOS=$tb_xos."
     if [ "$tb_probe" -gt 0 ] && [ "$SECONDS" -ge "$tb_probe" ]; then
         tb_probe=0
@@ -440,7 +461,7 @@ sync_limits() {
 
     # Cut our own requests immediately. A missing reading cannot clear a
     # known limit. Five clear seconds and a fresh 0 allow boosts again.
-    if [ "$tb_xos" != 0 ] || [ "$tb_limited" = 1 ]; then
+    if [ "$tb_xos" != 0 ] || [ "$tb_limited" != 0 ]; then
         tb_clear=-1 tb_boost=hold
     elif [ "$tb_boost" = hold ]; then
         if [ "$tb_clear" -lt 0 ]; then tb_clear=$SECONDS
@@ -498,6 +519,7 @@ turbo_update() {
         tb_health=$((SECONDS+30))
         tb_choice=open
         if [ -s "$tb_pref" ]; then read -r tb_choice < "$tb_pref"; fi
+        [ "$tb_choice" = "$st_heat" ] || st_mixed=1
         # In the performance state cpu_update has just made the same check.
         if [ "$tb_state" = external ]; then
             turbo_stop stay || :
@@ -510,6 +532,7 @@ turbo_update() {
     if [ "$SECONDS" -ge "$fr_next" ]; then
         if [ -e "$tb_run/frametime" ]; then frames_read; else frames_start; fr_next=$((SECONDS+30)); fi
     fi
+    if [ "$tb_state" != active ] || [ "$tb_yield" = 1 ]; then st_mixed=1; fi
     [ "$tb_state" = active ] || return 0
     clean_apps
     latency_set "$2"
@@ -636,8 +659,11 @@ frames_start() {
 }
 frames_read() {
     [ -e "$tb_run/frametime" ] || return 0
+    if [ -n "$st_route" ]; then route_sample; fi
     local app=$title now=$((st_dur+SECONDS-st_from)) line
     fr_next=$((SECONDS+30))
+    # An exit in the same second as the last dump has no measurable span.
+    [ "$now" -gt "$fr_from" ] || return 0
     line=$(dumpsys SurfaceFlinger --timestats -dump -maxlayers 8 </dev/null 2>/dev/null | awk -v app="$app" -v span="@$fr_from-$now" '
         /^layerName = / {on=index($0, app)}
         on && /^totalFrames = / {n=$3}
@@ -669,15 +695,27 @@ frames_sum() {
 }
 # Each reading that had hitches: start-end:count, after the covered range.
 frames_spans() {
-    awk '
+    awk -v extra="${1:-}" -v peak="$st_peak" '
         {
-            split(substr($1, 2), t, "-"); n=0
-            for (i=2; i<=NF; i++) {split($i, a, "ms="); if (a[1]+0>=50) n+=a[2]}
+            split(substr($1, 2), t, "-"); n=0; frames=0
+            if ($1 !~ /^@[0-9]+-[0-9]+$/ || t[2]+0<=t[1]+0 || t[1]+0<last+0) invalid=1
+            for (i=2; i<=NF; i++) {
+                if ($i !~ /^[0-9]+ms=[0-9]+$/) {invalid=1; continue}
+                split($i, a, "ms="); ms=a[1]+0; frames+=a[2]
+                if (ms>=50) n+=a[2]
+                if (ms>=100) severe+=a[2]
+                if (ms*peak>2000) slow+=a[2]
+            }
+            total+=frames
+            if (frames>0) covered+=t[2]-t[1]
             if (NR==1) first=t[1]
             last=t[2]
             if (n>0) list=list " " t[1] "-" t[2] ":" n
         }
-        END {if (NR) print "H|" first "|" last "|" substr(list, 2)}' "$tb_run/frames"
+        END {
+            if (NR) print "H|" first "|" last "|" substr(list, 2)
+            if (extra && !invalid && total && covered && peak) print "F|1|" covered "|" total "|" severe+0 "|" slow+0
+        }' "$tb_run/frames"
 }
 # Free RAM that the kernel keeps ready. This ROM uses 10 (about 11 MB), so a
 # burst of new effects can find none and the game has to wait while memory is
@@ -791,23 +829,44 @@ context_read() {
 # Hitches grouped by the most likely reason. Estimates: one percent of the time
 # waiting for RAM, three for storage, or an app using a quarter of a core.
 context_sum() {
-    local line who name=
+    local line who name= best overlap
     [ -s "$tb_run/ctx" ] || return 0
     line=$(awk '
+        FILENAME==ARGV[1] {
+            if ($3>0 && $2*10<$3*9) low[++n]=$1
+            next
+        }
         $2>0 {
             if ($3>=1) ram+=$2
             else if ($4>=3) io+=$2
-            else if ($8!="-" && $9>=25) {bg+=$2; app[$8]+=$2}
+            else if ($8~/^[0-9]+$/ && $9>=25) {
+                bg+=$2; app[$8]+=$2
+                split($1, span, "-")
+                while (k<n && low[k+1]+0<span[1]+0) k++
+                if (k<n && low[k+1]+0<span[2]+0) overlap[$8]++
+            }
             else game+=$2
         }
-        END {for (u in app) if (app[u]>best) {best=app[u]; who=u}; print ram+0 "|" io+0 "|" bg+0 "|" game+0 "|" who}' "$tb_run/ctx")
+        END {
+            for (u in app) {
+                if (app[u]>best) {best=app[u]; who=u}
+                else if (app[u]==best) who=""
+            }
+            print ram+0 "|" io+0 "|" bg+0 "|" game+0 "|" who "|" best+0 "|" overlap[who]+0
+        }' "$tb_run/trace" "$tb_run/ctx")
+    overlap=${line##*'|'}; line=${line%'|'*}
+    best=${line##*'|'}; line=${line%'|'*}
     who=${line##*'|'}
     if [ -n "$who" ]; then
-        name=$(cmd package list packages --uid "$who" </dev/null 2>/dev/null | head -n 1)
+        name=$(cmd package list packages --uid "$who" </dev/null 2>/dev/null) || name=
+        # Android 17 appends " uid:NNNNN" even without -U. Strip only that
+        # exact suffix; multiple package lines cannot be attributed safely.
+        name=${name%" uid:$who"}
         name=${name#package:}
-        name=${name%% *}
+        case "$name" in *[!a-zA-Z0-9_.]*) name= ;; esac
     fi
     echo "S|${line%'|'*}|$name"
+    if [ -n "$name" ] && [ "${1:-}" = full ]; then echo "A|1|$best|$overlap"; fi
 }
 # A GPU that is fully busy at a low clock is normal: the governor picks the
 # lowest speed that still reaches the target, and a floor then only adds heat
@@ -866,15 +925,20 @@ frame_sample() {
     [ "$s_goal" -le "$st_peak" ] || st_peak=$s_goal
 }
 session_tick() {
-    local rest why amps
+    local rest why amps cpuLimit gpuLimit power pause
     s_drop=0 tb_limited=0
     st_ticks=$((st_ticks+1))
     [ "$board" -le "$st_board" ] || st_board=$board
     [ "$batt" -le "$st_batt" ] || st_batt=$batt
     [ "$tb_hot" = 0 ] || st_hot=$((st_hot+1))
-    if [ "$(<"$tb_kernel/is_cpu_limit")" = 1 ] || [ "$(<"$tb_kernel/is_gpu_limit")" = 1 ]; then
+    cpuLimit=$(<"$tb_kernel/is_cpu_limit") || cpuLimit=
+    gpuLimit=$(<"$tb_kernel/is_gpu_limit") || gpuLimit=
+    if [ "$cpuLimit" = 1 ] || [ "$gpuLimit" = 1 ]; then
         st_limited=$((st_limited+1))
         tb_limited=1
+    elif [ "$cpuLimit:$gpuLimit" != 0:0 ]; then
+        st_kernel_unknown=$((st_kernel_unknown+1))
+        tb_limited='?'
     fi
     if [ "$SECONDS" -lt "$st_next" ]; then sync_limits "$1"; return; fi
     st_next=$((SECONDS+5))
@@ -890,12 +954,19 @@ session_tick() {
     # Microampere at the battery, negative while it is being used up.
     amps=$(<"$tb_power/battery/current_now")
     s_charging=0
-    if [ "$(<"$tb_power/charger/online")" = 1 ]; then
+    power=$(<"$tb_power/charger/online") || power=
+    if [ "$power" = 1 ]; then
         st_plugged=$((st_plugged+1))
+        pause=$(<"$tb_gate") || pause=
+        case "$pause" in 0) ;; 1) st_pauses=$((st_pauses+1)) ;; *) st_power_unknown=1 ;; esac
         case "$amps" in ''|*[!0-9]*|??????????*) ;; *)
-            if [ "$amps" -gt 100000 ] && [ "$(<"$tb_gate")" = 0 ]; then s_charging=1; fi ;;
+            if [ "$amps" -gt 100000 ] && [ "$pause" = 0 ]; then s_charging=1; fi ;;
         esac
-    else case "$amps" in -[1-9]*) st_ma=$((st_ma-amps/1000)); st_drains=$((st_drains+1)) ;; esac; fi
+    elif [ "$power" = 0 ]; then
+        case "${amps#-}" in ''|*[!0-9]*|?????????*) ;; *)
+            if [ "$amps" -lt 0 ]; then st_ma=$((st_ma-amps/1000)); st_drains=$((st_drains+1)); fi ;;
+        esac
+    else st_power_unknown=1; fi
     sync_limits "$1"
     if [ "${g_busy:-0}" -ge 90 ]; then st_full=$((st_full+1)); st_mhz=$((st_mhz+${g_khz:-0}/1000)); fi
     [ "$s_goal" -gt 0 ] || return 0
@@ -922,14 +993,24 @@ session_facts() {
     if [ -s "$tb_pref" ]; then read -r heat < "$tb_pref"; fi
     if [ -s "$tb_clean" ]; then read -r clean < "$tb_clean"; fi
     if [ -s "$tb_run/ping" ]; then read -r p_mid p_high p_count rest < "$tb_run/ping"; fi
-    net_now
+    local path=unknown slot=
+    if [ -n "$st_route" ]; then
+        route_sample
+        case "$p_count" in ''|*[!0-9]*) p_count=0 ;; esac
+        if [ "$p_count" -gt 5 ]; then path=$(internet_path "$st_route" "$st_id") || path=; fi
+        case "$path" in
+            wifi) net=wifi ;;
+            sim1|sim2) net=data slot=${path#sim} ;;
+            mixed) net=mixed ;;
+            *) net=none path=unknown ;;
+        esac
+    else net_now; fi
+    [ "$heat:$clean" = "$st_heat:$st_clean" ] || st_mixed=1
     local line="D|$st_scale|$net|${st_level:-0}|${level:-0}|$((100*st_plugged/(st_samples>0?st_samples:1)))|$((st_drains>0?st_ma/st_drains:0))|$heat|$clean|$p_mid|$p_high|$p_count|$st_profile"
-    if [ "$net" = data ] && command -v data_slot >/dev/null 2>&1; then
-        local slot=
-        slot=$(data_slot 2>/dev/null)
-        case "$slot" in 1|2) line="$line|$slot" ;; esac
+    echo "$line${slot:+|$slot}"
+    if [ "${1:-}" = full ]; then
+        echo "V|1|$st_mixed|${st_controls#*:}|$st_scene|$path|$st_samples|$st_plugged|$st_drains|$st_pauses|$st_power_unknown|$st_kernel_unknown"
     fi
-    echo "$line"
 }
 # Written once when leaving the game: at most 60 points, thirty sessions kept.
 history_save() {
@@ -938,8 +1019,13 @@ history_save() {
     frames=$(frames_sum)
     {
         echo "M|$st_id|$title|$label|$((st_dur/60))|$((st_fps/st_count))|$((st_target/st_count))|$((100*st_low/st_count))|$((st_board/1000))|$((st_batt/10))|$w_heat|$w_gpu|$w_panel|$w_cpu|$w_other|${frames% *}|${frames#* }|$((st_busy/(st_samples>0?st_samples:1)))|$((100*st_full/(st_samples>0?st_samples:1)))|$((st_full>0?st_mhz/st_full:0))|$((100*st_floor/(st_samples>0?st_samples:1)))"
-        awk -v want=60 '
-            {n++; fps[n]=$2; board[n]=$4}
+        awk -v want=60 -v peak="$st_peak" '
+            {n++; fps[n]=$2; board[n]=$4
+             if ($3==peak) {
+                 kpeak++; fpeak+=$2
+                 if ($12=="1") xpeak++
+                 if ($2*10<$3*9) {lpeak++; if ($12=="1") xlow++}
+             }}
             END {
                 size=int((n+want-1)/want); if (size<1) size=1
                 line="P|"
@@ -953,10 +1039,11 @@ history_save() {
                     line=line (i>1 ? " " : "") int(sum/c+.5) "," low "," hot
                 }
                 print line
+                if(kpeak) print "G|1|" n "|" kpeak "|" lpeak+0 "|" int(fpeak/kpeak) "|" xpeak+0 "|" xlow+0
             }' "$tb_run/trace"
-        frames_spans
-        context_sum
-        session_facts
+        frames_spans full
+        context_sum full
+        session_facts full
         echo "T|$st_ticks|$st_limited|$st_xos|$st_unknown|$st_drops|$st_peak"
     } > "$file.new" && mv -f "$file.new" "$file" || { rm -f "$file.new"; return 0; }
     # Names are epoch seconds, so the shell already lists them oldest first.
@@ -984,7 +1071,7 @@ session_pause() {
     if [ "$st_count" -gt 0 ]; then
         text="$text • FPS rata-rata $((st_fps/st_count)), target rata-rata $((st_target/st_count)) • turun $((100*st_low/st_count))%"
     fi
-    text="$text • papan maks. $((st_board/1000)) °C • baterai maks. $((st_batt/10)) °C • batas kernel $st_limited/$st_ticks • XOS $st_xos/$((st_ticks-st_unknown))"
+    text="$text • papan maks. $((st_board/1000)) °C • baterai maks. $((st_batt/10)) °C • batas kernel $st_limited/$((st_ticks-st_kernel_unknown)) • XOS $st_xos/$((st_ticks-st_unknown))"
     echo "$text" > "$tb_run/last_session"
     history_save
     rs_log I RS4MLFocus "$text"

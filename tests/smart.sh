@@ -44,13 +44,35 @@ done
 widget=0
 (eval "$measure") > "$tmp/pss"
 grep -q 'Total RAM (PSS): 3,00' "$tmp/pss" && grep -q 'Pekerja widget: Tidak aktif' "$tmp/pss" || bad absent
-# The optional SIM slot helper maps a subscription only inside awk, never prints it.
-eval "$(sed -n '/^data_slot() {/,/^}/p' module/play.sh)"
-[ "$(data_slot)" = 2 ] || bad "slot $(data_slot)"
-( dumpsys() { printf '%s\n' '  Logical SIM slot 0: subId=42' '  Logical SIM slot 1: subId=55' 'defaultDataSubId=99'; }
-  [ -z "$(data_slot)" ] ) || bad unknownslot
-( dumpsys() { printf '%s\n' '  Logical SIM slot 0: subId=42' '  Logical SIM slot 1: subId=55' '  defaultDataSubId=42'; }
-  [ "$(data_slot)" = 1 ] ) || bad spacedslot
+# Ignore the selected data SIM. Only validated, observed INTERNET paths
+# active since before the match are eligible. Never emit a subscription ID.
+(
+    . ./module/play.sh
+    pl_proc=$tmp/mockproc; mkdir -p "$pl_proc/net"
+    st_route=; echo 'ccmni1 a b' > "$pl_proc/net/route"; route_sample
+    [ "$st_route" = ccmni1 ] || bad iface
+    iface=ccmni1 type=CELLULAR since=2023-11-14T21:00:00 caps=INTERNET\&NOT_VPN\&VALIDATED
+    dumpsys() {
+        case "$*" in
+            *isub) printf '%s\n' 'Logical SIM slot 0: subId=42' 'Logical SIM slot 1: subId=55' 'defaultDataSubId=55' ;;
+            *connectivity) printf '%s\n' 'Active default network: 126' \
+                'NetworkAgentInfo network{125} Transports: CELLULAR Capabilities: IMS&NOT_METERED SubscriptionIds: {55}' \
+                "NetworkAgentInfo network{126} created=$since.321Z Transports: $type Capabilities: $caps SubscriptionIds: {42} InterfaceName: $iface " ;;
+        esac
+    }
+    path() { internet_path "$st_route" 1700000000; }
+    [ "$(path)" = sim1 ] || bad sim
+    ( caps=INTERNET\&NOT_VPN; [ -z "$(path)" ] ) || bad unvalidated
+    ( type=VPN; [ -z "$(path)" ] ) || bad vpn
+    ( iface=ccmni0; [ -z "$(path)" ] ) || bad other
+    ( since=2023-11-15T00:00:00; [ "$(path)" = mixed ] ) || bad reconnect
+    echo 'wlan0 a b' > "$pl_proc/net/route"; route_sample
+    [ "$(path)" = mixed ] || bad change
+    st_route=; route_sample; iface=wlan0 type=WIFI
+    [ "$(path)" = wifi ] || bad wifi
+    echo 'tun0 a b' >> "$pl_proc/net/route"; route_sample
+    [ "$(path)" = mixed ] || bad tunnel
+) || exit 1
 
 # ---- Smart Health Check with a fixture filesystem, no root and no real data.
 hr=$tmp/health-root
@@ -85,6 +107,8 @@ echo camera_main > "$hr/sys/class/thermal/thermal_zone2/type"; echo -274000 > "$
 echo 0x02 > "$hr/sys/devices/platform/soc/11270000.ufshci/health_descriptor/life_time_estimation_a"
 echo 0x00000005 > "$hr/sys/devices/platform/soc/11270000.ufshci/attributes/wb_life_time_est"
 hdir=$hr/data/adb/rs4-compat-settings/health
+gm=0
+cmd() { [ "$*" = 'settings --user 0 get global transsion_game_mode' ] && echo "$gm"; }
 houts() { ( rs4_root=$hr rs4_now=$1; . ./module/smart.sh health "$2" ); }
 [ -z "$(houts 1700000000 report)" ] || bad "health empty report"
 houts 1700000000 manual > "$tmp/h1" || bad "health manual rc"
@@ -103,7 +127,13 @@ grep -q '^Tren: Ringkasan pertama' "$tmp/h1" &&
     grep -q '^Sensor: .*2 valid · 1 nilai tidak valid.*SoC 46,4 °C · papan 41,2 °C' "$tmp/h1" &&
     grep -q '^Penyimpanan: UFS life_time_a 0x02 · write booster 0x00000005' "$tmp/h1" || bad "health sensors"
 grep -Eq 'private|subId|SubscriptionIds' "$tmp/h1" "$hdir/manual.txt" && bad "health leak"
-echo 380 > "$hb/temp"; houts 1700000000 auto > "$tmp/first"
+echo 380 > "$hb/temp"; houts 1700000000 auto > "$tmp/hot"
+[ ! -s "$tmp/hot" ] || bad 'warm board'
+echo 38500 > "$hr/sys/class/thermal/thermal_zone1/temp"
+gm=1; houts 1700000000 auto > "$tmp/game"
+[ ! -s "$tmp/game" ] || bad 'game without marker'
+if houts 1700000000 manual >/dev/null; then bad 'manual during game without marker'; fi
+gm=0; houts 1700000000 auto > "$tmp/first"
 grep -q 'Sumber: Otomatis' "$tmp/first" && grep -q 'Ringkasan pertama' "$tmp/first" || bad "first weekly"
 cp "$hdir/1700000000.txt" "$tmp/saved"
 # Auto check: only idle, cool, charging, screen off, no bypass/game, once per 7 days.
@@ -131,6 +161,7 @@ houts 1700604800 auto > "$tmp/hauto2" || bad "health auto interval rc"
 [ "$(hcount)" = 2 ] && grep -q '^Sumber: Otomatis$' "$tmp/hauto2" &&
     grep -q '^Tren: Sejak ringkasan sebelumnya .*boot sama.*OOM +0, compaction gagal +0' "$tmp/hauto2" &&
     grep -q 'RAM tersedia +0 MiB' "$tmp/hauto2" &&
+    grep -q 'siklus 1→1 · suhu baterai 38,0→38,0 °C' "$tmp/hauto2" &&
     grep -q 'status sebelumnya data terbatas' "$tmp/hauto2" || bad "health auto trend"
 # Two automatic summaries on the same boot compare RAM, PSI and ZRAM too.
 printf 'MemTotal:        7877584 kB\nMemFree:          123456 kB\nMemAvailable:    3364864 kB\n' > "$hr/proc/meminfo"
@@ -146,9 +177,13 @@ printf 'cpu 1\nbtime 1800000000\n' > "$hr/proc/stat"
 rm "$hr/dev/rs4-xarena-bypass/weekly.up"
 echo '240.34 0' > "$hr/proc/uptime"
 printf 'oom_kill 2\ncompact_fail 130\n' > "$hr/proc/vmstat"
+wear=$hr/sys/devices/platform/soc/11270000.ufshci/health_descriptor/life_time_estimation_a
+echo 0x03 > "$wear"
 houts 1701814400 auto > "$tmp/hauto3" || bad "health reboot rc"
 grep -q 'OOM sejak boot 2×' "$tmp/hauto3" &&
-    grep -q '^Tren: Sesi reboot baru atau penanda boot berbeda' "$tmp/hauto3" || bad "health reboot trend"
+    grep -q '^Tren: Sesi reboot baru atau penanda boot berbeda.*tingkat UFS a 2→3' "$tmp/hauto3" || bad "health reboot trend"
+echo 0x02 > "$wear"
+houts 1701814500 manual | grep -q 'tingkat UFS a turun, perlu verifikasi' || bad 'wear decreased'
 # Manual check refuses while a game is active or bypass is latched.
 echo '10301 game 9' > "$hr/dev/rs4-ml-focus/game"
 if houts 1701900000 manual > "$tmp/hman" 2>&1; then bad "health manual game rc"; fi
@@ -178,13 +213,20 @@ grep -q '0 siklus (penghitung kembali ke nol dari 1, belum terverifikasi)' "$tmp
 # Bad/future files cannot replace a manual answer. Large byte counters must
 # stay positive. One negative current sample is not a charging failure.
 echo broken > "$hdir/1999999999.txt"
+sed 's/1700000000/1701999999/g; /^RAM:/d' "$tmp/saved" > "$hdir/1701999999.txt"
+sed 's/1700000000/1701999998/g; $aStatus: baik' "$tmp/saved" > "$hdir/1701999998.txt"
 echo '3221225472 1073741824 1200000000' > "$hr/sys/block/zram0/mm_stat"
 echo Charging > "$hb/status"
 houts 1702000000 manual > "$tmp/big"
 houts 1702000001 report > "$tmp/view"
-cmp "$tmp/big" "$tmp/view" && grep -q 'ZRAM 3072 MiB' "$tmp/view" &&
+cmp "$tmp/big" "$tmp/view" && grep -q 'ZRAM 3072 MiB' "$tmp/view" && grep -q '^Laporan: 4$' "$tmp/view" &&
     ! grep -q 'baterai turun saat status mengisi' "$tmp/view" || bad "large zram"
 rm "$hdir/1999999999.txt"
+echo 'some avg60=broken avg300=0.44' > "$hr/proc/pressure/memory"
+echo 'full avg60=0.00' >> "$hr/proc/pressure/memory"
+echo '0x02oops' > "$wear"
+houts 1702000002 manual > "$tmp/bad-data"
+grep -q 'PSI) tidak tersedia' "$tmp/bad-data" && grep -q 'nilai life_time_a tidak lazim' "$tmp/bad-data" || bad 'invalid sensors'
 (exec < "$hdir/.lock"; flock -n 0 && ! houts 1702000002 manual >/dev/null) || bad "concurrent check"
 rm -rf "$hdir"; mkdir -p "$hdir"; i=0
 while [ $i -lt 12 ]; do

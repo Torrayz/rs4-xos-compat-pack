@@ -7,9 +7,13 @@ tmp=$(mktemp -d "${TMPDIR:?}/rs4-bridge.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 code=$(sed '/^enabled || exit 0$/,$d' module/bridge.sh)
 eval "$code"
+. ./module/journal.sh
 mkdir -p "$tmp/run" "$tmp/bat" "$tmp/chg" "$tmp/proc/50"
 run=$tmp/run bat=$tmp/bat chg=$tmp/chg gate=$tmp/gate online=$tmp/online light=$tmp/light proc=$tmp/proc
-bootPending=$tmp/boot.try appPref=$tmp/appcode
+bootPending=$tmp/boot.try appPref=$tmp/appcode widgetDir=$tmp/widget-installed thermalZones=$tmp/zones
+mkdir -p "$thermalZones/thermal_zone2"
+echo ap_ntc > "$thermalZones/thermal_zone2/type"
+echo 37500 > "$thermalZones/thermal_zone2/temp"
 dvchg=$tmp/divider
 mkdir "$dvchg"; echo 3 > "$dvchg/current_now"
 echo P5 > "$chg/Charging_mode"; echo 2:1 > "$chg/chgspeed_ctl"; echo 0 > "$chg/Thermal_throttle"
@@ -215,6 +219,8 @@ restAfter=0; echo '10301 game 9' > "$gameFile"; real_evaluate; rested 1 37; rm "
 [ "$(<"$tmp/rest")" = auto ] && [ "$(<"$gate")" = 0 ] && [ -z "$owner" ] || bad 38
 # Maintenance waits for a cool battery as well as the charging/idle checks.
 : > "$tmp/rest"; echo 450 > "$bat/temp"; restAfter=0; real_evaluate; rested 0 39
+echo 380 > "$bat/temp"; echo 43000 > "$boardSensor"; real_evaluate; rested 0 hotBoard
+echo 37500 > "$boardSensor"
 echo 380 > "$bat/temp"; restAfter=0; real_evaluate; rested 1 40
 grep -q 'baterai 38,0 °C, dicas, layar mati' "$run/rest" || bad 40
 echo 1 > "$gate"; restAfter=0; real_evaluate; rested 1 externalBypass
@@ -248,8 +254,10 @@ tryHeal 100 1; grep -q 'menunggu verifikasi' "$run/heal" || bad premature
 tryHeal 130 1; grep -q 'belum terverifikasi' "$run/heal" || bad verify
 tryHeal 699 1; tryHeal 700 2; tryHeal 1899 2; tryHeal 1900 3; tryHeal 5000 3
 grep -q 'Periksa manual' "$run/heal" || bad capped
-echo sum > "$widgetPref"; tryHeal 5100 4
+echo sum > "$widgetPref"; tryHeal 5090 3
+mkdir "$widgetDir"; tryHeal 5100 4
 printf '%s\0' /system/bin/sh "$dir/widget.sh" run > "$proc/61/cmdline"; echo 61 > "$widgetRun/pid"
+tryHeal 5102 4; grep -q 'menunggu verifikasi' "$run/heal" || bad earlySuccess
 tryHeal 5130 4; grep -q 'Widget berjalan kembali' "$run/heal" || bad healed
 # Weekly health check piggybacks on bridge while charging, cool and idle.
 mkdir -p "$tmp/hl" "$tmp/health"
@@ -274,7 +282,14 @@ hgood; healthAfter=0; healthAuto; wait; [ "$(hcount)" = 2 ] || bad "health fresh
 # Simulated boottime, including suspend. A single dip must not win the median.
 dir=$tmp/empty; good; echo -900 > "$chg/ADC_Charging_Current"; echo 0 > "$gate"; : > "$calls"
 crOnline=; crBefore=; crReport=; crDirty=0
-sample() { ticks "$1" 0; echo "$3" > "$bat/current_now"; chargeRecovery "$2"; chargePublish; }
+cmd() {
+    case "$*" in
+        'settings --user 0 get system tran_settings_custom_charging_protection') echo 1 ;;
+        'settings --user 0 get system tran_settings_custom_charging_protection_level') echo 90 ;;
+        *) echo "$*" >> "$calls" ;;
+    esac
+}
+sample() { SECONDS=$1; ticks "$1" 0; echo "$3" > "$bat/current_now"; chargeRecovery "$2"; chargePublish; }
 window() { sample "$1" 1 0; sample $(($1+30)) 1 "$2"; sample $(($1+60)) 1 -1200000; sample $(($1+90)) 1 "$2"; }
 window 100 0; sample 210 0 0; sample 240 1 0; sample 270 1 1500000; sample 300 1 -300000
 [ ! -s "$run/charge_recover" ] || bad early
@@ -290,4 +305,15 @@ sample 30230 0 0; echo 1 > "$chg/Thermal_throttle"; window 30260 0
 grep -q 'pembatasan suhu' "$run/charge_recover" || bad thermal
 sample 30360 0 0; echo bad > "$chg/ADC_Charger_Voltage"; window 30400 0
 [ ! -s "$run/charge_recover" ] && [ ! -s "$calls" ] || bad invalid
+good; echo 0 > "$chg/Thermal_throttle"; echo 82 > "$bat/capacity"
+window 30550 0; sample 30650 0 0; window 30670 1700000
+grep -q 'kembali masuk' "$run/charge_recover" || bad actualCap
+sample 30770 0 0; echo 2:2 > "$chg/chgspeed_ctl"; window 30790 -500000
+grep -q 'mode berubah.*tidak dinilai' "$run/charge_recover" || bad speed
+sample 30900 0 0; window 30930 0; sample 31040 0 0
+sample 31070 1 0; sample 31100 1 1000000; sample 31130 1 1000000
+SECONDS=31160; ticks 31160 0; chargeRecovery 1
+[ -n "$crPair" ] && [ ! -s "$run/charge_recover" ] || bad gamingPublication
+chargePublish
+grep -q 'kembali masuk' "$run/charge_recover" || bad afterGame
 echo 'Bypass: engage, help from battery, retry, limits, ownership and panel loop OK'

@@ -193,17 +193,8 @@ nl='
 '
 seen=/dev/rs4-ml-focus/seen
 # The process that runs this script of ours, in $found.
-worker_pid() {
-    local part
-    found=
-    [ -r "$1/pid" ] && read -r found < "$1/pid" || return 1
-    case "$found" in ''|*[!0-9]*|0|1) return 1 ;; esac
-    [ -r "/proc/$found/cmdline" ] || return 1
-    while IFS= read -r -d '' part; do
-        [ "$part" != "$dir/$2" ] || return 0
-    done < "/proc/$found/cmdline"
-    return 1
-}
+. ./journal.sh || exit 1
+worker_pid() { rs_worker_pid "$1" "$2"; }
 if [ "$1" = memory ]; then
     # Only on request: charge each shared page proportionally, and only
     # inspect memory for the three verified worker trees, not all processes.

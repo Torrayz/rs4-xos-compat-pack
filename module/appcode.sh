@@ -33,7 +33,8 @@ ac_rest() {
     [ "$(<"$ac_online")" = 1 ] && [ "$(<"$ac_light")" = 0 ] &&
         [ -r "$ac_gate" ] && [ "$(<"$ac_gate")" = 0 ] &&
         [ ! -e "$ac_set/boot.try" ] && [ ! -s "$ac_game" ] &&
-        [ "$(<"$ac_bat/health")" = Good ] && [ "$(<"$ac_bat/capacity")" -ge 20 ] || return 1
+        [ "$(<"$ac_bat/health")" = Good ] || return 1
+    case "$(<"$ac_bat/capacity")" in [2-9][0-9]|100) ;; *) return 1 ;; esac
     temp=$(<"$ac_bat/temp") || return 1
     case "$temp" in ''|*[!0-9]*|????*) return 1 ;; esac
     [ "$temp" -gt 0 ] && [ "$temp" -lt 400 ] || return 1
@@ -47,7 +48,8 @@ ac_rest() {
     fi
     [ -n "$ac_board" ] && pcb=$(<"$ac_board") || return 1
     case "$pcb" in ''|*[!0-9]*|???????*) return 1 ;; esac
-    [ "$pcb" -gt 0 ] && [ "$pcb" -lt 40000 ]
+    [ "$pcb" -gt 0 ] && [ "$pcb" -lt 40000 ] &&
+        [ "$(cmd settings --user 0 get global transsion_game_mode </dev/null 2>/dev/null)" = 0 ]
 }
 ac_cool() {
     local temp

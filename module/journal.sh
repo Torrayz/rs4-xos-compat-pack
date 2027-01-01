@@ -4,6 +4,23 @@
 rs_dir=/data/adb/rs4-compat-settings
 rs_app=/data/user_de/0/local.rs4.widget
 
+# The main worker holds its singleton lock on stdin and publishes its PID.
+# Check the whole command, not any occurrence of the script (e.g. --guard).
+# Result in $found for both the diagnostics and the idle recovery check.
+rs_worker_pid() {
+    local shell= script= arg= extra= procRoot=${3:-/proc}
+    found=
+    [ -r "$1/pid" ] && IFS= read -r found < "$1/pid" || return 1
+    case "$found" in ''|*[!0-9]*|0|1|????????*) return 1 ;; esac
+    [ "$procRoot/$found/fd/0" -ef "$1/lock" ] || return 1
+    {
+        IFS= read -r -d '' shell && IFS= read -r -d '' script || return 1
+        [ "$shell" = /system/bin/sh ] && [ "$script" = "$dir/$2" ] || return 1
+        if [ "$2" = widget.sh ]; then IFS= read -r -d '' arg && [ "$arg" = run ] || return 1; fi
+        ! IFS= read -r -d '' extra && [ -z "$extra" ]
+    } < "$procRoot/$found/cmdline" 2>/dev/null
+}
+
 # Android's flock has no -w. Allow a concurrent rotation to finish, but never
 # make a worker (especially the charging watchdog) wait for a stuck writer.
 rs_lock() {

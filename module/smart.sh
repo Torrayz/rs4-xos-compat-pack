@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# On demand only. The reports use allowlisted counters, never raw phone or
+# On demand or a weekly idle health check. Use allowlisted counters, never raw
 # battery histories. No subscription identifiers leave this process.
 export PATH=/system/bin
 umask 077
@@ -152,22 +152,24 @@ h_epoch() {
 # Reject partial writes, wrong source and corrupt headers before using the
 # timestamp for either display or scheduling. All comparisons are 10 digits.
 h_valid() {
-    local line= seen=0 sourceOK=0 statusOK=0 stampOK=0
+    local line= seen=0 fields= end=
     h_stamp=
     [ -f "$1" ] && [ ! -L "$1" ] || return 1
     while IFS= read -r line; do
         seen=$((seen+1))
-        [ "$seen" -le 32 ] && [ "${#line}" -le 2048 ] || return 1
+        [ -z "$end" ] && [ "$seen" -le 32 ] && [ "${#line}" -le 2048 ] || return 1
         case "$line" in
-            '# epoch='*) h_stamp=${line#*=} ;;
-            "Sumber: $2") sourceOK=1 ;;
-            'Terakhir: '?*) stampOK=1 ;;
-            'Status: perhatian'|'Status: baik'|'Status: data terbatas') statusOK=1 ;;
-            '# end='*) [ "$line" = "# end=$h_stamp" ] && [ "$sourceOK$statusOK$stampOK" = 111 ] &&
-                h_epoch "$h_stamp" && [ "$h_stamp" = "${3:-$h_stamp}" ]; return ;;
+            '# epoch='*) [ -z "$h_stamp" ] || return 1; h_stamp=${line#*=} ;;
+            '# end='*) end=${line#*=} ;;
+            '# '*) [ -z "$fields" ] || return 1 ;;
+            "Sumber: $2"|'Terakhir: '?*|'Status: perhatian'|'Status: baik'|'Status: data terbatas'|\
+            'Baterai: '?*|'Pengisian: '?*|'RAM: '?*|'Tren: '?*|'Sensor: '?*|'Penyimpanan: '?*|'Saran: '?*)
+                fields="$fields ${line%%:*}" ;;
+            *) return 1 ;;
         esac
     done < "$1"
-    return 1
+    [ "$fields" = ' Terakhir Sumber Status Baterai Pengisian RAM Tren Sensor Penyimpanan Saran' ] &&
+        h_epoch "$h_stamp" && [ "$end" = "$h_stamp" ] && [ "$h_stamp" = "${3:-$h_stamp}" ]
 }
 h_scan() {
     local f= base=
@@ -182,7 +184,7 @@ h_scan() {
     done
     h_current=$h_latest
     if h_valid "$hdir/manual.txt" Manual && [[ "$h_stamp" < "$now" || "$h_stamp" = "$now" ]] &&
-        [[ "$h_stamp" > "$h_newest" ]]; then h_current=$hdir/manual.txt; fi
+        [[ "$h_stamp" > "$h_newest" || "$h_stamp" = "$h_newest" ]]; then h_current=$hdir/manual.txt; fi
 }
 # Reads "# key=value" metadata from a stored summary into $h_mval.
 h_metaval() {
@@ -224,14 +226,32 @@ health_run() {
     esac
 }
 h_idle() {
+    local zone
     [ ! -s "$hgame" ] && [ ! -e "$hdir/../boot.try" ] || return 1
     h_read "$hgate"; [ "$hr_val" = 0 ] || return 1
+    [ "$(cmd settings --user 0 get global transsion_game_mode </dev/null 2>/dev/null)" = 0 ] || return 1
     [ "$mode" = auto ] || return 0
     h_read "$hlight"; [ "$hr_val" = 0 ] || return 1
     h_read "$honline"; [ "$hr_val" = 1 ] || return 1
     h_read "$hbat/health"; [ "$hr_val" = Good ] || return 1
     h_read "$hbat/temp"
-    h_num "$hr_val" && [ "${#hr_val}" -le 3 ] && [ "$hr_val" -gt 0 ] && [ "$hr_val" -lt 400 ]
+    h_num "$hr_val" && [ "${#hr_val}" -le 3 ] && [ "$hr_val" -gt 0 ] && [ "$hr_val" -lt 400 ] || return 1
+    if [ -z "$hboard" ]; then
+        for zone in "$hthermal"/thermal_zone*; do
+            h_read "$zone/type"
+            if [ "$hr_val" = ap_ntc ]; then hboard=$zone/temp; break; fi
+        done
+    fi
+    h_read "$hboard"
+    h_num "$hr_val" && [ "${#hr_val}" -le 5 ] && [ "$hr_val" -gt 0 ] && [ "$hr_val" -lt 40000 ]
+}
+h_wear() {
+    local digits=${1#0[xX]}
+    unum=
+    if [ "$digits" != "$1" ]; then
+        case "$digits" in ''|*[!0-9A-Fa-f]*|?????????*) return ;; esac
+        unum=$((16#$digits))
+    elif h_num "$1" && [ "${#1}" -le 2 ]; then unum=$1; fi
 }
 health_check() {
     local mode=${1:-report} root=${rs4_root:-}
@@ -243,13 +263,13 @@ health_check() {
     local hgate="$hchg/tran_aichg_disable_charger"
     local hgame="$root/dev/rs4-ml-focus/game"
     local hrun="$root/dev/rs4-xarena-bypass"
-    local hthermal="$root/sys/class/thermal"
+    local hthermal="$root/sys/class/thermal" hboard=
     local hsys="$root/sys" hproc="$root/proc"
-    local now= age= source= prev= prev_boot= prev_oom= prev_compact= prev_date= prev_status= prev_source=
-    local prev_cycles= prev_memavail= prev_memtotal= prev_psi60= prev_zused=
+    local now= source= prev= prev_boot= prev_oom= prev_compact= prev_date= prev_status= prev_source=
+    local prev_cycles= prev_temp= prev_full= prev_memavail= prev_memtotal= prev_psi60= prev_zused=
     local h_count= h_latest= h_current= h_future= h_newest= h_stamp= h_oldest= hacc= h_mval= h_fval= hr_val=
     local BATT= CHARGE= RAM= TREND= SENSOR= STORE= SARAN= STATUS= issues= limited= issue_text= part= tr= delta=
-    local tmpf= saved= base= f= oldest=
+    local tmpf= saved=
 
     now=$(date +%s 2>/dev/null)
     h_num "$now" || now=0
@@ -279,7 +299,7 @@ health_check() {
             echo "Pemeriksaan kesehatan ditunda: game masih aktif."
             return 1
         fi
-        h_idle || { echo "Pemeriksaan kesehatan ditunda: bypass, boot, atau status driver belum aman."; return 1; }
+        h_idle || { echo "Pemeriksaan kesehatan ditunda: bypass, game, boot atau status driver belum aman."; return 1; }
         source=Manual
         h_scan
     fi
@@ -290,6 +310,8 @@ health_check() {
         h_metaval "$prev" oom; prev_oom=$h_mval
         h_metaval "$prev" compact; prev_compact=$h_mval
         h_metaval "$prev" cycles; prev_cycles=$h_mval
+        h_metaval "$prev" temp; prev_temp=$h_mval
+        h_metaval "$prev" full; prev_full=$h_mval
         h_metaval "$prev" memavail; prev_memavail=$h_mval
         h_metaval "$prev" memtotal; prev_memtotal=$h_mval
         h_metaval "$prev" psi60; prev_psi60=$h_mval
@@ -300,7 +322,7 @@ health_check() {
 
     # ---- Battery
     local bfull= bdesign= bcycle= btemp= bcap= bhealth= bvolt= bstatus= bcur=
-    local b_limited=0 b_issue=0 b_issue_text= bcur_ma= cf_mah= cd_mah= diff= factor= vv=
+    local b_limited=0 b_issue=0 b_issue_text= cf_mah= cd_mah= diff= factor= trusted_full=
     h_read "$hbat/charge_full"; bfull=$hr_val
     h_read "$hbat/charge_full_design"; bdesign=$hr_val
     h_read "$hbat/cycle_count"; bcycle=$hr_val
@@ -312,12 +334,12 @@ health_check() {
     h_read "$hbat/current_now"; bcur=$hr_val
 
     hacc=
-    if h_num "$bcap" && [ "$bcap" -le 100 ]; then
+    if h_num "$bcap" && [ "${#bcap}" -le 3 ] && [ "$bcap" -le 100 ]; then
         h_add "kapasitas ${bcap}%"
     else
         b_limited=1; h_add "kapasitas tidak tersedia"
     fi
-    if h_num "$btemp" && [ "$btemp" -gt 0 ] && [ "$btemp" -lt 1000 ]; then
+    if h_num "$btemp" && [ "${#btemp}" -le 3 ] && [ "$btemp" -gt 0 ]; then
         h_add "suhu $(h_dec1 "$btemp") °C"
         if [ "$btemp" -ge 420 ]; then
             b_issue=1; b_issue_text="${b_issue_text:+$b_issue_text, }suhu baterai tinggi"
@@ -325,7 +347,7 @@ health_check() {
     else
         b_limited=1; h_add "suhu baterai tidak tersedia"
     fi
-    if h_num "$bcycle"; then
+    if h_num "$bcycle" && [ "${#bcycle}" -le 5 ]; then
         if h_num "$prev_cycles" && [ "$bcycle" -lt "$prev_cycles" ]; then
             b_limited=1
             if [ "$bcycle" -eq 0 ]; then
@@ -359,11 +381,12 @@ health_check() {
             fi
         else
             h_add "kapasitas penuh ${cf_mah} mAh (${cd_mah} mAh desain)"
+            trusted_full=$cf_mah
         fi
     else
         b_limited=1; h_add "kapasitas penuh dan desain belum terverifikasi (data tidak lengkap)"
     fi
-    if h_num "$bvolt"; then
+    if h_num "$bvolt" && [ "${#bvolt}" -le 7 ]; then
         if [ "$bvolt" -ge 2000000 ] && [ "$bvolt" -le 4800000 ]; then
             h_add "tegangan $(h_volt "$bvolt")"
         else
@@ -390,7 +413,7 @@ health_check() {
     BATT=$hacc
 
     # ---- Charging
-    local online= gate= vbus= adc= cmode= cspeed= ctherm= ccap= cwarn= crecov=
+    local online= gate= vbus= cmode= cspeed= ctherm= ccap= cwarn= crecov=
     local c_limited=0 c_issue=0 c_issue_text= ma=
     h_read "$honline"; online=$hr_val
     h_read "$hgate"; gate=$hr_val
@@ -409,7 +432,7 @@ health_check() {
             h_add "charger terhubung"
             if h_num "$ccap" && [ "$ccap" -gt 0 ]; then h_add "adaptor ${ccap} W"
             else c_limited=1; h_add "daya adaptor tidak tersedia"; fi
-            if h_num "$vbus" && [ "$vbus" -gt 0 ]; then h_add "VBUS ${vbus} mV"
+            if h_num "$vbus" && [ "${#vbus}" -le 5 ] && [ "$vbus" -ge 4200 ] && [ "$vbus" -le 22000 ]; then h_add "VBUS ${vbus} mV"
             else c_limited=1; h_add "VBUS tidak tersedia"; fi
             if [ -n "$cmode" ]; then
                 case "$cmode" in *[!A-Za-z0-9._-]*) cmode=lain ;; esac
@@ -429,24 +452,25 @@ health_check() {
             if [ "$gate" = 1 ]; then h_add "jeda pengisian aktif"
             elif [ "$gate" = 0 ]; then h_add "jeda pengisian tidak aktif"
             else c_limited=1; h_add "status jeda tidak tersedia"; fi
-            if h_signed "$bcur"; then
+            if h_signed "$bcur" && [ "${#bcur}" -le 9 ]; then
                 ma=$((bcur/1000)); h_add "arus baterai ${ma} mA"
                 if [ "$ma" -lt 0 ]; then h_add "arus sesaat, lihat tren daya"; fi
             else
-                h_add "arus baterai tidak tersedia"
+                c_limited=1; h_add "arus baterai tidak tersedia"
             fi
             ;;
         0)
             h_add "charger tidak terhubung"
             if [ "$gate" = 1 ]; then h_add "jeda pengisian aktif"
             elif [ "$gate" = 0 ]; then h_add "jeda pengisian tidak aktif"; fi
-            if h_signed "$bcur"; then ma=$((bcur/1000)); h_add "arus baterai ${ma} mA"; fi
+            if h_signed "$bcur" && [ "${#bcur}" -le 9 ]; then ma=$((bcur/1000)); h_add "arus baterai ${ma} mA"
+            else c_limited=1; h_add "arus baterai tidak tersedia"; fi
             ;;
         *)
             c_limited=1; h_add "status charger tidak tersedia"
             ;;
     esac
-    if [ -n "$cwarn" ]; then
+    if [ "$online" = 1 ] && [ "$gate" = 0 ] && [ -n "$cwarn" ]; then
         c_issue=1; c_issue_text="${c_issue_text:+$c_issue_text, }catatan daya turun saat dicas"
         h_add "catatan daya turun: ${cwarn}"
     fi
@@ -506,7 +530,8 @@ health_check() {
     fi
 
     hacc=
-    if h_num "$memtotal" && h_num "$memavail" && [ "$memtotal" -gt 0 ]; then
+    if h_num "$memtotal" && h_num "$memavail" && [ "${#memtotal}" -le 8 ] && [ "${#memavail}" -le 8 ] &&
+        [ "$memtotal" -gt 0 ] && [ "$memtotal" -le 20000000 ] && [ "$memavail" -le "$memtotal" ]; then
         pct=$((memavail*100/memtotal))
         h_add "RAM tersedia $(h_gib "$memavail") dari $(h_gib "$memtotal") (${pct}%)"
         if [ "$pct" -lt 8 ]; then
@@ -515,15 +540,15 @@ health_check() {
     else
         r_limited=1; h_add "RAM tersedia tidak terbaca"
     fi
-    if [ "$psi_seen" = 1 ] && [ -n "$psi_s60" ] && [ -n "$psi_s300" ] && [ -n "$psi_f60" ]; then
+    if [ "$psi_seen" = 1 ] && psi_issue=$(awk -v a="$psi_s60" -v b="$psi_s300" -v f="$psi_f60" '
+        function valid(x) { return x ~ /^[0-9]+([.][0-9]+)?$/ && x+0 <= 100 }
+        BEGIN { if(!valid(a)||!valid(b)||!valid(f)) exit 1; print (a+0>=10 || b+0>=5 || f+0>=1) ? 1 : 0 }'); then
         h_add "tekanan memori (PSI) avg60 $(h_decstr "${psi_s60:-0}")% / avg300 $(h_decstr "${psi_s300:-0}")%"
-        psi_issue=$(awk -v a="${psi_s60:-0}" -v b="${psi_s300:-0}" -v f="${psi_f60:-0}" \
-            'BEGIN { print (a+0 >= 10 || b+0 >= 5 || f+0 >= 1) ? 1 : 0 }') || psi_issue=0
         if [ "$psi_issue" = 1 ]; then
             r_issue=1; r_issue_text="${r_issue_text:+$r_issue_text, }tekanan memori tinggi"
         fi
     else
-        r_limited=1; h_add "tekanan memori (PSI) tidak tersedia"
+        psi_s60= r_limited=1; h_add "tekanan memori (PSI) tidak tersedia"
     fi
     if h_num "$oom"; then
         h_add "OOM sejak boot ${oom}×"
@@ -564,7 +589,11 @@ health_check() {
         else part=${prev##*/}; part=${part%.txt}; fi
         if [ -n "$btime" ] && [ -n "$prev_boot" ] && [ "$btime" = "$prev_boot" ] &&
            h_num "$oom" && h_num "$prev_oom" && h_num "$compact" && h_num "$prev_compact"; then
-            tr="Sejak ringkasan sebelumnya ($part, boot sama): OOM +$((oom-prev_oom)), compaction gagal +$((compact-prev_compact))"
+            delta=$(awk -v a="$oom" -v b="$prev_oom" -v c="$compact" -v d="$prev_compact" 'BEGIN{
+                if(a+0<b+0 || c+0<d+0) print "penghitung turun, selisih belum pasti"
+                else printf "OOM +%.0f, compaction gagal +%.0f",a-b,c-d
+            }')
+            tr="Sejak ringkasan sebelumnya ($part, boot sama): $delta"
             if [ "$source" = Otomatis ] && [ "$prev_source" = Otomatis ]; then
                 if h_num "$memavail" && h_num "$prev_memavail" && [ "$memtotal" = "$prev_memtotal" ] && h_num "$memtotal" && [ "$memtotal" -gt 0 ]; then
                     delta=$(( (memavail - prev_memavail) / 1024 ))
@@ -577,13 +606,20 @@ health_check() {
                     delta=$(awk -v a="$zused" -v b="$prev_zused" 'BEGIN{print int((a-b)/1048576)}')
                     tr="$tr; ZRAM terpakai $(h_delta "$delta") MiB"
                 fi
-            elif [ -n "$prev_source" ]; then
-                tr="$tr; RAM/PSI/ZRAM tidak dibandingkan karena salah satu ringkasan bersumber manual"
+            else
+                tr="$tr; RAM/PSI/ZRAM hanya dibandingkan antarcek otomatis"
             fi
             h_add "$tr"
         else
             h_add "Sesi reboot baru atau penanda boot berbeda dari ringkasan sebelumnya ($part); penghitung OOM/compaction tidak dibandingkan langsung"
         fi
+        if h_num "$bcycle" && h_num "$prev_cycles" && [ "$prev_cycles" -gt 0 ] && [ "$bcycle" -ge "$prev_cycles" ]; then
+            h_add "siklus $prev_cycles→$bcycle"
+        fi
+        if [ "$source" = Otomatis ] && h_num "$prev_temp" && [ "${#prev_temp}" -le 3 ]; then
+            h_add "suhu baterai $(h_dec1 "$prev_temp")→$(h_dec1 "$btemp") °C"
+        fi
+        if h_num "$prev_full" && h_num "$trusted_full"; then h_add "kapasitas penuh $prev_full→$trusted_full mAh"; fi
         h_fileval "$prev" Status; prev_status=$h_fval
         [ -z "$prev_status" ] || h_add "status sebelumnya ${prev_status}"
     fi
@@ -633,7 +669,7 @@ health_check() {
     SENSOR=$hacc
 
     # ---- Storage wear indicators (UFS)
-    local ufs= uval= uname= unum= u_seen=0 u_limited=0 u_issue=0 u_issue_text= uf=
+    local ufs= uval= uname= unum= u_seen=0 u_limited=0 u_issue=0 u_issue_text= uf= wear_a= wear_b=
     hacc=
     for ufs in "$hsys/devices/platform/soc"/*.ufshci; do
         [ -d "$ufs" ] || continue
@@ -643,13 +679,10 @@ health_check() {
             [ -n "$uval" ] || continue
             uname=${uf##*/}; uname=${uname#life_time_estimation_}
             h_add "UFS life_time_${uname} ${uval}"
-            unum=
-            case "$uval" in
-                0[xX][0-9A-Fa-f]*) unum=$((uval)) ;;
-                *) h_num "$uval" && unum=$uval ;;
-            esac
+            h_wear "$uval"
             if h_num "${unum:-}" && [ "$unum" -ge 1 ] && [ "$unum" -le 11 ]; then
                 u_seen=1
+                case "$uname" in a) wear_a=$unum ;; b) wear_b=$unum ;; esac
                 if [ "$unum" -ge 9 ]; then
                     u_issue=1; u_issue_text="${u_issue_text:+$u_issue_text, }keausan UFS tinggi"
                 fi
@@ -661,13 +694,8 @@ health_check() {
             h_read "$ufs/attributes/wb_life_time_est"; uval=$hr_val
             if [ -n "$uval" ]; then
                 h_add "write booster ${uval}"
-                unum=
-                case "$uval" in
-                    0[xX][0-9A-Fa-f]*) unum=$((uval)) ;;
-                    *) h_num "$uval" && unum=$uval ;;
-                esac
+                h_wear "$uval"
                 if h_num "${unum:-}" && [ "$unum" -ge 1 ] && [ "$unum" -le 11 ]; then
-                    u_seen=1
                     if [ "$unum" -ge 9 ]; then
                         u_issue=1; u_issue_text="${u_issue_text:+$u_issue_text, }indikator keausan write booster tinggi"
                     fi
@@ -684,6 +712,20 @@ health_check() {
         if [ -z "$hacc" ]; then h_add "indikator keausan UFS tidak tersedia"; else h_add "indikator keausan UFS belum terbaca"; fi
     fi
     STORE=$hacc
+    # UFS life time is a device wear band, not a percentage and not a
+    # per-boot counter. Compare only like descriptors with valid readings.
+    if [ -n "$prev" ]; then
+        for uname in a b; do
+            if [ "$uname" = a ]; then unum=$wear_a; else unum=$wear_b; fi
+            [ -n "$unum" ] || continue
+            h_metaval "$prev" "wear_$uname"
+            case "$h_mval" in [1-9]|10|11) ;; *) continue ;; esac
+            if [ "$unum" -lt "$h_mval" ]; then
+                u_limited=1
+                TREND="$TREND · tingkat UFS $uname turun, perlu verifikasi"
+            else TREND="$TREND · tingkat UFS $uname $h_mval→$unum"; fi
+        done
+    fi
 
     # ---- Status and advice
     issues=0; issue_text=
@@ -707,6 +749,8 @@ health_check() {
 
     hacc=
     if [ "$issues" -gt 0 ]; then h_add "Perlu dipantau: ${issue_text}"; fi
+    if [ "$r_issue" = 1 ]; then h_add "Periksa aplikasi tersibuk; tekanan memori tidak membuktikan kerusakan RAM"; fi
+    if [ "$u_issue" = 1 ]; then h_add "Perbarui cadangan data penting dan pantau indikator penyimpanan"; fi
     if [ "$limited" -gt 0 ]; then h_add "Sebagian data tidak tersedia atau belum terverifikasi; nilai yang hilang tidak dianggap normal"; fi
     if [ "$issues" -eq 0 ] && [ "$limited" -eq 0 ]; then
         h_add "Tidak ada tindakan; pemeriksaan berikutnya menunggu HP dingin, dicas, layar mati, dan tidak main"
@@ -726,6 +770,10 @@ health_check() {
             printf '# oom=%s\n' "${oom:-?}"
             printf '# compact=%s\n' "${compact:-?}"
             printf '# cycles=%s\n' "${bcycle:-?}"
+            printf '# temp=%s\n' "${btemp:-?}"
+            printf '# full=%s\n' "${trusted_full:-?}"
+            printf '# wear_a=%s\n' "${wear_a:-?}"
+            printf '# wear_b=%s\n' "${wear_b:-?}"
             printf '# memavail=%s\n' "${memavail:-?}"
             printf '# memtotal=%s\n' "${memtotal:-?}"
             printf '# psi60=%s\n' "${psi_s60:-}"
@@ -770,6 +818,9 @@ case "$1" in
     signal) signal_report ;;
     rest) rest_report ;;
     coach) exec /system/bin/sh "$dir/monitor.sh" gaming ;;
-    health) health_run "${2:-report}" ;;
+    health)
+        # Fixture paths and clocks are only for unprivileged shell tests.
+        if [ -n "${rs4_root:-}${rs4_now:-}" ] && [ "$(id -u)" = 0 ]; then exit 2; fi
+        health_run "${2:-report}" ;;
     *) exit 2 ;;
 esac
