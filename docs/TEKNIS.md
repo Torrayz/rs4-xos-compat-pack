@@ -166,8 +166,8 @@ Catatan berisi nama aturan dan kecocokan game, bukan nama aplikasi lain.
 **Sinkronisasi setelah reboot ([#11](https://github.com/Torrayz/rs4-xos-compat-pack/issues/11)).**
 Pada build ini, `TranThermalEngine` mulai dengan mode fungsi 0. Pengamat `Settings.Secure` milik
 `TranSystemStateManager` bisa membaca ulang `transsion_game_function_mode` dan mengirimkannya ke mesin
-termal. Mengganti mode manual lalu masuk lagi berhasil memilih profil 54 °C pada perangkat. Jalur
-otomatis di bawah perlu dibuktikan pada dua boot baru.
+termal. Jalur otomatis berhasil memilih profil Performa saat MLBB pertama kali dibuka pada
+[satu dari dua boot yang direncanakan](#uji-sinkronisasi-mlbb).
 
 1. Hanya saat sampel masuk menunjukkan `scene_game`, fungsi 0, game aktif, MLBB tepat di depan,
    `multi=false` dan tidak ada permintaan batas layar. Periksa penanda pemetaan, pilihan modul, daftar
@@ -184,8 +184,11 @@ otomatis di bawah perlu dibuktikan pada dua boot baru.
 
 ### Uji sinkronisasi MLBB
 
-Perangkat RS4 `000470054`, 1 Januari 2027, **satu boot yang sama**, Performa tersimpan, tanpa
-pergantian mode manual. Angka 52/54 °C adalah ambang pembatasan layar berdasarkan suhu papan.
+Perangkat RS4 `000470054`, 1 Januari 2027, Performa tersimpan, tanpa pergantian mode manual.
+Angka 52/54 °C adalah ambang pembatasan layar berdasarkan suhu papan.
+
+**Sebelum reboot berikutnya.** Keempat sesi ini berlangsung pada boot yang sama. APK 1.2.3
+dipasang saat siaga setelah dua pembukaan pertama.
 
 | Pembukaan | Hasil |
 |---|---|
@@ -198,14 +201,32 @@ Sesi `1798780705`: 113,4/118,0 FPS termasuk pemuatan (15 sampel), 119,8/120,0 pa
 mulai detik 27 trace. Dua frame ≥50 ms dari 6.433 frame terukur. Papan/baterai maksimal 45/39 °C,
 tidak ada pembatas kernel/XOS dalam 82 pemeriksaan. Bypass terverifikasi `gate=1`, baterai 28%,
 lalu `gate=0` dan arus +5,10 A sekitar 20 detik sesudah keluar. Governor kembali `schedutil` dan
-profil MediaTek `thermal.conf`. Ini pengujian masuk game, bukan pertandingan. Pemulihan saat MLBB
-sudah terbuka terbukti; pembukaan **pertama** pada dua boot baru masih perlu diuji.
+profil MediaTek `thermal.conf`. Sesi ini membuktikan pemulihan saat MLBB sudah terbuka.
 
 SmartPanel pada sesi ini memakai sekitar 2,52% satu inti sejak peluncuran (228 tick dalam 90,31 detik).
 Pada jendela `gate=1` dari detik 26 hingga 90, kenaikannya hanya 3 tick dalam 63,75 detik, sekitar
 0,05% satu inti. PSS SmartPanel 68–70 MiB pada dua pembacaan. Ini angka seluruh proses, bukan biaya
 Lite atau APK RS4. Jeda log dari permintaan modul hingga balasan APK 127 ms adalah waktu berlalu,
 bukan waktu CPU.
+
+**Pembukaan pertama setelah reboot: [uji 1/2 lulus](https://github.com/Torrayz/rs4-xos-compat-pack/issues/11#issuecomment-8274286100).**
+Pada 12.47.49 WIB (sesi `1798782478`, `13cf191`), MLBB dibuka selama 75 detik dengan kabel.
+XArena menyimpan Performa (2), tetapi pada detik 11 TranUSF masih membaca fungsi 0 dan `scene_game`.
+Log modul dan APK mencatat satu permintaan. Dari detik 18 hingga 75 semua sampel menunjukkan fungsi 2
+dan `scene_game_performance_mode`. Pemeriksaan susulan mengonfirmasi `depan=game`, `multi=false` dan
+layar 120 Hz. MLBB tetap terbuka selama perpindahan.
+
+- FPS rata-rata 116,2/120 termasuk pemuatan (11 sampel), 119,9/120 mulai detik 25 trace (9 sampel).
+  Histogram detik 30–69: 0 dari 4.450 frame ≥50 ms. Ini uji masuk game, bukan pertandingan.
+- Puncak papan/baterai 46/41 °C. Tidak ada pembatas kernel atau XOS dalam 63 pemeriksaan.
+  Saat bypass aktif, SmartPanel memakai sekitar 0,09% satu inti (6 tick dalam 64,84 detik).
+  PSS seluruh proses SmartPanel 70–71 MiB pada dua pembacaan.
+- Baterai tetap 66% selama bypass terverifikasi. Setelah keluar, `gate=0` dan arus baterai kembali
+  +4,93 A sekitar 20 detik kemudian. Kedua governor kembali `schedutil`, profil MediaTek `thermal.conf`.
+  Gangguan [PE50 #10](https://github.com/Torrayz/rs4-xos-compat-pack/issues/10) tidak muncul pada sesi ini.
+
+Ulangi pembukaan pertama pada boot berikutnya untuk verifikasi kedua. Uji mode lain mengikuti
+[panduan pengujian perangkat](BUILD.md#uji-di-hp-sungguhan).
 
 ## Overlay
 

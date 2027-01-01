@@ -19,8 +19,8 @@
   di ROM untuk Mobile Legends. Mode lain memakai aturan game umum. Cek hasil pemuatan di **Gaming → Mesin gaming**.
   Perbaikan: pilihan aktif tidak lagi terlewat saat KernelSU menjalankan skrip boot dengan BusyBox.
   Jika mode termal XOS tertinggal di 0, APK RS4 1.2.3 bisa meminta pembacaan ulang tanpa mengganti mode.
-  [Uji perangkat](docs/TEKNIS.md#uji-sinkronisasi-mlbb) mencatat 0 → 2 dan profil Performa dalam satu sesi.
-  [Uji pembukaan pertama pada dua boot masih diperlukan](https://github.com/Torrayz/rs4-xos-compat-pack/issues/11).
+  [Uji pertama setelah reboot](docs/TEKNIS.md#uji-sinkronisasi-mlbb) lulus: mode 0 → 2 dan profil Performa
+  aktif pada detik ke-18 tanpa membuka ulang MLBB. [Satu boot lagi perlu diuji](https://github.com/Torrayz/rs4-xos-compat-pack/issues/11).
 - **Pengisian**: ketika FPS sudah cukup, CPU bisa kembali dinamis saat dicas. Penyiapan aplikasi otomatis menunggu
   arus cas mereda dan papan dingin. Doctor menampilkan mode cas dan tegangan adaptor saat tersedia.
 - WebUI membedakan skala tersimpan dan mode terpilih, menghitung pekerja widget terpisah, dan menunggu data halaman
