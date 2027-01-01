@@ -1,6 +1,12 @@
 #!/system/bin/sh
 # One snapshot per request. Only explicit session actions save endpoints in RAM.
 export PATH=/system/bin
+board_temp() {
+    local zone
+    for zone in /sys/class/thermal/thermal_zone*; do
+        if [ "$(<"$zone/type")" = ap_ntc ]; then echo "Papan: $(<"$zone/temp")"; return; fi
+    done
+}
 if [ "$1" = usage ]; then
     # This is deliberately separate from the fast monitor. Only return the
     # aggregate fields; never send package histories to the WebView.
@@ -40,6 +46,23 @@ if [ "$1" = gaming ]; then
     heat=open
     if [ -s /data/adb/rs4-compat-settings/thermal ]; then read -r heat < /data/adb/rs4-compat-settings/thermal; fi
     echo "Panas: $heat"
+    echo "Suhu: $(</sys/class/power_supply/battery/temp)"
+    board_temp
+    # last_mode describes the recorded session, not the panel selection now.
+    # Read both settings only on request, never on the live monitor stream.
+    if [ -s /dev/rs4-ml-focus/game ]; then session=1
+    else session=$(cmd settings --user 0 get global transsion_game_mode </dev/null 2>/dev/null) || session=; fi
+    case "$session" in
+        0)
+            echo "Sesi aktif: 0"
+            case "$(cmd settings --user 0 get secure transsion_game_function_mode </dev/null 2>/dev/null)" in
+                0) echo "Pilihan XArena: Hemat Daya" ;;
+                1) echo "Pilihan XArena: Seimbang" ;;
+                2|3) echo "Pilihan XArena: Performa" ;;
+            esac ;;
+        1) echo "Sesi aktif: 1" ;;
+        *) echo "Sesi aktif: ?" ;;
+    esac
     mlbb=off route=none
     if [ -s /data/adb/rs4-compat-settings/mlbb ] && [ "$(</data/adb/rs4-compat-settings/mlbb)" = on ]; then mlbb=on; fi
     if [ -s /dev/rs4-mlbb-xos ]; then read -r route < /dev/rs4-mlbb-xos; fi
@@ -67,6 +90,9 @@ if [ "$1" = gaming ]; then
     echo "Termal: $(</data/vendor/thermal/.current_tp)"
     if [ -s /dev/rs4-xarena-bypass/last_release ]; then echo "Bypass lepas: $(</dev/rs4-xarena-bypass/last_release)"; fi
     if [ -s /dev/rs4-xarena-bypass/panel_fix ]; then echo "Panel: $(</dev/rs4-xarena-bypass/panel_fix)"; fi
+    if [ -s /dev/rs4-xarena-bypass/rest ]; then echo "Pemeliharaan: $(</dev/rs4-xarena-bypass/rest)"; fi
+    if [ -s /dev/rs4-xarena-bypass/heal ]; then echo "Pemulihan: $(</dev/rs4-xarena-bypass/heal)"; fi
+    if [ -s /dev/rs4-xarena-bypass/charge_recover ]; then echo "Pemulihan cas: $(</dev/rs4-xarena-bypass/charge_recover)"; fi
     set --
     for file in /data/adb/rs4-compat-history/[0-9]*; do
         case "$file" in *[!0-9]) continue ;; esac
@@ -183,15 +209,12 @@ read -r index freq rest < "$ged/current_freqency" && echo "GPU: $freq"
 read -r busy rest < "$ged/gpu_utilization" && echo "GED: $busy"
 zone=/sys/class/thermal/thermal_zone0
 if [ "$(<"$zone/type")" = soc_max ]; then echo "SoC: $(<"$zone/temp")"; fi
-for zone in /sys/class/thermal/thermal_zone*; do
-    if [ "$(<"$zone/type")" = ap_ntc ]; then break; fi
-done
 online=$(</sys/class/power_supply/charger/online)
 echo "Online: $online"
 echo "Jeda: $(</sys/devices/platform/charger/tran_aichg_disable_charger)"
 echo "Arus: $(<"$bat/current_now")"
 echo "Tegangan: $(<"$bat/voltage_now")"
-echo "Papan: $(<"$zone/temp")"
+board_temp
 [ "$1" != live ] || exit 0
 if [ "$online" = 1 ]; then
     chg=/sys/devices/platform/charger

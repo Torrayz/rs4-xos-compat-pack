@@ -16,9 +16,10 @@ const su = (command, stdin) => {
   assert.equal(r.exitCode, 0, command + r.stderr);
   return r.stdout.toString().trim();
 };
-const real = {}, stage = '/dev/rs4-ui-test';
-su(`rm -rf ${stage}; mkdir ${stage} && cp /data/adb/modules/rs4_compat_pack/*.sh /data/adb/modules/rs4_compat_pack/*.sha256 /data/adb/modules/rs4_compat_pack/module.prop ${stage}/; cp /data/adb/modules/rs4_compat_pack/hud.dex ${stage}/ || :`);
+const real = {}, stage = su('mktemp -d /dev/rs4-ui-test.XXXXXXXX');
+assert.match(stage, /^\/dev\/rs4-ui-test\.[a-zA-Z0-9]+$/);
 try {
+  su(`cp /data/adb/modules/rs4_compat_pack/*.sh /data/adb/modules/rs4_compat_pack/*.sha256 /data/adb/modules/rs4_compat_pack/module.prop /data/adb/modules/rs4_compat_pack/hud.dex ${stage}/`);
   for (const f of ['action', 'smart', 'monitor', 'pageowner', 'bootimage', 'bootguard', 'appcode', 'control', 'play', 'turbo', 'game-action', 'xos-game', 'widget', 'journal']) su(`cat > ${stage}/${f}.sh`, await Bun.file(`${dir}${f}.sh`).arrayBuffer());
   su(`sed -i 's|^pl_set=.*|pl_set=${stage}/set|' ${stage}/play.sh`);
   su(`sed -i 's|^live=.*|live=${stage}/live|' ${stage}/action.sh`);
@@ -27,6 +28,7 @@ try {
     assert.deepEqual(page.split('\n').map(l => l.split(' ').slice(0, 2).join(' ')), expected.map(section => '@@' + section + ' 0'));
     assert(page.includes('\x1f'));
   }
+  assert.match(su(`sh ${stage}/action.sh page health`), /^@@health 0/);
   for (const a of ['live', 'status', 'gaming', 'monitor', 'profile', 'control', 'games', 'worker', 'hud status', 'widget']) real[a] = su(`sh ${stage}/action.sh ${a}`);
 } finally { su(`rm -r ${stage}`); }
 const put = (text, fields) => {
@@ -38,7 +40,7 @@ const put = (text, fields) => {
 };
 const history = ['M|1798038200|MLBB|Performa|36|97|113|43|52|42|0|60|100|10|15|54|37|88|33|720|12', 'P|120,110,42 90,90,48 80,30,52', 'H|30|2160|30-60:9 90-120:25 1980-2010:3', 'S|20|5|10|2|com.google.android.youtube', 'D|100|wifi|80|52|0|640|open|on|38|95|400',
   'M|1798041000|com.dts.freefiremax|Seimbang|5|59|60|0|44|38|0|0|0|0|0', 'P|60,58,41', 'M|rusak|x'].join('\n');
-const plain = text => text.replace(/^[MPHSDT]\|.*\n?/gm, '').trim();
+const plain = text => text.replace(/^[MPHSDTVFGA]\|.*\n?/gm, '').trim();
 const base = {
   live: put(real.live, { Persen: 60, Suhu: 360, Arus: -500000, Tegangan: 4000000, Online: 0, Jeda: 0, SoC: 45000, Papan: 40000, GED: 71, GPU: 754000, MemTotal: 8000000, MemAvailable: 3200000 }),
   status: put(plain(real.status), { Baterai: '60% • -300 mA', 'Suhu baterai': '36.0 °C', 'Suhu papan': '40.0 °C', 'RAM tersedia': '3500 MB', 'Mesin gaming': 'Siaga: menunggu game', 'Pengaman boot': 'aktif, boot terakhir lancar', Kapasitas: 4900, Charger: 'Tidak terhubung', NFC: 'layanan tersedia', 'Batas pengisian': '90%' }) + '\n' + history,
@@ -49,8 +51,10 @@ const base = {
   games: 'Layar asli: 720x1612\nGame: com.mobile.legends 100 1\nGame: com.other.racer 100 0\nGame: com.new.zzz9 90 1', 'hud status': 'on=1\nrunning=0\nsize=110\nitems=cpu,gpu,chip\nlock=1\nswipes=3',
   memory: 'Total RAM (PSS): 4,63 MiB', widget: 'Widget: belum\nLatar widget: glass', busy: 'Sibuk: com.contoh.belanja 72.5 1\nSibuk: android 20.1 0',
   logs: '1798639946001|W|Sentuhan|Gagal menulis\n1798639946000|I|RS4MLFocus|Game dimulai\n1798639946002|E|APK|<b>Crash</b>\n1798639946082|S|RS4XArenaBypass|Jeda terverifikasi\nbaris rusak',
+  health: 'Laporan: 2\nTerakhir: 01/01 03:00\nSumber: Otomatis\nStatus: perhatian\nBaterai: kapasitas 27% · suhu 40,0 °C · kapasitas penuh belum terverifikasi\nPengisian: charger terhubung · mode normal\nRAM: RAM tersedia 3,0 GiB dari 7,5 GiB (40%)\nTren: Ringkasan pertama\nSensor: 2 valid, 1 nilai tidak valid\nPenyimpanan: UFS life_time_a 0x02\nSaran: Sebagian data belum terverifikasi',
 };
 for (const [name, text] of Object.entries(real)) assert.match(text, /\S/, name);
+base.control = put(base.control, { 'Respons sentuhan': 'auto' });
 assert.match(real.monitor, /^cpu7 [\d ]+$/m); assert.match(real.monitor, /^Bangun: [\d.]+ now at \d+/m); assert.match(real.monitor, /^Simpan: \d+ \d+$/m);
 assert.match(real.control, /^Penjadwal: \S+$/m); assert.match(real.widget, /^Widget: (belum|\d+)/); assert.match(real.control, /^Kunci panel: on$/m); assert.match(real.games, /^Game: [\w.]+ \d+ [01]$/m);
 assert.match(real.games, /^Layar asli: \d+x\d+$/m); assert.match(real.status, /^Kapasitas: \d{4}$/m); assert.match(real.status, /^Pengaman boot: \S/m); assert.match(real.status, /^Mesin gaming: \S/m);
@@ -86,7 +90,7 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
   const read = name => { if (name === 'live' || name === 'monitor') data[name] = later(data[name]); return data[name === 'hud' ? 'hud status' : name]; };
   const section = name => `@@${name} 0 ${read(name).replaceAll('\n', '\x1f')}`;
   const layout = { home: ['live', 'control', 'status', 'live'], gaming: ['gaming', 'hud', 'control', 'games'], control: ['control', 'profile'], monitor: ['monitor', 'monitor'], look: ['widget'], logs: ['logs'] };
-  Object.assign(layout, { doctor: ['status', 'monitor'], signal: ['signal'], rest: ['rest'], coach: ['gaming'] });
+  Object.assign(layout, { doctor: ['status', 'monitor'], signal: ['signal'], rest: ['rest'], coach: ['gaming'], health: ['health'] });
   shown.reserve = 'Hemat otomatis';
   const answer = line => {
     const [a, b, c] = line.split(' ');
@@ -95,7 +99,8 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
     if (fail) return [1, 'Gagal simpan'];
     if (line === 'logs clear') { data.logs = ''; return [0, 'Log dihapus']; }
     if (a === 'widget') { data.widget = b === 'add' ? put(data.widget, { Widget: (parseInt(/^Widget: (.*)$/m.exec(data.widget)[1], 10) || 0) + 1 }) : b === 'remove' ? put(data.widget, { Widget: 'belum' }) : put(data.widget, { 'Latar widget': c }); return [0, 'OK ' + line]; }
-    if (a === 'scale') data.games = data.games.replace(new RegExp(`^Game: ${b} \\d+`, 'm'), `Game: ${b} ${c}`);
+    if (a === 'scale') data.games = data.games.replace(new RegExp(`^Game: ${b} \\d+`, 'm'), `Game: ${b} ${c}`)
+      .replace(new RegExp(`^Profil: ${b} custom \\d+`, 'm'), `Profil: ${b} custom ${c}`);
     if (a === 'set') data.control = put(data.control, { [shown[b]]: c });
     else if (a === 'hud' && /^(on|off)$/.test(b)) data.control = put(data.control, { Overlay: b });
     else if (a === 'governor') data.profile = put(data.profile, { Harian: b, CPU0: b, CPU6: b });
@@ -125,7 +130,8 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
   // The manager knows installed apps by name. It refuses anything else.
   let asked = 0;
   window.ksu.getPackagesInfo = list => { asked++; const [name] = JSON.parse(list); return JSON.stringify([name === 'com.new.zzz9' ? { packageName: name, appLabel: 'Balap Liar 3D' } : { packageName: name, error: 'not found' }]); };
-  await new Function('document', 'window', 'localStorage', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'fetch', code)(
+  const smart = await new Function('document', 'window', 'localStorage', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'fetch',
+    code + '\nreturn { parseHistory, matchScore, framePacing, adaptivePlan, thermalForecast, appPatterns, networkReport, gameReport };')(
     document, window, localStorage, (f, ms) => { timers.set(++seq, [ms, f]); return seq; }, i => timers.delete(i),
     f => { frames.set(++seq, f); return seq; }, i => frames.delete(i), { now: () => clock },
     async path => files.has(path) ? { ok: true, text: async () => files.get(path) } : { ok: false });
@@ -184,11 +190,13 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
   assert.equal(text('pageName'), 'Gaming'); assert.equal(text('policy'), 'Bawaan sistem'); assert.match(text('panelFix'), /97%/); assert.match(text('lastRelease'), /tegangan/); assert.equal(el('voice').hidden, true); assert.equal(el('modeUsed').hidden, false);
   const rows = () => [...el('history').children]; assert.equal(rows().length, 2); assert.match(rows()[0].textContent, /^59Free Fire MAX · Seimbang/); assert.equal(rows()[1].dataset.level, 'hot');
   await click(rows()[1]); const sheet = el('summary'); assert.equal(sheet.querySelectorAll('polyline').length, 3); assert(![...sheet.querySelectorAll('polyline')].some(x => /NaN/.test(x.getAttribute('points'))));
-  assert.deepEqual([...sheet.querySelectorAll('.why b')].map(x => x.textContent), ['54%', '27%', '14%', '5%', '54%', '32%', '8%', '5%']); assert.match(sheet.textContent, /Mulus terpanjang tanpa patah31 mnt 0 dtk.*37 kali.*1% terendah54 FPS.*88%.*720 dari 1003 MHz.*12% waktu.*Paling sibuk: com.google.android.youtube/);
+  assert.deepEqual([...sheet.querySelectorAll('.why b')].map(x => x.textContent), ['54%', '27%', '14%', '5%', '54%', '32%', '8%', '5%']); assert.match(sheet.textContent, /Data belum cukup.*37 kali.*1% terendah54 FPS.*Cakupan terbatas.*88%.*720 dari 1003 MHz.*12% waktu.*Paling sibuk: com.google.android.youtube/);
   { const r = [...sheet.querySelectorAll('rect.hitch')]; assert.equal(r.length, 3); assert.equal(r[0].getAttribute('x'), '29.7'); assert(r.every(x => +x.getAttribute('x') + +x.getAttribute('width') <= 292.1)); } el('details').close();
-  await click(rows()[0]); assert(!/Kelancaran/.test(sheet.textContent)); assert.equal(sheet.querySelectorAll('svg').length, 0); assert.match(sheet.textContent, /selalu dekat dengan target/); el('details').close();
+  await click(rows()[0]); assert(!/Kelancaran|selalu dekat dengan target/.test(sheet.textContent)); assert.equal(sheet.querySelectorAll('svg').length, 0); assert.match(sheet.textContent, /Data belum cukup.*Tidak ada sampel FPS rendah/); el('details').close();
   { const keep = data.gaming; data.gaming = plain(keep) + '\n' + Array.from({ length: 9 }, (_, i) => `M|${1798050000 + i}|MLBB|Performa|5|59|60|0|44|38|0|0|0|0|0`).join('\n'); await press('refresh'); assert.equal(rows().length, 5); assert.equal(rows()[4].textContent, 'Lihat semua (9)'); await click(rows()[4]); assert.equal(rows().length, 9); data.gaming = plain(keep); await press('refresh'); assert.match(text('history'), /Belum ada catatan/); data.gaming = keep; await press('refresh'); }
-  await flip('clean', false); assert(calls.includes('clean off')); assert.equal(el('clean').checked, false); await flip('voice-fast', false); assert(calls.includes('delay stock')); await flip('auto-games', false); assert(calls.includes('auto off')); fail = true; await flip('heat', false); assert.equal(el('heat').checked, true); assert.equal(el('toast').dataset.error, 'true'); fail = false;
+  await flip('clean', false); assert(calls.includes('clean off')); assert.equal(el('clean').checked, false); await flip('voice-fast', false); assert(calls.includes('delay stock')); await flip('auto-games', false); assert(calls.includes('auto off'));
+  { const n = calls.length; await flip('heat', false); await press('askNo'); assert(el('heat').checked); assert.equal(calls.length, n); }
+  fail = true; await flip('heat', false); await press('askYes'); assert.equal(el('heat').checked, true); assert.equal(el('toast').dataset.error, 'true'); fail = false;
   {
     const keep = data.gaming;
     assert.match(text('mlbbHint'), /54 °C.*52 °C/);
@@ -216,31 +224,73 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
   { const n = calls.length; await pick('modeTabs', 'Hemat Daya'); assert.equal(text('modeName'), 'Hemat Daya'); assert.equal(el('modeUsed').hidden, true); assert.equal(calls.length, n); }
   // Resolution: games only, with the real name of a new one and the untouched screen as proof
   assert.match(text('screenSize'), /^Hanya untuk game\. Layar HP tetap 720 × 1612\.$/); assert.match(el('games').children[2].textContent, /^Balap Liar 3DSkala 90%/); { const n = asked; await press('refresh'); assert.equal(asked, n); }
-  { const [mlbb, racer] = el('games').children, group = mlbb.querySelector('.seg'); assert.match(racer.textContent, /^RacerTidak didukung/); assert.equal(chosen(group), '100'); await pick(group, '80'); assert.equal(calls.at(-1), 'scale com.mobile.legends 80'); assert.match(mlbb.textContent, /^Mobile LegendsSkala 80%/); fail = true; await pick(group, '60'); assert.equal(chosen(group), '80'); fail = false; }
+  { const [mlbb, racer] = el('games').children, group = mlbb.querySelector('.seg'); assert.match(racer.textContent, /^RacerTidak didukung/); assert.equal(chosen(group), '100');
+    const n = calls.length;
+    await pick(group, '80'); assert.match(text('askText'), /100% → 80%/); await press('askNo'); assert.equal(chosen(group), '100'); assert.equal(calls.length, n);
+    await pick(group, '80'); await press('askYes'); assert.equal(calls.at(-1), 'scale com.mobile.legends 80'); assert.match(mlbb.textContent, /^Mobile LegendsSkala 80%/);
+    fail = true; await pick(group, '60'); await press('askYes'); assert.equal(chosen(group), '80'); fail = false; }
   // Advice: one step for the likeliest cause, and proof when something was changed
   { const keep = data.gaming, games = data.games, done = data.control;
-    const M = (id, fps, low, why, tail = '40|3|70|10|700|0', mode = 'Performa', mins = 12) => `M|${id}|com.mobile.legends|${mode}|${mins}|${fps}|120|${low}|46|40|${why}|${tail}`, D = (scale, more = 'wifi|80|60|0|700|open|on|38|90|300') => `D|${scale}|${more}|custom`;
-    const see = async (lines, scale = 100, change = {}) => { data.gaming = put(plain(keep), { Panas: 'open', Bersih: 'on', ...change }) + '\n' + lines.join('\n'); data.games = `Layar asli: 720x1612\nGame: com.mobile.legends ${scale} 1`; await press('refresh'); return [text('adviceTitle'), el('adviceDo').hidden ? '' : text('adviceDo'), el('advice').dataset.level, el('proof').hidden].join(' | '); };
+    const M = (id, fps, low, why, tail = '40|3|70|10|700|0', mode = 'Performa', mins = 12) => `M|${id}|com.mobile.legends|${mode}|${mins}|${fps}|120|${low}|46|40|${why}|${tail}`;
+    const D = (scale, more = 'wifi|80|60|0|700|open|on|38|90|300') => `D|${scale}|${more}|custom`;
+    const session = (id, fps, low, scale, mode = 'Performa', heat = 'open') => [
+      M(id, fps, low, `0|${Math.ceil(144 * low / 100)}|0|0|0`, undefined, mode), `G|1|144|144|${Math.ceil(144 * low / 100)}|${fps}|0|0`,
+      'H|30|720|30-60:1 600-630:2', 'F|1|690|77000|1|30', D(scale).replace('open', heat),
+      'V|1|0|auto|unknown|wifi|144|0|144|0|0|0', 'T|720|0|0|0|0|120',
+    ].join('\n');
+    const see = async (lines, scale = 100, change = {}) => {
+      data.gaming = put(plain(keep), { Panas: 'open', Bersih: 'on', Papan: 42500, Suhu: 375, 'Sesi aktif': 0, 'Pilihan XArena': 'Performa', ...change }) + '\n' + lines.join('\n');
+      data.games = `Layar asli: 720x1612\nGame: com.mobile.legends ${scale} 1\nProfil: com.mobile.legends custom ${scale}`;
+      await press('refresh');
+      return [text('adviceTitle'), el('adviceDo').hidden ? '' : text('adviceDo'), el('advice').dataset.level, el('proof').hidden].join(' | ');
+    };
     assert.equal(await see([]), 'Belum ada match |  |  | true'); assert.equal(await see([M(1, 90, 40, '0|9|0|0|0', undefined, undefined, 2), D(100)]), 'Mobile Legends baru 2 menit |  |  | true');
-    assert.equal(await see([M(1, 118, 3, '0|1|0|0|1'), D(100)]), 'Mobile Legends sudah lancar |  | good | true'); assert.equal(await see([M(1, 118, 3, '0|1|0|0|1'), D(80)], 80), 'Mobile Legends sudah lancar | Coba resolusi 90% | good | true');
+    for (const scale of [80, 100]) assert.equal(await see([M(1, 118, 3, '0|1|0|0|1'), D(scale)], scale), 'Data kelancaran belum cukup |  |  | true');
     const capped = [M(1, 59, 0, '0|0|0|0|0').replace('|120|', '|60|'), D(100)];
-    assert.equal(await see([...capped, 'T|120|0|75|20|1|120']), 'XOS sempat meminta batas layar |  | warm | true');
+    assert.equal(await see([...capped, 'T|120|0|75|20|1|120']), 'Target FPS berubah |  |  | true');
     await click(rows()[0]); assert.match(sheet.textContent, /Target tertinggi120 FPS.*1 kali.*kernel0%.*XOS75%.*20 sampel/); el('details').close();
     assert.equal(await see([...capped, 'T|120|0|0|120|1|120']), 'Target FPS berubah |  |  | true');
     await click(rows()[0]); assert.match(sheet.textContent, /XOSTidak terbaca/); el('details').close();
-    assert.equal(await see([...capped, 'T|120|0|10|120|1|120']), 'Mobile Legends sudah lancar |  | good | true');
+    assert.equal(await see([...capped, 'T|120|0|10|120|1|120']), 'Data kelancaran belum cukup |  |  | true');
     // GPU: try a lower resolution, wait for the match, then compare like with like
-    const heavy = [M(1, 96, 44, '2|50|0|0|4'), D(100), M(2, 98, 40, '2|50|0|0|4'), D(100)];
-    assert.equal(await see(heavy), 'GPU bekerja penuh | Coba resolusi 80% | warm | true'); await press('adviceDo'); assert(calls.includes('scale com.mobile.legends 80')); assert.equal(text('adviceTitle'), 'Resolusi 80% siap diuji'); assert.equal(text('adviceDo'), 'Batalkan');
-    assert.equal(await see([...heavy, M(3, 114, 9, '0|6|0|0|2'), D(80)], 80), 'Mobile Legends sudah lancar | Coba resolusi 90% | good | false'); assert.equal(text('proofTitle'), 'Resolusi: asli → 80%'); assert.match(text('proofRows'), /^asli · 2 match97 FPS80% · 1 match114 FPS$/); assert.equal(text('proofText'), 'Membantu. Waktu di bawah target 42% → 9%. Baru sedikit match, jadi belum pasti.');
-    await see([...heavy, M(3, 97, 41, '0|60|0|0|2'), D(80), M(4, 98, 42, '0|60|0|0|2'), D(80)], 80); assert.equal(text('proofText'), 'Belum terlihat bedanya. Waktu di bawah target 42% → 42%.'); await see([...heavy, M(3, 80, 66, '0|60|0|0|2'), D(80)], 80); assert.match(text('proofText'), /^Hasilnya malah turun/);
+    const heavy = [session(1, 96, 44, 100), session(2, 98, 40, 100)];
+    await see(heavy.slice(0, 1)); assert(el('adviceDo').hidden);
+    await see(heavy, 100, { 'Sesi aktif': 1 }); assert(el('adviceDo').hidden);
+    await see(heavy, 100, { Mode: 'Seimbang' }); assert(el('adviceDo').hidden);
+    await see(heavy, 100, { 'Pilihan XArena': '' }); assert(el('adviceDo').hidden);
+    assert.equal(await see(heavy), 'GPU bekerja penuh | Coba resolusi 80% | warm | true');
+    await press('adviceDo'); await press('askYes'); assert(calls.includes('scale com.mobile.legends 80')); assert.equal(text('adviceTitle'), 'Resolusi 80% siap diuji'); assert.equal(text('adviceDo'), 'Batalkan');
+    assert.equal(await see([...heavy, session(3, 114, 9, 80)], 80), 'FPS dekat target, masih ada jeda |  | warm | false');
+    assert.equal(text('proofTitle'), 'Resolusi: asli → 80%'); assert.match(text('proofRows'), /^asli · 2 match97 FPS80% · 1 match114 FPS$/); assert.match(text('proofText'), /Keyakinan rendah.*42% → 9%/);
+    await see([...heavy, session(3, 97, 41, 80), session(4, 98, 42, 80)], 80); assert.equal(text('proofText'), 'Belum terlihat bedanya. Sampel FPS <90% target 42% → 42%.');
+    await see([...heavy, session(3, 80, 66, 80)], 80); assert.match(text('proofText'), /^Keyakinan rendah/);
     // Another mode at the same time is no fair comparison
-    await see([...heavy, M(3, 114, 9, '0|6|0|0|2', undefined, 'Seimbang'), D(80)], 80); assert.equal(el('proof').hidden, true); await see([...heavy, M(3, 114, 9, '0|6|0|0|2', undefined, 'Seimbang'), D(100)]); assert.equal(text('proofTitle'), 'Mode: Performa → Seimbang');
-    assert.equal(await see([M(1, 90, 40, '40|9|0|0|0'), D(100, 'wifi|50|70|90|0|open|on|38|90|300')]), 'Tertahan panas |  | hot | true'); data.control = put(done, { Bypass: 'off' }); assert.equal(await see([M(1, 90, 40, '40|9|0|0|0'), D(100, 'wifi|50|70|90|0|open|on|38|90|300')]), 'Panas karena dicas sambil main | Nyalakan bypass | hot | true'); await press('adviceDo'); assert(calls.includes('set bypass on'));
-    assert.equal(await see([M(1, 90, 40, '40|9|0|0|0'), D(100, 'wifi|80|60|0|700|stock|on|38|90|300')], 100, { Panas: 'stock' }), 'Tertahan batas panas | Longgarkan batas panas | hot | true'); assert.equal(await see([M(1, 90, 40, '40|9|0|0|0'), D(100, 'wifi|80|60|0|700|stock|on|38|90|300')]), 'Batas panas sudah diganti |  | good | true');
-    assert.equal(await see([M(1, 90, 40, '0|9|0|30|0'), D(100, 'wifi|80|60|0|700|open|off|38|90|300')], 100, { Bersih: 'off' }), 'CPU penuh | Tutup aplikasi latar saat main | warm | true'); assert.equal(await see([M(1, 90, 40, '0|2|0|5|30'), 'S|1|0|9|2|com.google.android.youtube', D(100)]), 'Youtube mengganggu saat main | Hentikan | warm | true');
-    data.control = put(done, { 'Data main': 'off' }); assert.equal(await see([M(1, 90, 40, '0|2|0|5|30'), D(100, 'data|80|60|0|700|open|on|60|240|300')]), 'Jaringannya naik turun | Utamakan data untuk game | warm | true'); assert.equal(await see([M(1, 90, 40, '0|2|0|5|30'), D(100, 'wifi|80|60|0|700|open|on|60|240|300')]), 'Jaringannya naik turun |  | warm | true');
-    assert.equal(await see([M(1, 90, 40, '0|2|0|5|30', undefined, 'Hemat Daya'), D(100)]), 'Mode Hemat Daya menahan tenaga |  | warm | true'); assert.equal(await see([M(1, 90, 40, '0|2|0|5|30'), D(100)]), 'Bukan dari HP |  |  | true');
+    await see([...heavy, session(3, 114, 9, 80, 'Seimbang')], 80); assert.equal(el('proof').hidden, true);
+    await see([...heavy, session(3, 114, 9, 100, 'Seimbang')]); assert.equal(text('proofTitle'), 'Mode: Performa → Seimbang');
+    data.control = put(done, { Bypass: 'off' });
+    assert.equal(await see([M(1, 90, 40, '40|9|0|0|0'), D(100, 'wifi|50|70|90|0|open|on|38|90|300')]), 'Batas kernel saat FPS turun |  | hot | true');
+    assert.equal(await see([M(1, 90, 40, '40|9|0|0|0'), D(100, 'wifi|80|60|0|700|stock|on|38|90|300')]), 'Batas panas sudah diganti |  | good | true');
+    for (const [before, after, title] of [['stock', 'open', 'Longgarkan batas panas'], ['open', 'stock', 'Pakai batas panas bawaan']]) {
+      const sample = (id, good) => session(id, good ? 119 : 94, good ? 1 : 45, 100, 'Performa', good ? after : before);
+      await see([sample(4, false), sample(3, false), sample(2, true), sample(1, true)], 100, { Panas: before });
+      assert.match(text('adviceText'), /Keyakinan sedang/); assert.equal(text('adviceDo'), title);
+      const n = calls.length;
+      await press('adviceDo'); assert.equal(text('askTitle'), `${title}?`); await press('askNo'); assert.equal(calls.length, n);
+      await press('adviceDo'); await press('refresh'); await press('askYes');
+      assert(!calls.slice(n).some(c => /^thermal /.test(c)), 'stale confirmation');
+      if (after === 'open') {
+        await press('adviceDo'); data.gaming = put(data.gaming, { Papan: 51000 }); await press('askYes');
+        assert(el('adviceDo').hidden); assert.equal(text('adviceTitle'), 'Periksa suhu dulu');
+        data.gaming = put(data.gaming, { Papan: 41000 }); await press('refresh');
+      }
+      await press('adviceDo'); await press('askYes'); assert.deepEqual(calls.slice(n).filter(c => !c.startsWith('page ')), ['thermal ' + after]);
+    }
+    assert.equal(await see([M(1, 90, 40, '0|9|0|30|0'), D(100, 'wifi|80|60|0|700|open|off|38|90|300')], 100, { Bersih: 'off' }), 'CPU penuh |  | warm | true');
+    assert.equal(await see([M(1, 90, 40, '0|2|0|5|30'), 'S|1|0|9|2|com.google.android.youtube', D(100)]), 'Penyebab belum pasti |  |  | true');
+    data.control = put(done, { 'Data main': 'off' });
+    assert.equal(await see([M(1, 90, 40, '0|2|0|5|30'), D(100, 'data|80|60|0|700|open|on|60|240|300')]), 'Latensi TCP tinggi |  | warm | true');
+    assert.equal(await see([M(1, 90, 40, '0|2|0|5|30', undefined, 'Hemat Daya'), D(100)]), 'Mode Hemat Daya |  |  | true');
+    assert.equal(await see([M(1, 90, 40, '0|2|0|5|30'), D(100)]), 'Penyebab belum pasti |  |  | true');
     // Records of older versions have no conditions: advice, but no comparison
     await see([M(3, 114, 9, '0|6|0|0|2'), D(80).replace(/\|custom$/, '')]);
     data.games += '\nProfil: com.mobile.legends standard 80'; await press('refresh');
@@ -249,6 +299,74 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
     assert.equal(await see(['M|1|MLBB|Performa|12|90|120|40|46|40|0|50|0|0|4|40|3|70|10|700|0']), 'GPU bekerja penuh |  | warm | true');
     await see([...heavy, M(3, 87, 5, '0|6|0|0|2').replace('|120|', '|90|'), D(80)], 80);
     assert(el('proof').hidden, 'target FPS berbeda');
+    // Use the loaded WebUI functions directly as well as checking the DOM.
+    const one = s => smart.parseHistory(s)[0], fresh = session(5, 118, 3, 100);
+    const corrupt = one(`${fresh}\nM|broken\n${D(60)}\nT|30|5|0|0|0|90`);
+    assert.equal(corrupt.facts.scale, 100); assert.equal(corrupt.limits.peak, 120);
+    assert.equal(smart.matchScore(one('M|29|com.game.old|Seimbang|5|110|120|0|0|0|0|0|0|0|0')).score, null);
+    assert.equal(smart.framePacing(one(M(9, 118, 0, '0|0|0|0|0', '0|0|0|0|0|0'))), null);
+    assert.equal(smart.framePacing(one(fresh.replace('30-60:1', 'broken'))), null);
+    const pace = smart.framePacing(one(fresh));
+    assert.equal(pace.covered, 690); assert.equal(pace.early + pace.middle + pace.end, 3); assert.match(pace.note, /1 jeda ≥100 ms/);
+    assert.equal(smart.matchScore(one(fresh.replace('F|1|690', 'F|1|120'))).score, null);
+    assert.equal(smart.matchScore(one(fresh.replace('H|30|720', 'H|30|778').replace('F|1|690', 'F|1|510'))).score, null);
+    assert.equal(smart.matchScore(one(fresh.replace('0|144|0|0|0', '0|24|0|0|0'))).score, null);
+    assert.equal(smart.matchScore(one(fresh.replace('G|1|144|144|5', 'G|1|144|144|0'))).score, null);
+    assert.equal(smart.matchScore(one(fresh.replace('144|0|0|0\nT', '144|0|0|650\nT'))).score, null);
+    const partial = smart.matchScore(one(fresh.replace('T|720|0|0|0|0|120', 'T|600|40|0|600|0|120')));
+    assert.match(partial.basis.join(), /kernel 7%/); assert(partial.score > 0 && partial.score <= 100);
+    const plugged = s => s.replace('60|0|700', '60|100|0').replace('144|0|144|0|0|0', '144|144|0|0|0|0');
+    assert.equal(smart.matchScore(one(plugged(fresh))).weight, 90);
+    assert.match(smart.gameReport(plugged(fresh)).map(n => n.textContent).join(), /\/90 · .*tanpa konsumsi/);
+    const options = [session(4, 93, 48, 100), session(3, 94, 45, 100), session(2, 118, 3, 80), session(1, 119, 2, 80)];
+    const plan = (sessions, live = 100) => {
+      const list = smart.parseHistory(sessions.join('\n'));
+      return smart.adaptivePlan(list[0], list, live ? new Map([[list[0].app, live]]) : new Map());
+    };
+    assert.equal(plan(options).value, 80);
+    await see(options); assert.equal(text('adviceDo'), 'Coba resolusi 80%');
+    const start = calls.length;
+    await press('adviceDo'); data.gaming = put(data.gaming, { 'Pilihan XArena': 'Seimbang' }); await press('askYes');
+    assert(el('adviceDo').hidden);
+    await see(options); await press('adviceDo'); data.control = put(data.control, { 'Respons sentuhan': 'quick' }); await press('askYes');
+    assert(el('adviceDo').hidden);
+    data.control = done;
+    await see(options); data.games = data.games.replace('custom 100', 'custom 90'); await press('refresh'); assert(el('adviceDo').hidden);
+    await see(options);
+    await press('adviceDo'); data.games = data.games.replace('custom 100', 'standard 100'); await press('askYes');
+    assert(!calls.slice(start).some(s => s.startsWith('scale '))); assert(el('adviceDo').hidden);
+    data.games = data.games.replace('standard 100', 'custom 100').replace('100 1\n', '100 0\n');
+    await press('refresh'); assert(el('adviceDo').hidden);
+    const clean = options.map((s, i) => i > 1 ? s.replace('D|80|', 'D|100|').replace('open|on', 'open|off') : s);
+    await see(clean); assert.equal(text('adviceDo'), 'Biarkan aplikasi latar');
+    await press('adviceDo'); await press('askNo'); assert(!calls.slice(start).includes('clean off'));
+    assert.equal(plan(options, 0), null); assert.equal(plan(options, 90), null);
+    for (const change of [plugged, s => s.replace('Performa', 'Seimbang'), s => s.replace('auto', 'quick'),
+      s => s.replace('open|on', 'stock|on'), s => s.replace('V|1|0', 'V|1|1'), s => s.replace('unknown|wifi', 'mixed|wifi'),
+      s => s.replace('T|720|0|0|0|0|120', 'T|720|0|0|0|1|120'), s => s.replace('144|144|', '144|120|'),
+      s => s.replace('custom', 'unknown'), s => s.replace('F|1|690', 'F|1|120')]) {
+      assert.equal(plan(options.map((s, i) => i > 1 ? change(s) : s)), null, String(change));
+    }
+    const trend = fresh + '\nP|' + [43, 43, 44, 44, 44, 45, 45, 45, 46].map(t => `118,111,${t}`).join(' ');
+    const forecast = smart.thermalForecast(one(trend));
+    assert(forecast.available && forecast.projected > 45 && forecast.projected < 48);
+    for (const sample of [fresh + '\nP|120,120,40 119,119,47 60,60,54', trend.replace('unknown|wifi', 'mixed|wifi'),
+      trend.replace('111,46', '111,60'), trend.replace('144|144|', '144|95|')])
+      assert.equal(smart.thermalForecast(one(sample)).available, false);
+    const bg = (id, old) => one(session(id, 111, 8, 100).replace('|40|3|70|', '|40|30|70|').replace('30-60:1', '30-60:28') +
+      '\nS|0|0|30|0|org.example.app' + (old ? '' : '\nA|1|29|1'));
+    assert.equal(smart.appPatterns([bg(1)]).apps.length, 0);
+    assert.equal(smart.appPatterns([bg(2), bg(1, true)]).apps.length, 0);
+    assert.equal(smart.appPatterns([bg(2), bg(1)]).apps[0].hitches, 58);
+    const cellular = id => session(id, 115, 3, 100).replace('|wifi|80', '|data|80').replace('38|90|300|custom', '65|75|300|custom|2').replace('unknown|wifi', 'unknown|sim2');
+    const net = [fresh, session(4, 115, 4, 100), cellular(3), cellular(2)];
+    const report = smart.networkReport(smart.parseHistory(net.join('\n')));
+    assert.equal(report.bestPing.key, 'wifi'); assert.equal(report.steadiest.key, 'sim2');
+    for (const bad of [cellular(2).replace('75|300', '75|0'), cellular(2).replace('sim2', 'mixed'), cellular(2).replace('sim2', 'sim1'), cellular(2).replace('75|300', '75|6')])
+      assert.equal(smart.networkReport(smart.parseHistory([...net.slice(0, 3), bad].join('\n'))).bestPing, null);
+    const details = smart.gameReport(net.join('\n')).map(n => n.textContent).join(' ');
+    assert.match(details, /Skor performa match terakhir\d+\/100.*Irama frame.*P50 terendah: Wi-Fi.*terkecil: SIM 2/);
+    assert(!/NaN|undefined|Infinity|tertinggi 90 ms/.test(details));
     data.gaming = keep; data.games = games; data.control = done; await press('refresh'); }
 
   // Overlay: preview, settings that are written where a slider stops, at most four readings
@@ -349,7 +467,7 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
     await flip('night', false);
     await go('home');
   }
-  assert(!calls.some(x => /^page (signal|rest|doctor|coach)/.test(x)));
+  assert(!calls.some(x => /^page (signal|rest|doctor|coach|health)/.test(x)));
   data.status = put(base.status, { 'Daya turun': '60% → 59% dalam 60 detik', Charger: 'Terhubung', 'Jeda pengisian': 'Tidak aktif' });
   data.monitor = put(base.monitor, { Online: 1, Jeda: 0, Arus: -420000, Persen: 59, 'Mode cas': 'Hiper', VBUS: 9700, 'Termal cas': 0 });
   await press('doctorOpen');
@@ -371,8 +489,16 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
   await pick('doctorTabs', 'rest'); assert.match(text('diagnosis'), /75%.*2,0% per jam/);
   data.rest = 'Layar mati: 4\nTidur: 8';
   await press('doctorRead'); assert.match(text('diagnosis'), /Belum ada catatan/);
+  await pick('doctorTabs', 'health');
+  assert.match(text('diagnosis'), /Ada yang perlu dipantau.*2 ringkasan mingguan.*kapasitas 27%.*3,0 GiB.*2 valid.*life_time_a/);
+  assert.equal(el('healthNow').hidden, false);
+  await press('healthNow'); assert(calls.includes('health manual')); assert.match(text('diagnosis'), /Ada yang perlu dipantau/);
+  data.health = 'Laporan: 0';
+  await press('doctorRead'); assert.match(text('diagnosis'), /Belum ada pemeriksaan kesehatan/);
+  data.health = base.health;
   data.gaming = `${base.gaming}\nM|1798050100|MLBB|Performa|5|59|60|0|47|38|0|0|0|0|0\nT|300|0|150|0|1|120`;
-  await pick('doctorTabs', 'coach'); assert.match(text('diagnosis'), /match terakhir.*FPS.*Panas saat main.*Batas layar XOS.*50%.*120 FPS/);
+  await pick('doctorTabs', 'coach'); assert.equal(el('healthNow').hidden, true);
+  assert.match(text('diagnosis'), /match terakhir.*FPS.*Panas saat main.*Batas layar XOS.*50%.*120 FPS/);
   data.gaming = base.gaming;
   data.monitor = base.monitor; data.status = base.status;
   el('doctor').close(); await settle(); assert(following('stream home 3'));

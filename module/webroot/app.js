@@ -55,18 +55,18 @@ const xarena = {
 };
 // Order of the counters in a history record, with what to do about each.
 const causes = [
-  ['Ditahan karena panas', 'Kernel menurunkan CPU atau GPU. Lepas casing, turunkan kecerahan atau grafik.'],
+  ['Batas kernel', 'Batas CPU atau GPU tercatat bersamaan. Kurangi kecerahan atau grafik bila HP panas.'],
   ['GPU bekerja penuh', 'Adegannya terlalu berat untuk target FPS ini. Turunkan grafik, atau kecilkan resolusi game di halaman Gaming.'],
-  ['Beban panel XArena', 'Panel memakai lebih dari setengah inti CPU. Jika terus tinggi, coba matikan bypass saat tidak diperlukan.'],
+  ['Beban panel XArena', 'Panel memakai sedikitnya setengah inti CPU. Periksa aktivitas panel di Log diagnostik.'],
   ['CPU penuh', 'Banyak proses bekerja bersamaan. Tutup unduhan, perekam layar atau aplikasi lain.'],
-  ['Lainnya', 'CPU dan GPU masih longgar. Biasanya lobi, loading, batas FPS dari game atau jaringan.'],
+  ['Lainnya', 'Penyebab belum diketahui. Lobi, loading, batas FPS dari game atau jaringan bisa berpengaruh.'],
 ];
 // Reasons for single late frames, in the order of the S record.
 const hitchCauses = [
   ['Menunggu RAM', 'Sistem mengosongkan RAM saat game memintanya. Mulai v2.0 modul menyiapkan cadangan RAM lebih besar selama main.'],
   ['Menunggu penyimpanan', 'Game memuat data baru, misalnya skin atau efek yang pertama kali muncul. Biasanya hilang setelah beberapa menit.'],
   ['Aplikasi latar', 'Ada aplikasi lain yang memakai CPU saat kamu main.'],
-  ['Dari game sendiri', 'RAM, penyimpanan dan aplikasi lain tenang. Biasanya loading, lobi, atau efek yang baru pertama kali digambar.'],
+  ['Lainnya', 'Belum ada petunjuk yang cukup. Loading, lobi atau efek baru bisa ikut terhitung.'],
 ];
 const titles = {
   'com.mobile.legends': 'Mobile Legends', 'com.dts.freefireth': 'Free Fire', 'com.dts.freefiremax': 'Free Fire MAX', 'com.tencent.ig': 'PUBG Mobile',
@@ -319,7 +319,7 @@ function listen(words, part, done) {
       return plain();
     }
     if (Date.now() > limit) return end(1, lost);
-    setTimeout(look, words[0] !== 'page' ? 600 : ['signal', 'rest', 'doctor', 'coach'].includes(words[1]) ? 80 : 10);
+    setTimeout(look, words[0] !== 'page' ? 600 : ['signal', 'rest', 'doctor', 'coach', 'health'].includes(words[1]) ? 80 : 10);
   };
   look();
 }
@@ -473,6 +473,7 @@ function renderControls(output, cached) {
   for (const [name, key] of Object.entries(controls)) if (fields.has(key) && !pending.has(name)) state.set(name, fields.get(key));
   for (const b of el('hudSwipes').children) b.disabled = Boolean(cached);
   if (!cached) {
+    if (!fields.has(controls.touch) && !pending.has('touch')) state.delete('touch');
     fresh = true;
     sent = fields.get('Overlay warna') || '';
     sendColor();
@@ -498,6 +499,7 @@ async function change(name, value, quiet = false) {
   }
   pending.delete(name);
   paintControls();
+  if (name === 'touch') paintAdvice();
   // Saving power moves the refresh rate as well.
   if (name === 'saver' && !quiet) await load();
   return good;
@@ -523,8 +525,14 @@ function paintSwitches(fields, cached) {
 }
 for (const [id, [, on, off]] of Object.entries(switches)) el(id).onchange = async () => {
   el(id).disabled = true;
+  const turn = loads, checked = el(id).checked;
+  if (id === 'heat' && (!adviceReady || !await confirmHeat(checked ? 'open' : 'stock') ||
+      turn !== loads || checked !== el(id).checked || document.hidden || suspended)) {
+    if (turn === loads) { el(id).checked = !checked; el(id).disabled = false; }
+    return;
+  }
   try {
-    toast(await run(...(el(id).checked ? on : off)));
+    toast(await run(...(checked ? on : off)));
   } catch (error) {
     el(id).checked = !el(id).checked;
     toast(error.message, true);
@@ -546,6 +554,8 @@ const confirmed = text => new Promise(resolve => {
 el('askYes').onclick = () => { answer(true); asking.close(); };
 el('askNo').onclick = () => asking.close();
 asking.onclose = () => answer(false);
+const confirmHeat = value => confirmed(`${value === 'open' ? 'Longgarkan batas panas' : 'Pakai batas panas bawaan'}?|Profil MediaTek: ${traits.heat[1](choices.get('Panas'))} → ${traits.heat[1](value)}. Profil longgar bisa menambah panas. Kembalikan di Gaming → Longgarkan batas panas.`);
+const confirmScale = (app, before, value) => confirmed(`Ubah resolusi game?|${gameName(app)}: ${before}% → ${value}%. Buka ulang game. Skala sebelumnya bisa dipilih lagi di Gaming.`);
 
 async function task(button) {
   const { do: name, power: how, ask } = button.dataset;
@@ -811,8 +821,8 @@ function renderMatch(match) {
   tween('matchFps', match.fps, v => String(Math.round(v)));
   el('matchGoal').textContent = `FPS rata-rata dari ${match.goal}`;
   el('matchSpark').replaceChildren(spark(match.points));
-  el('matchBoard').textContent = `${match.board} °C`;
-  el('matchBatt').textContent = `${match.batt} °C`;
+  el('matchBoard').textContent = unit(match.board || NaN, ' °C');
+  el('matchBatt').textContent = unit(match.batt || NaN, ' °C');
   el('matchHeat').textContent = `${match.low}%`;
 }
 el('match').onclick = () => latest && showMatch(latest);
@@ -835,41 +845,77 @@ function renderStatus(output) {
 // ---- gaming
 
 function parseHistory(output) {
-  const list = [];
+  const list = [], ids = new Set();
+  const natural = p => /^\d{1,9}$/.test(p);
+  const pkg = p => /^[a-zA-Z][\w]*(?:\.[a-zA-Z][\w]*)+$/.test(p);
+  let m, seen;
   for (const line of output.split('\n')) {
+    // A damaged header still starts a new session. Never attach its records
+    // to the preceding match, or let a duplicate overwrite a valid field.
     if (line.startsWith('M|')) {
+      m = null;
       const part = line.split('|');
+      if (![15, 21].includes(part.length) || !/^\d{1,10}$/.test(part[1]) || !part.slice(4).every(natural)) continue;
       const numbers = [part[1], ...part.slice(4)].map(Number);
-      // Records from v1.9 end after the causes; later ones add frame and GPU data.
-      if (![15, 21].includes(part.length) || !numbers.every(Number.isFinite)) continue;
       const [id, mins, fps, goal, low, board, batt] = numbers;
       const [worst, hitches, busy, full, mhz, floor] = numbers.slice(12);
-      // Until v3.0 the name of one game was written instead of its package.
       const app = part[2] === 'MLBB' ? 'com.mobile.legends' : part[2];
-      list.push({ id, app, name: gameName(app), mode: part[3], mins, fps, goal, low, board, batt, why: numbers.slice(7, 12), worst, hitches, busy, full, mhz, floor, points: [], late: undefined, reasons: undefined, facts: undefined });
-    } else if (line.startsWith('T|') && list.length) {
-      // Counts of render ticks, not durations or measured panel Hz.
-      const parts = line.slice(2).split('|');
-      if (parts.length !== 6 || !parts.every(p => /^\d{1,9}$/.test(p))) continue;
-      const [ticks, kernel, xos, unknown, drops, peak] = parts.map(Number);
-      if (ticks && kernel <= ticks && xos + unknown <= ticks && drops <= ticks && peak > 0 && peak <= 999)
-        list[list.length - 1].limits = { ticks, kernel, xos, unknown, drops, peak };
-    } else if (line.startsWith('S|') && list.length) {
-      const part = line.split('|');
-      const counts = part.slice(1, 5).map(Number);
-      if (part.length === 6 && counts.every(Number.isFinite)) list[list.length - 1].reasons = { counts, app: part[5] };
-    } else if (line.startsWith('D|') && list.length) {
-      const [, scale, net, from, to, plugged, drain, heat, clean, ping, high, count, profile] = line.split('|');
-      const [size, start, end, share, pace, usual, worst, asked] = [scale, from, to, plugged, drain, ping, high, count].map(Number);
-      if (asked >= 0) list[list.length - 1].facts = { scale: size, profile, net, from: start, to: end, plugged: share, drain: pace, heat, clean, ping: asked > 5 ? usual : 0, high: worst };
-    } else if (line.startsWith('H|') && list.length) {
-      // Covered range in seconds, then start-end:count for readings with hitches.
-      const [, from, to, spans = ''] = line.split('|');
-      const late = spans.split(' ').map(s => /^(\d+)-(\d+):(\d+)$/.exec(s)?.slice(1).map(Number)).filter(Boolean);
-      if (Number(to) > Number(from)) list[list.length - 1].late = { from: Number(from), to: Number(to), spans: late };
-    } else if (line.startsWith('P|') && list.length) {
-      const points = line.slice(2).split(' ').map(p => p.split(',').map(Number));
-      list[list.length - 1].points = points.filter(p => p.length === 3 && p.every(Number.isFinite));
+      if (!id || ids.has(id) || !pkg(app) || !mins || mins > 10080 || !fps || !goal || fps > 999 || goal > 999 ||
+          low > 100 || board > 150 || batt > 100 || busy > 100 || full > 100 || floor > 100 || worst > 1000) continue;
+      ids.add(id);
+      seen = new Set();
+      m = { id, app, name: gameName(app), mode: part[3], mins, fps, goal, low, board, batt, why: numbers.slice(7, 12), worst, hitches, busy, full, mhz, floor, points: [] };
+      list.push(m);
+      continue;
+    }
+    if (!m || !/^[TSDHPVFGA]\|/.test(line)) continue;
+    const [kind, ...p] = line.split('|');
+    if (seen.has(kind)) { m.invalid = true; continue; }
+    seen.add(kind);
+    if (kind === 'T' && p.length === 6 && p.every(natural)) {
+      const [ticks, kernel, xos, unknown, drops, peak] = p.map(Number);
+      if (ticks && kernel <= ticks && xos + unknown <= ticks && drops <= ticks && peak >= m.goal && peak <= 999)
+        m.limits = { ticks, kernel, xos, unknown, drops, peak };
+    } else if (kind === 'S' && p.length === 5 && p.slice(0, 4).every(natural)) {
+      m.reasons = { counts: p.slice(0, 4).map(Number), app: pkg(p[4]) && p[4] !== m.app ? p[4] : '' };
+    } else if (kind === 'A' && p.length === 3 && p[0] === '1' && p.every(natural) && m.reasons?.app &&
+        +p[2] <= +p[1] && +p[1] <= m.reasons.counts[2] && m.reasons.counts[2] <= m.hitches) {
+      m.reasons.hits = +p[1];
+      m.reasons.overlap = +p[2];
+    } else if (kind === 'D' && [11, 12, 13].includes(p.length)) {
+      const [size, net, start, end, share, pace, heat, clean, mid, upper, count, profile, slot] = p;
+      if (![size, start, end, share, pace, mid, upper, count].every(natural) ||
+          Math.max(size, start, end, share) > 100 || +pace > 20000 || !['open', 'stock'].includes(heat) ||
+          !['on', 'off'].includes(clean) || !['none', 'mixed', 'data', 'wifi'].includes(net)) continue;
+      const valid = +count > 5 && +mid > 0 && +upper >= +mid && +upper <= 60000;
+      m.facts = { scale: +size, profile: ['standard', 'custom', 'battery', 'performance'].includes(profile) ? profile : undefined,
+        net, from: +start, to: +end, plugged: +share, drain: +pace, heat, clean, ping: valid ? +mid : 0, high: valid ? +upper : 0,
+        count: valid ? +count : 0, slot: net === 'data' && /^[12]$/.test(slot) ? +slot : undefined };
+    } else if (kind === 'H' && p.length === 3 && natural(p[0]) && natural(p[1])) {
+      const from = +p[0], to = +p[1];
+      const spans = p[2] ? p[2].split(' ').map(s => /^(\d{1,7})-(\d{1,7}):([1-9]\d{0,7})$/.exec(s)?.slice(1).map(Number)) : [];
+      if (to > from && to < (m.mins + 1) * 60 && spans.every((s, i) => s && s[0] >= (i ? spans[i - 1][1] : from) && s[1] > s[0] && s[1] <= to) &&
+          spans.reduce((n, s) => n + s[2], 0) === m.hitches) m.late = { from, to, spans };
+    } else if (kind === 'P' && p.length === 1) {
+      const points = p[0].split(' ');
+      if (points.length <= 60 && points.every(s => /^\d{1,3},\d{1,3},\d{1,3}$/.test(s)))
+        m.points = points.map(s => s.split(',').map(Number));
+    } else if (kind === 'V' && p.length === 11 && p[0] === '1' && /^[01]$/.test(p[1]) &&
+        ['auto', 'light', 'quick', 'max'].includes(p[2]) && ['game', 'unknown', 'mixed'].includes(p[3]) &&
+        ['unknown', 'mixed', 'sim1', 'sim2', 'wifi'].includes(p[4]) && p.slice(5).every(natural)) {
+      const [samples, plugged, drains, pauses, uncertain, kernelUnknown] = p.slice(5).map(Number);
+      if (samples && plugged + drains <= samples && pauses <= plugged && uncertain <= 1) {
+        m.mixed = p[1] === '1';
+        m.context = { touch: p[2], scene: p[3], path: p[4], samples, plugged, drains, pauses, uncertain, kernelUnknown };
+      }
+    } else if (kind === 'F' && p.length === 5 && p[0] === '1' && p.every(natural)) {
+      const [, covered, total, severe, slow] = p.map(Number);
+      if (m.late && covered > 0 && covered <= m.late.to - m.late.from && total > 0 && severe <= m.hitches &&
+          m.hitches <= total && slow <= total) m.frames = { covered, total, severe, slow };
+    } else if (kind === 'G' && p.length === 7 && p[0] === '1' && p.every(natural)) {
+      const [, total, count, low, fps, xos, both] = p.map(Number);
+      if (count && count <= total && low <= count && fps > 0 && fps <= 999 && xos <= count && both <= Math.min(xos, low))
+        m.peakSamples = { total, count, low, fps, xos, both };
     }
   }
   return list.sort((a, b) => b.id - a.id);
@@ -884,7 +930,7 @@ function renderHistory(list) {
     const row = node('button', undefined, 'row'), text = node('span', `${match.name} · ${match.mode}`), graph = node('i', undefined, 'spark');
     text.append(node('em', `${when(match.id)} • ${match.mins} mnt • ${match.low}% di bawah target`));
     if (match.limits?.xos) text.append(node('em', 'XOS sempat meminta batas layar'));
-    row.dataset.level = match.low >= 35 ? 'hot' : match.low >= 15 || match.limits?.xos ? 'warm' : 'good';
+    row.dataset.level = match.low >= 35 ? 'hot' : match.low >= 15 ? 'warm' : 'good';
     graph.append(spark(match.points));
     row.append(node('span', String(match.fps), 'badge'), text, graph);
     row.onclick = () => showMatch(match);
@@ -933,7 +979,7 @@ function chart(match) {
   return svg;
 }
 function limitShare(n, total) {
-  if (!total) return 'Tidak terbaca';
+  if (!(total > 0) || n > total) return 'Tidak terbaca';
   if (n && n * 100 < total) return '<1%';
   return `${Math.round(n * 100 / total)}%`;
 }
@@ -951,33 +997,42 @@ function showMatch(match) {
     }
     parts.push(chart(match), legend);
   }
-  parts.push(factRow('FPS rata-rata', `${match.fps} dari ${match.goal}`), factRow('Di bawah target', `${match.low}% waktu`),
-    factRow('Papan / baterai tertinggi', `${match.board} / ${match.batt} °C`), factRow('Mode terakhir', match.mode));
+  parts.push(factRow('FPS rata-rata', `${match.fps} dari ${match.goal}`), factRow('FPS <90% target', `${match.low}% sampel`),
+    factRow('Papan / baterai tertinggi', `${match.board || '—'} / ${match.batt || '—'} °C`), factRow('Mode terakhir', match.mode));
   if (match.limits) {
     const { ticks, kernel, xos, unknown, drops, peak } = match.limits;
     parts.push(node('h3', 'Target dan batas panas'),
       factRow('Target tertinggi', `${peak} FPS`),
       factRow('Target ≥90 ke ≤60 FPS', `${drops} kali`),
-      factRow('Batas CPU/GPU kernel', limitShare(kernel, ticks)),
+      factRow('Batas CPU/GPU kernel', limitShare(kernel, ticks - (match.context?.kernelUnknown || 0))),
       factRow('Permintaan batas layar XOS', limitShare(xos, ticks - unknown)),
       node('small', 'Persentase dari sampel terbaca. XOS bisa meminta pembatasan meski FPS sesuai target. Target FPS bukan pengukuran Hz layar.' +
-        (unknown ? ` Status XOS tidak terbaca pada ${unknown} sampel.` : ''), 'note'));
+         (unknown ? ` Status XOS tidak terbaca pada ${unknown} sampel.` : ''), 'note'));
+    const p = fpsCoverage(match) && match.peakSamples;
+    if (p) parts.push(factRow(`Saat target ${peak} FPS`, `${p.fps} FPS · ${p.count}/${p.total} sampel`),
+      factRow('FPS <90% saat target puncak', `${p.low} sampel · ${p.both} bersamaan dengan permintaan XOS`));
   }
   const facts = match.facts;
   if (facts) {
     parts.push(factRow(facts.profile ? 'Skala Android' : 'Skala lama · belum pasti', !facts.scale ? 'Belum diketahui' : facts.scale === 100 ? 'Asli' : `${facts.scale}%`));
-    parts.push(factRow('Baterai', `${facts.from}% → ${facts.to}%${facts.drain > 0 ? ` · ${facts.drain} mA` : ' · dicas'}`));
-    const net = { wifi: 'Wi-Fi', data: 'Data seluler' }[facts.net];
-    if (net) parts.push(factRow(net, facts.ping ? `ping ${facts.ping} ms, sesekali ${facts.high} ms` : 'ping tidak terukur'));
+    parts.push(factRow('Baterai', `${facts.from}% → ${facts.to}%${facts.drain > 0 ? ` · ${facts.drain} mA tanpa charger` : ` · charger ${facts.plugged}% sampel`}`));
+    const net = networkLabels[observedPath(match)] || 'Jalur belum pasti';
+    parts.push(factRow(net, facts.ping ? `RTT TCP P50/P90 ${facts.ping}/${facts.high} ms` : 'RTT tidak terukur'));
   }
+  const score = matchScore(match);
+  parts.push(factRow('Skor performa', score.score === null ? score.grade : `${score.score}/${score.weight} · ${score.grade}`),
+    node('small', scoreDetail(score), 'note'));
   if (match.busy !== undefined) {
     parts.push(node('h3', 'Kelancaran dan GPU'));
-    if (match.late) parts.push(factRow('Mulus terpanjang tanpa patah', minutes(smoothest(match.late))));
+    if (match.frames && match.frames.covered === match.late.to - match.late.from)
+      parts.push(factRow('Rentang tanpa jeda ≥50 ms', minutes(smoothest(match.late))));
     if (match.worst > 0) parts.push(factRow('Patah 50 ms atau lebih', `${match.hitches} kali`), factRow('1% terendah', `${match.worst} FPS`));
+    const pacing = framePacing(match);
+    if (pacing?.hits) parts.push(factRow('Patah di awal · tengah · akhir', `${pacing.early} · ${pacing.middle} · ${pacing.end}`));
+    parts.push(node('small', pacing ? `${pacing.verdict} ${pacing.note}` : 'Irama frame belum terukur.', 'note'));
     parts.push(factRow('Beban GPU rata-rata', `${match.busy}%`));
     if (match.full > 0) parts.push(factRow('Kecepatan GPU saat sibuk', `${match.mhz} dari 1003 MHz`));
     if (match.floor > 0) parts.push(factRow('GPU dijaga modul', `${match.floor}% waktu`));
-    if (match.late?.spans.length) parts.push(node('small', 'Patah di awal dan akhir biasanya lobi atau loading. Yang terasa saat main adalah tanda kuning di tengah grafik.', 'note'));
   }
   const explain = (title, counts, labels, clear) => {
     parts.push(node('h3', title));
@@ -995,26 +1050,26 @@ function showMatch(match) {
   };
   if (match.reasons) {
     const labels = hitchCauses.map(c => [...c]);
-    if (match.reasons.app) labels[2][1] = `Paling sibuk: ${match.reasons.app}. Tutup aplikasi ini sebelum main.`;
-    explain('Kenapa patah?', match.reasons.counts, labels, 'Tidak ada patah yang tercatat.');
+    if (match.reasons.app) labels[2][1] = `Paling sibuk: ${match.reasons.app}${match.reasons.hits ? ` (${match.reasons.hits} jeda pada rentang terkait)` : ''}. Persen untuk seluruh kategori, bukan bukti penyebab.`;
+    explain('Kondisi saat patah', match.reasons.counts, labels, 'Tidak ada konteks patah yang tercatat.');
   }
-  explain('Saat FPS di bawah target', match.why, causes, match.limits?.drops ? 'FPS dekat dengan target, tetapi targetnya sempat turun.' : 'FPS selalu dekat dengan target.');
+  explain('Saat FPS di bawah target', match.why, causes, 'Tidak ada sampel FPS rendah yang terkelompok.');
   openSheet(`${match.name} · ${when(match.id)}`, parts);
 }
 
 // ---- advice: what the last match says, and whether the last change helped
 
 let matches = [], choices = new Map();
-const scales = new Map();
+const scales = new Map(), activeProfiles = new Map();
 const trait = (match, key) => key === 'mode' ? match.mode : match.facts[key];
 const mean = (group, key) => group.reduce((sum, m) => sum + m[key] * m.mins, 0) / group.reduce((sum, m) => sum + m.mins, 0);
 // Matches of this game before and after the newest change, all else being equal.
 function compare(list) {
-  const usable = list.filter(m => m.facts?.scale > 0 && m.facts.profile && m.mins >= 3 && m.app === list[0]?.app && m.goal === list[0].goal), last = usable[0];
+  const last = list[0];
   if (!last) return undefined;
   let found;
   for (const key of Object.keys(traits)) {
-    const peers = usable.filter(m => Object.keys(traits).every(k => k === key || trait(m, k) === trait(last, k)));
+    const peers = list.filter(m => comparableSession(last, m, key));
     const other = peers.find(m => trait(m, key) !== trait(last, key));
     if (!other || found?.id > other.id) continue;
     const group = value => peers.filter(m => trait(m, key) === value);
@@ -1025,7 +1080,8 @@ function compare(list) {
   for (const side of [found.before, found.after]) Object.assign(side, { fps: Math.round(mean(side.list, 'fps')), low: Math.round(mean(side.list, 'low')) });
   const { before, after } = found;
   const gain = after.fps - before.fps, less = before.low - after.low;
-  found.verdict = gain >= 4 || less >= 10 ? 1 : gain <= -4 || less <= -10 ? -1 : 0;
+  found.verdict = gain >= 0 && less >= 0 && (gain >= 4 || less >= 10) ? 1 :
+    gain <= 0 && less <= 0 && (gain <= -4 || less <= -10) ? -1 : 0;
   found.sure = before.list.length > 1 && after.list.length > 1;
   return found;
 }
@@ -1036,52 +1092,79 @@ function advise(match) {
   if (match.mins < 3) return tip('', `${match.name} baru ${match.mins} menit`, 'Main minimal 3 menit supaya sarannya tepat.');
   const { facts, reasons, why } = match, scale = scales.get(match.app);
   // A legacy sample may describe a dormant custom mode, not the one used.
-  const comparable = facts?.profile && facts.scale > 0 && scale > 0;
+  const comparable = facts?.profile && activeProfiles.get(match.app) === facts.profile &&
+    [60, 70, 80, 90, 100].includes(facts.scale) && [60, 70, 80, 90, 100].includes(scale);
+  if (match.invalid || match.mixed) return tip('', 'Setelan atau data sesi berubah', 'Ulangi dengan satu setelan untuk membandingkan.');
+  const ready = comparable && choices.get('Mode') === match.mode && choices.get('Pilihan XArena') === match.mode &&
+    choices.get('Sesi aktif') === '0' &&
+    !pending.has('touch') && state.get('touch') === match.context?.touch &&
+    choices.get('Panas') === facts.heat && choices.get('Bersih') === facts.clean;
   // Something was changed since. The next match is the test.
-  if (comparable && scale !== facts.scale && [60, 70, 80, 90, 100].includes(facts.scale)) {
+  if (ready && facts.profile === 'custom' && scale !== facts.scale && comparableSession(match, match)) {
     return tip('good', `Resolusi ${scale === 100 ? 'asli' : scale + '%'} siap diuji`, `Buka ulang ${match.name} dan main satu match. Perbandingannya muncul di sini.`, ['Batalkan', ['scale', match.app, String(facts.scale)]]);
   }
   if (facts && choices.has('Panas') && choices.get('Panas') !== facts.heat) return tip('good', 'Batas panas sudah diganti', 'Main satu match lagi untuk melihat bedanya.');
   if (facts && choices.has('Bersih') && choices.get('Bersih') !== facts.clean) return tip('good', 'Penutup aplikasi latar sudah diganti', 'Main satu match lagi untuk melihat bedanya.');
+  const plan = ready && adaptivePlan(match, matches, scales);
+  if (plan) {
+    const board = Number(choices.get('Papan')), batt = Number(choices.get('Suhu'));
+    if (((plan.key === 'heat' && plan.value === 'open') || (plan.key === 'scale' && plan.value > scale)) &&
+        !(board > 0 && board < 50000 && batt > 0 && batt < 430))
+      return tip('', 'Periksa suhu dulu', 'Tunda menaikkan beban sampai suhu papan dan baterai terbaca dan HP lebih dingin.');
+    const [, read] = traits[plan.key], best = read(plan.value), older = read(plan.current.value);
+    const evidence = `Keyakinan ${plan.confidence}. Median skor ${Math.round(plan.best.score)} vs ${Math.round(plan.current.score)} dari ${plan.weight} poin (${plan.best.n} vs ${plan.current.n} match).`;
+    if (plan.key === 'scale') return tip('good', `Resolusi ${best} terukur lebih stabil`, `${evidence} Main dengan setelan sekarang: ${older}. Coba ${best} lalu bandingkan lagi.`, [`Coba resolusi ${best}`, ['scale', match.app, String(plan.value)]]);
+    if (plan.key === 'heat') return tip('good', `Batas panas ${best} terukur lebih stabil`, `${evidence} Setelan sekarang: ${older}.`, [plan.value === 'open' ? 'Longgarkan batas panas' : 'Pakai batas panas bawaan', ['thermal', plan.value]]);
+    return tip('good', `Aplikasi latar ${best} terukur lebih stabil`, `${evidence} Main dengan setelan sekarang: ${older}.`, [plan.value === 'on' ? 'Tutup aplikasi latar saat main' : 'Biarkan aplikasi latar', ['clean', String(plan.value)]]);
+  }
+  if (match.limits?.drops)
+    return tip('', 'Target FPS berubah', `Target turun dari ≥90 ke ≤60 FPS ${match.limits.drops} kali. Lobi dan pengaturan game juga bisa mengubah target. Penyebabnya belum pasti.`);
   if (match.limits?.xos) {
     const { xos, ticks, unknown } = match.limits;
-    return tip('warm', 'XOS sempat meminta batas layar', `Sinyal panas XOS aktif pada ${limitShare(xos, ticks - unknown)} sampel terbaca. Coba turunkan kecerahan untuk mengurangi panas. Lihat rincian di Riwayat match.`);
+    const scene = match.context?.scene === 'game' ? 'Adegan game teramati.' : 'Adegan campuran atau belum dipastikan.';
+    return tip('', 'XOS sempat meminta batas layar', `${limitShare(xos, ticks - unknown)} sampel terbaca. ${scene} Ini belum membuktikan FPS game tertahan panas.`);
   }
-  if (match.limits?.drops && match.low < 10)
-    return tip('', 'Target FPS berubah', `Target turun dari ≥90 ke ≤60 FPS ${match.limits.drops} kali. Lobi dan pengaturan game juga bisa mengubah target. Penyebabnya belum pasti.`);
-  const busiest = reasons?.app && reasons.counts[2] > 0 && reasons.counts[2] === Math.max(...reasons.counts);
-  const noisy = busiest && tip('warm', `${gameName(reasons.app)} mengganggu saat main`, 'Aplikasi ini paling sibuk di saat game patah. Hentikan dulu sebelum main.', ['Hentikan', ['stop', reasons.app]]);
+  if (match.context && (!stableTarget(match) || !powerGroup(match) || match.context.scene === 'mixed'))
+    return tip('', 'Kondisi sesi belum sebanding', 'Perlu sampel cukup dengan target dan kondisi charger yang tetap.');
+  const repeated = reasons?.app && appPatterns(matches.filter(m => m.app === match.app)).apps.find(a => a.app === reasons.app);
+  const noisy = repeated && tip('', 'Aktivitas latar berulang', `${gameName(repeated.app)} sibuk saat patah di ${repeated.matches} sesi. Ini belum membuktikan penyebab. Lihat RS4 Doctor → Game.`);
   const slow = facts?.ping > 0 && facts.high >= 150;
   if (match.low < 10) {
     if (noisy) return noisy;
     if (slow) return network(match, tip);
-    if (comparable && [60, 70, 80, 90].includes(scale) && match.full < 30) return tip('good', `${match.name} sudah lancar`, `GPU masih longgar di skala ${scale}%. Kalau ingin gambar lebih tajam, naikkan satu tingkat.`, [`Coba ${scale + 10 === 100 ? 'resolusi asli' : `resolusi ${scale + 10}%`}`, ['scale', match.app, String(scale + 10)]]);
-    return tip('good', `${match.name} sudah lancar`, `Rata-rata ${match.fps} dari ${match.goal} FPS. Tidak ada yang perlu diubah.`);
+    const pacing = framePacing(match);
+    if (!pacing?.adequate || matchScore(match).score === null)
+      return tip('', 'Data kelancaran belum cukup', `Rata-rata ${match.fps} dari ${match.goal} FPS. Cek cakupan data di Riwayat match.`);
+    if (pacing.perMin >= 3 || match.worst < match.goal * .5)
+      return tip('warm', 'FPS dekat target, masih ada jeda', `${pacing.hits} jeda ≥50 ms. Lihat irama frame di Riwayat match.`);
+    return tip('good', 'FPS dekat target', `Rata-rata ${match.fps} dari ${match.goal} FPS. Pertahankan setelan ini untuk pembandingan berikutnya.`);
   }
   const top = why.indexOf(Math.max(...why)), share = Math.round(100 * why[top] / (why.reduce((a, b) => a + b, 0) || 1));
+  if (!share) return tip('', 'Data penurunan FPS belum cukup', 'Periksa riwayat sesi berikutnya.');
   if (top === 0) {
-    if (facts?.plugged > 20 && state.get('bypass') !== 'on') return tip('hot', 'Panas karena dicas sambil main', 'Nyalakan bypass supaya daya charger langsung ke HP dan baterai tidak ikut panas.', ['Nyalakan bypass', ['set', 'bypass', 'on']]);
-    if (choices.get('Panas') === 'stock') return tip('hot', 'Tertahan batas panas', `${share}% penurunan FPS terjadi saat kernel menahan CPU atau GPU.`, ['Longgarkan batas panas', ['thermal', 'open']]);
-    return tip('hot', 'Tertahan panas', 'Lepas casing, turunkan kecerahan, atau pakai mode Seimbang supaya suhunya stabil.');
+    return tip('hot', 'Batas kernel saat FPS turun', `${share}% sampel FPS rendah bertepatan dengan batas CPU/GPU. Kurangi beban atau kecerahan.${facts?.plugged ? ' Charger terhubung sebagian atau sepanjang sesi; pengaruhnya belum pasti.' : ''}`);
   }
   if (top === 1) {
     const next = { 100: 80, 90: 80, 80: 70, 70: 60 }[scale];
-    if (next && comparable) return tip('warm', 'GPU bekerja penuh', `${share}% penurunan FPS terjadi saat GPU penuh. Kecilkan resolusi gamenya saja, lalu bandingkan.`, [`Coba resolusi ${next}%`, ['scale', match.app, String(next)]]);
+    // A first trial, never a claim that an unmeasured resolution wins.
+    const gpuBound = m => m.low >= 10 && m.why[1] * 2 > m.why.reduce((a, b) => a + b, 0) && matchScore(m).score !== null;
+    if (next && ready && facts.profile === 'custom' && scale === facts.scale && gpuBound(match) &&
+        matches.some(m => m !== match && comparableSession(match, m) && gpuBound(m)) &&
+        !matches.some(m => m.facts?.scale === next && comparableSession(match, m, 'scale')))
+      return tip('warm', 'GPU bekerja penuh', `${share}% sampel FPS rendah bertepatan dengan GPU penuh. Polanya berulang. Skala ${next}% belum diuji pada kondisi ini.`, [`Coba resolusi ${next}%`, ['scale', match.app, String(next)]]);
     return tip('warm', 'GPU bekerja penuh', 'Turunkan kualitas grafik atau efek di dalam gamenya.');
   }
   if (noisy) return noisy;
   if (top === 3) {
-    if (choices.get('Bersih') === 'off') return tip('warm', 'CPU penuh', 'Banyak aplikasi bekerja bersamaan dengan game.', ['Tutup aplikasi latar saat main', ['clean', 'on']]);
-    return tip('warm', 'CPU penuh', 'Tutup unduhan, perekam layar, atau aplikasi lain sebelum main.');
+    return tip('warm', 'CPU penuh', 'Beban CPU tinggi saat FPS rendah. Cek pola aplikasi latar di RS4 Doctor → Game.');
   }
-  if (!/^(Performa|Ekstrem)/.test(match.mode)) return tip('warm', `Mode ${match.mode} menahan tenaga`, 'Pakai mode Performa dari panel XArena, lalu bandingkan hasilnya.');
+  if (['Hemat Daya', 'Seimbang'].includes(match.mode)) return tip('', `Mode ${match.mode}`, 'Bandingkan dengan match lain sebelum mengaitkan penurunan FPS dengan mode XArena.');
   if (slow) return network(match, tip);
-  return tip('', 'Bukan dari HP', 'CPU dan GPU masih longgar saat FPS turun. Biasanya lobi, loading, atau batas FPS dari gamenya sendiri.');
+  return tip('', 'Penyebab belum pasti', 'Lobi, loading, jaringan atau batas FPS game juga bisa berpengaruh.');
 }
 function network({ facts }, tip) {
-  const text = `Ping biasanya ${facts.ping} ms, tapi sesekali ${facts.high} ms.`;
-  if (facts.net === 'data' && state.get('firstdata') === 'off') return tip('warm', 'Jaringannya naik turun', `${text} Aplikasi latar bisa ikut memakai datanya.`, ['Utamakan data untuk game', ['set', 'firstdata', 'on']]);
-  return tip('warm', 'Jaringannya naik turun', `${text} ${facts.net === 'wifi' ? 'Mendekat ke router atau pakai Wi-Fi 5 GHz.' : 'Coba pindah tempat atau ganti kartu data.'}`);
+  const report = networkReport(matches);
+  return tip('warm', 'Latensi TCP tinggi', `P50 ${facts.ping} ms, P90 ${facts.high} ms. ${report.summary} ${report.note}`);
 }
 function paintAdvice() {
   const { level, title, text, action } = advise(matches[0]), proof = compare(matches);
@@ -1090,13 +1173,25 @@ function paintAdvice() {
   el('adviceText').textContent = text;
   const button = el('adviceDo');
   button.hidden = !action;
-  button.disabled = !fresh;
+  button.disabled = !fresh || !adviceReady;
   if (action) {
     button.textContent = action[0];
     button.onclick = async () => {
+      const [kind, key, value] = action[1], turn = loads, id = matches[0].id;
       button.disabled = true;
-      await say(...action[1]);
-      await load();
+      try {
+        const consent = kind === 'thermal' ? confirmHeat(key) : kind === 'scale' ? confirmScale(key, scales.get(key), value) :
+          kind === 'clean' && confirmed(`${action[0]}?|Pilihan penutupan aplikasi latar berlaku mulai sesi berikutnya. Bisa dikembalikan di Gaming.`);
+        if (!await consent || !adviceReady || turn !== loads || suspended || document.hidden || page !== 'gaming') return;
+        // Settings can also change outside the WebUI while the dialog is open.
+        await load();
+        const current = advise(matches[0]);
+        if (turn + 1 !== loads || !adviceReady || document.hidden || suspended || page !== 'gaming' ||
+            matches[0]?.id !== id || current.text !== text || current.action?.[1].join(' ') !== action[1].join(' ')) return;
+        button.disabled = true;
+        await say(...action[1]);
+        await load();
+      } finally { if (turn === loads) button.disabled = !fresh || !adviceReady; }
     };
   }
   el('proof').hidden = !proof;
@@ -1110,8 +1205,8 @@ function paintAdvice() {
     row.append(node('span', `${read(side.value)} · ${side.list.length} match`), node('b', `${side.fps} FPS`), gauge);
     return row;
   }));
-  const result = `Waktu di bawah target ${before.low}% → ${after.low}%.`;
-  el('proofText').textContent = `${['Hasilnya malah turun.', 'Belum terlihat bedanya.', 'Membantu.'][verdict + 1]} ${result}${sure ? '' : ' Baru sedikit match, jadi belum pasti.'}`;
+  const result = `Sampel FPS <90% target ${before.low}% → ${after.low}%.`;
+  el('proofText').textContent = `${sure ? ['Hasil lebih rendah.', 'Belum terlihat bedanya.', 'Hasil lebih tinggi.'][verdict + 1] : 'Keyakinan rendah, sampel masih sedikit.'} ${result}`;
 }
 
 let modeSeen;
@@ -1164,7 +1259,12 @@ function renderGames(output) {
   // Proof on the spot that nothing stays behind: the size of the screen itself.
   el('screenSize').textContent = !size ? 'Hanya untuk game.' : fields.has('Layar diubah') ? `Layar HP sedang ${size}, diubah oleh aplikasi lain.` : `Hanya untuk game. Layar HP tetap ${size}.`;
   scales.clear();
-  for (const [, name, scale, able] of list) if (able === '1' && profiles.get(name)?.saved !== 0) scales.set(name, Number(scale));
+  activeProfiles.clear();
+  for (const [, name, scale, able] of list) if (able === '1' && profiles.get(name)?.saved > 0 &&
+      (profiles.get(name).mode !== 'custom' || profiles.get(name).saved === Number(scale))) {
+    scales.set(name, Number(scale));
+    activeProfiles.set(name, profiles.get(name).mode);
+  }
   paintAdvice();
   if (!list.length) {
     el('games').replaceChildren(node('p', 'Belum ada game yang dikenal. Buka gamenya sekali, lalu kembali ke sini.', 'empty'));
@@ -1190,11 +1290,14 @@ function renderGames(output) {
     onChoice(group, async value => {
       const before = [...group.children].find(b => b.getAttribute('aria-pressed') === 'true')?.dataset.value;
       if (value === before) return;
+      const turn = loads;
+      if (!adviceReady || !await confirmScale(name, before || scale, value) || turn !== loads || suspended || document.hidden) return;
       show(value);
       for (const b of group.children) b.disabled = true;
       try {
         toast(await run('scale', name, value));
         scales.set(name, Number(value));
+        activeProfiles.set(name, 'custom');
         describe('custom', Number(value));
         paintAdvice();
       } catch (error) {
@@ -1501,9 +1604,12 @@ function notice(text, error = false) {
   el('notice').dataset.error = String(error);
 }
 const stamp = () => { el('updated').textContent = `Diperbarui ${new Date().toLocaleTimeString('id-ID')}`; };
+let adviceReady = false;
 function load() {
   if (doctor.open) return readDoctor();
   const at = logs.open ? 'logs' : page, turn = ++loads;
+  adviceReady = false;
+  el('adviceDo').disabled = true;
   stream++;
   if (document.hidden || suspended) return Promise.resolve();
   if (at === 'logs') {
@@ -1512,6 +1618,7 @@ function load() {
     logNote('Membaca catatan RS4…');
   }
   let failed = '';
+  const received = new Set();
   document.body.dataset.busy = '';
   return new Promise(resolve => {
     const finish = (code, error) => {
@@ -1526,6 +1633,10 @@ function load() {
           if (failed) { renderLogs(''); logNote(failed, true); }
         } else {
           notice(failed, true);
+          if (at === 'gaming' && !failed && ['gaming', 'games', 'control'].every(k => received.has(k))) {
+            adviceReady = true;
+            paintAdvice();
+          }
           if (!failed) { stamp(); follow(); }
         }
       }
@@ -1539,6 +1650,7 @@ function load() {
       try {
         if (code) throw new Error(text || 'Gagal membaca perangkat.');
         renderers[name](text);
+        received.add(name);
         el(at).dataset.ready = '';
         if (recalls[at].includes(name)) keep.set('v31.' + name, text);
       } catch (error) {

@@ -7,14 +7,16 @@ tmp=$(mktemp -d "${TMPDIR:?}/rs4-apps.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 . ./module/appcode.sh
 ac_set=$tmp/set ac_bat=$tmp/bat ac_online=$tmp/online ac_light=$tmp/light ac_game=$tmp/game ac_prof=$tmp/prof ac_run=$tmp/run
-ac_zones=$tmp/zones
+ac_zones=$tmp/zones ac_gate=$tmp/gate
 mkdir -p "$ac_zones/thermal_zone6"
 echo ap_ntc > "$ac_zones/thermal_zone6/type"
 mkdir -p "$ac_set" "$ac_bat" "$ac_run" "$ac_prof/cur/0" "$ac_prof/ref"
+echo Good > "$ac_bat/health"; echo 0 > "$ac_gate"
 sleep() { :; }; log() { :; }; answer=Success; made=speed-profile; : > "$tmp/calls"; after=
 rs_log() { echo "$*"; }
 cmd() {
     case "$*" in
+        'settings --user 0 get global transsion_game_mode') echo "${gm-0}" ;;
         'package art dump') cat "$tmp/dump" ;;
         'package art dump '*) echo "    arm64: [status=$made] [reason=cmdline] [primary-abi]" ;;
         'package compile '*) echo "${8:-?}" >> "$tmp/calls"; echo "$answer"; [ -z "$after" ] || echo 500 > "$ac_light" ;;
@@ -48,6 +50,12 @@ for how in 'echo 0 > "$ac_online"' 'echo 300 > "$ac_light"' 'echo x > "$ac_game"
 for how in 'echo 1000000 > "$ac_bat/current_now"' 'echo -450000 > "$ac_bat/current_now"' ': > "$ac_bat/current_now"' 'echo 40000 > "$ac_board"' ': > "$ac_bat/temp"'; do
     again; eval "$how"; ac_work auto; is "$ready$finished$(wc -l < "$tmp/calls")" 000 charging
 done
+for gate in 1 ''; do
+    again; echo "$gate" > "$ac_gate"; ac_work auto; is "$tried" 0 bypass
+done
+echo 0 > "$ac_gate"; again; echo 400 > "$ac_bat/temp"; ac_work auto; is "$tried" 0 warm
+for gm in 1 ''; do again; ac_work auto; is "$tried" 0 game; done
+gm=0
 # By hand: the screen may be on, the list limits what is touched.
 again; echo 500 > "$ac_light"; ac_work now 'com.small com.none'; is "$(tr '\n' ' ' < "$tmp/calls")" 'com.small ' 11
 again; ac_most=1; ac_work auto; is "$ready$finished" 10 12; ac_most=15

@@ -168,17 +168,39 @@ load 190 110 115 520; one; [ "$p_load" = 100 ] && [ "$w_panel" = 1 ] || { echo "
 echo '97 0 3' > "$tmp/gpu/gpu_utilization"; echo '0 1003000' > "$tmp/gpu/current_freqency"; load 280 120 120 1020; one; [ "$w_gpu" = 1 ] || exit 1
 echo 1 > "$tmp/k/is_gpu_limit"; one; [ "$w_heat" = 1 ] || exit 1; echo 0 > "$tmp/k/is_gpu_limit"
 frames 120; one; [ "$st_low" = 5 ] && [ "$st_count" = 7 ] || exit 1
-rm -rf "$tb_hist"; frames_start; frames_read; st_id=100; st_ticks=60; st_from=$((SECONDS-125)); turbo_stop; session_pause
+rm -rf "$tb_hist"; frames_start; st_from=$((SECONDS-60)); frames_read; st_id=100; st_ticks=60; st_from=$((SECONDS-125)); turbo_stop; session_pause
 [ "$(sed -n 1p "$tb_hist/100")" = 'M|100|com.mobile.legends|Performa|2|98|120|71|42|39|1|1|1|1|1|63|6|70|42|1003|0' ] || { cat "$tb_hist/100"; exit 1; }
 [ "$(sed -n 2p "$tb_hist/100")" = 'P|120,120,42 90,90,42 90,90,42 90,90,42 90,90,42 90,90,42 120,120,42' ] || { cat "$tb_hist/100"; exit 1; }
 grep -q '^H|[0-9]*|[0-9]*|[0-9]*-[0-9]*:3 [0-9]*-[0-9]*:3$' "$tb_hist/100" || { cat "$tb_hist/100"; exit 1; }
+grep -q '^G|1|7|7|5|98|0|0$' "$tb_hist/100" || { cat "$tb_hist/100"; exit 1; }
 # The conditions of the session: resolution, network, battery, drain, choices, ping.
 [ "$(grep '^D|' "$tb_hist/100")" = 'D|100|wifi|60|60|0|500|open|on|0|0|0|custom' ] || { cat "$tb_hist/100"; exit 1; }
 fixed=80; st_name=; turbo_begin; echo 40 > "$tb_power/battery/capacity"; echo -900000 > "$tb_power/battery/current_now"; one; echo 1 > "$tb_power/charger/online"; echo -90000 > "$tb_power/battery/current_now"; one; echo 0 > "$tb_power/charger/online"; echo 300000 > "$tb_power/battery/current_now"; one; echo -700000 > "$tb_power/battery/current_now"; one
 echo '35 95 210' > "$tb_run/ping"; echo stock > "$tb_pref"; [ "$(session_facts)" = 'D|80|wifi|60|40|25|800|stock|on|35|95|210|custom' ] || { session_facts; exit 1; }
+# Data sessions add the physical SIM slot only when the helper knows it.
+(
+    st_route=ccmni1; route_sample() { :; }; internet_path() { echo sim2; }
+    [ "$(session_facts)" = 'D|80|data|60|40|25|800|stock|on|35|95|210|custom|2' ] || { session_facts; exit 1; }
+    session_controls balanced auto; session_controls performance quick
+    session_facts full | grep -q '^V|1|1|quick|unknown|sim2|4|1|2|' || exit 1
+    internet_path() { echo wifi; }
+    [ "$(session_facts)" = 'D|80|wifi|60|40|25|800|stock|on|35|95|210|custom' ] || exit 1
+    internet_path() { return 1; }
+    [ "$(session_facts)" = 'D|80|none|60|40|25|800|stock|on|35|95|210|custom' ] || exit 1
+) || exit 1
 echo open > "$tb_pref"; rm "$tb_run/ping"; turbo_stop; fixed=100; st_id=100
 printf '%s\n' '@30-60 8ms=3500 50ms=2 300ms=1' '@60-90 8ms=3600' '@90-121 8ms=3500 49ms=9' '@121-150 8ms=3000 1000ms=1' > "$tb_run/frames"
 [ "$(frames_spans)" = 'H|30|150|30-60:3 121-150:1' ] || { frames_spans; exit 1; }
+frames_spans full | grep -q '^F|1|120|13613|2|13$' || { frames_spans full; exit 1; }
+printf '%s\n' '@30-60 8ms=3000' '@60-90' '@90-120 8ms=3000' > "$tb_run/frames"
+echo '@120-150 8ms=0 50ms=0' >> "$tb_run/frames"
+frames_spans full | grep -q '^F|1|60|6000|0|0$' || exit 1
+echo '@110-140 8ms=3000' >> "$tb_run/frames"
+if frames_spans full | grep -q '^F|'; then exit 1; fi
+for extra in '@60-60 8ms=2000' '@60-90 8ms=abc'; do
+    printf '%s\n' '@30-60 8ms=3000' "$extra" > "$tb_run/frames"
+    if frames_spans full | grep -q '^F|'; then exit 1; fi
+done
 echo '@30-60 8ms=3600' > "$tb_run/frames"; [ "$(frames_spans)" = 'H|30|60|' ] || exit 1; : > "$tb_run/frames"; [ -z "$(frames_spans)" ] || exit 1
 # Continuing rewrites the same file; long sessions stay small; thirty are kept.
 i=0; while [ $i -lt 700 ]; do echo "$i 118 120 45 40 50 40 1 -"; i=$((i+1)); done > "$tb_run/trace"; history_save
@@ -208,6 +230,16 @@ kern 60000900000 5000300000 140 9 40003000000; context_read 30 60 '8ms=9 50ms=3 
 kern 60000900000 5003300000 140 9 40003000000; context_read 60 90 '8ms=9 50ms=4'; kern 60000900000 5003300000 140 9 40018000000; context_read 90 120 '50ms=6'
 kern 60000900000 5003300000 140 9 40018000000; context_read 120 150 '50ms=1'; context_read 150 180 '8ms=9'
 [ "$(context_sum)" = 'S|5|4|6|1|' ] || { cat "$tb_run/ctx"; context_sum; exit 1; }
+(
+    printf '%s\n' '0-30 29 0 0 0 0 0 10001 30' '30-60 1 0 0 0 0 0 10002 30' > "$tb_run/ctx"
+    printf '%s\n' '5 119 120' '15 94 120' '20 90 120' '41 110 120' > "$tb_run/trace"
+    cmd() { echo 'package:org.example.app uid:10001'; }
+    [ "$(context_sum full)" = "$(printf 'S|0|0|30|0|org.example.app\nA|1|29|1')" ] || { context_sum full; exit 1; }
+    echo '33 92 120' > "$tb_run/trace"
+    context_sum full | grep -q '^A|1|29|0$' || exit 1
+    cmd() { printf 'package:org.example.one\npackage:org.example.two\n'; }
+    [ "$(context_sum full)" = 'S|0|0|30|0|' ] || exit 1
+) || exit 1
 # GPU floor: only when frames are late and the GPU is full at a low clock;
 # dropped after 30 s on target, when hot, on stock limits or when gone.
 gpu() { echo "$1 0 0" > "$tmp/gpu/gpu_utilization"; echo "9 $2" > "$tmp/gpu/current_freqency"; }
@@ -297,6 +329,7 @@ n=$(calls); flag=1; sample 1005 59 60 60
 governor schedutil cap; floor 37 cap; is rs4_game.conf cap
 [ "$st_xos:$st_limited:$st_drops:$s_ceiling" = 1:0:1:60 ] && [ "$tb_us" = 150 ] || exit 1
 grep -q 'Layar 60,00 Hz .*scene_video_call · depan=lain .*refreshRate=1' "$tmp/issues"
+[ "$st_scene" = mixed ] || exit 1
 if grep -q 'com.private.example' "$tmp/issues"; then exit 1; fi
 sample 1010 60 60 60
 [ "$(wc -l < "$tmp/dumps")" = 1 ] && [ "$(calls)" = "$n" ] || exit 1
@@ -318,6 +351,16 @@ temps 58000 420; turbo_update relaxed 150; governor schedutil hot; floor 37 hot
 temps 46000 390; sample 1050 90 120 120; governor performance normal
 cpu_restore; turbo_stop; st_ticks=60; session_pause
 grep -q '^T|60|1|3|1|2|120$' "$tb_hist/$st_id"
+(
+    st_name=; turbo_begin; fr_next=5000
+    echo '?' > "$tb_kernel/is_cpu_limit"
+    sample 1060 90 120 120; governor schedutil unreadable; floor 37 unreadable
+    [ "$st_limited:$st_kernel_unknown:$tb_boost" = 0:1:hold ] || exit 1
+    echo 0 > "$tb_kernel/is_cpu_limit"
+    sample 1065 90 120 120; governor schedutil checking
+    sample 1070 90 120 120; governor performance recovered
+    cpu_restore; turbo_stop
+)
 # Opening at 60 is not heat. Only a simultaneous ceiling and target
 # reduction prompts coasting; a low target alone must not suppress help.
 st_name=; turbo_begin; fr_next=5000; sample 1100 60 60 60; governor performance lobby

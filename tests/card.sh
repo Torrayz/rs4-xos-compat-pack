@@ -43,7 +43,8 @@ wg_clock; is "$clock" 10000 5; echo '4321.07 1' > "$pl_proc/uptime"; wg_clock; i
 
 # What it shows. Without a setting everything has its default, without a sensor it stays empty.
 wg_now; is "$chip $now" '46 on|on|off|glass||4900' 10; printf 'on=0\nlock=0\ncolor=aabbcc-ddeeff-101010\n' > "$pl_set/hud"; echo solid > "$pl_set/widget"; rm "$wg_chip"; bypassed=1; : > "$wg_global"; wg_bypass; wg_now; is "$chip $now" ' off|off|on|solid|aabbcc-ddeeff-101010|4900' 11
-echo -40000 > "$wg_chip"; wg_now; is "$chip" '' 12; out=$(wg_send ''; calls); case "$out" in *'--ei chip'*) bad 13 "$out" 'tanpa suhu' ;; esac; echo 45400 > "$wg_chip"; rm "$pl_set/hud" "$pl_set/widget"; bypassed=0; wg_bypass; is "$bypass" off 14
+echo -40000 > "$wg_chip"; wg_now; is "$chip" '' 12; out=$(wg_send ''; calls); case "$out" in *'--ei chip'*) bad 13 "$out" 'tanpa suhu' ;; esac; echo 45400 > "$wg_chip"; rm "$pl_set/hud" "$pl_set/widget"
+bypassed=0; touch -d '2036-01-01 00:00:00' "$wg_global"; wg_bypass; is "$bypass" off 14
 # The switch of XArena is only asked for after the settings have changed.
 touch -d '2020-01-01 00:00:00' "$wg_global"; bypassed=1; wg_bypass; is "$bypass" off 15; touch -d '2036-01-01 00:00:00' "$wg_global"; wg_bypass; is "$bypass" on 16; bypassed=0; wg_bypass; is "$bypass" off 17; touch -d '2020-01-01 00:00:00' "$wg_global"
 wg_match; is "$match$trace$facts" '' 20; mkdir "$wg_hist/log"; echo 'M|1|lama' > "$wg_hist/1798000000"; printf 'M|2|com.game.baru|Performa|9|80\nP|80,70,40 81,71,41\nH|30|60\nD|100|wifi|80|70|0|650\n' > "$wg_hist/1798000001"; echo 'M|3|sisa' > "$wg_hist/1798000002.new"

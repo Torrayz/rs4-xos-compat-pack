@@ -203,6 +203,7 @@ set_profile() {
 # Auto keeps the original two XArena profiles. Neither request changes panel Hz.
 touch_profile() {
     local target
+    session_controls "$selected" "$touch"
     case "$selected:$touch" in
         eco:*|off:*) wanted=stock touch_us= ;;
         *:light|balanced:auto) wanted=unity touch_us=1050 ;;

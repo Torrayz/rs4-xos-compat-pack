@@ -1,8 +1,8 @@
 # Ide optimasi RS4
 
-Sembilan ide dicatat 31 Desember 2026, satu ditambahkan 1 Januari 2027. **Sepuluh rancangan, belum diimplementasikan
-sebagai fitur Smart dan belum dijadwalkan.** Sebagian data dasarnya sudah ada di RS4 Doctor dan riwayat match.
-Pantau daftar centang di [issue #12](https://github.com/Torrayz/rs4-xos-compat-pack/issues/12).
+Sembilan ide dicatat 31 Desember 2026, satu ditambahkan 1 Januari 2027. Implementasi kandidat ada di
+[draft PR #17](https://github.com/Torrayz/rs4-xos-compat-pack/pull/17). Lihat [cara kerja dan batas uji](SMART.md)
+serta [daftar verifikasi #12](https://github.com/Torrayz/rs4-xos-compat-pack/issues/12).
 
 ## Tiga ide yang disarankan lebih dulu
 
@@ -14,8 +14,8 @@ Pantau daftar centang di [issue #12](https://github.com/Torrayz/rs4-xos-compat-p
 
 - **Smart Frame Pacing** — cari lonjakan waktu antarframe yang membuat game terasa patah meski rata-rata FPS tinggi.
 - **Smart App Optimizer** — tandai aplikasi latar yang berulang kali sibuk bersamaan dengan penurunan FPS.
-- **Smart Network Advisor** — bandingkan ping dan kestabilan SIM 1, SIM 2 dan Wi-Fi dari sesi sebelumnya. Pemilihan jaringan tetap manual.
-- **Smart Charging Recovery** — bandingkan arus baterai, tegangan dan arus adaptor, suhu serta status bypass sebelum dan sesudah kabel disambungkan ulang.
+- **Smart Network Advisor** — bandingkan latensi dan variasi RTT TCP pada SIM 1, SIM 2 dan Wi-Fi. Pemilihan jaringan tetap manual.
+- **Smart Charging Recovery** — bandingkan arus baterai, tegangan VBUS, suhu, mode dan jeda driver sebelum dan sesudah kabel disambungkan ulang.
 - **Smart Performance Score** — rangkum kelancaran, kestabilan FPS, suhu dan konsumsi baterai per pertandingan. Tampilkan dasar penilaian dan tandai data yang kurang.
 - **Smart Maintenance** — tunda pekerjaan pemeliharaan sampai HP dingin, dicas, layar mati dan tidak ada game aktif.
 

@@ -64,6 +64,53 @@ net_now() {
     case "$(<"$pl_proc/net/route")" in *ccmni*) net=data ;; esac
     return 0
 } 2>/dev/null
+# A route change disqualifies the whole RTT summary. Sample at the boundaries
+# and existing histogram reads, using only kernel files. Never save addresses.
+route_sample() {
+    local iface= line= path=
+    [ "$st_route" != mixed ] || return 0
+    if [ -r "$pl_proc/net/route" ]; then
+        while read -r iface line; do
+            case "$iface" in
+                wlan0|ccmni[0-9]|ccmni[0-9][0-9]) ;;
+                tun*|ppp*|wg*) path=mixed; break ;;
+                *) continue ;;
+            esac
+            if [ -n "$path" ] && [ "$path" != "$iface" ]; then path=mixed; break; fi
+            path=$iface
+        done < "$pl_proc/net/route"
+    fi
+    if [ -z "$path" ] || { [ -n "$st_route" ] && [ "$path" != "$st_route" ]; }; then st_route=mixed
+    else st_route=$path; fi
+}
+# Once on exit: the active INTERNET network must match the observed interface.
+# Map its subscription inside awk, never the user's preferred data subscription.
+internet_path() {
+    local start=
+    case "$1" in wlan0|ccmni[0-9]|ccmni[0-9][0-9]) ;; *) echo mixed; return ;; esac
+    start=$(date -u -d "@$2" '+%Y-%m-%dT%H:%M:%S' 2>/dev/null) || return 0
+    {
+        [ "$1" = wlan0 ] || dumpsys -t 1 isub </dev/null 2>/dev/null
+        dumpsys -t 1 connectivity </dev/null 2>/dev/null
+    } | awk -v iface="$1" -v start="$start" '
+        $1=="Logical" && $2=="SIM" && $3=="slot" && $4~/^[01]:$/ && $5~/^subId=[0-9]+$/ {
+            split($5,a,"="); slot[a[2]]=$4+1
+        }
+        /Active default network:/ && $NF~/^[0-9]+$/ {active=$NF}
+        /NetworkAgentInfo/ && /Transports:/ && match($0,/network\{[0-9]+\}/) {
+            id=substr($0,RSTART+8,RLENGTH-9)
+            if ($0 !~ /[ :&]INTERNET[& ]/ || $0 !~ /[ :&]NOT_VPN[& ]/ || $0 !~ /[ :&]VALIDATED[& ]/ ||
+                $0 ~ /Transports: [A-Z_|& ]*VPN/ || $0 !~ ("InterfaceName: " iface "[ ,}]")) next
+            if (!match($0,/created=[0-9-]+T[0-9:]+/)) next
+            if (substr($0,RSTART+8,19)>start) {path[id]="mixed";next}
+            if (iface=="wlan0" && /Transports: WIFI/) path[id]="wifi"
+            else if (iface!="wlan0" && /Transports: CELLULAR/ && match($0,/SubscriptionIds: \{[0-9]+\}/)) {
+                sid=substr($0,RSTART,RLENGTH); gsub(/[^0-9]/,"",sid)
+                if (sid in slot) path[id]="sim" slot[sid]
+            }
+        }
+        END {if (active in path) print path[active]}'
+}
 
 # Android's own switch for games and calls: no Wi-Fi power saving, no scans.
 # Measured on this phone against the router, see docs/TEKNIS.md.

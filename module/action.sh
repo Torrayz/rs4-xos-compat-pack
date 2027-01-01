@@ -66,7 +66,7 @@ case "${1:-status}" in
             look) set -- widget ;;
             logs) set -- logs ;;
             doctor) set -- status monitor ;;
-            signal|rest|coach) set -- "$2" ;;
+            signal|rest|coach|health) set -- "$2" ;;
             *) exit 2 ;;
         esac
         hush
@@ -118,7 +118,7 @@ case "${1:-status}" in
             count=$((count+1))
         done
         exit 0 ;;
-    signal|rest|coach) exec nice -n 15 taskset 03 /system/bin/sh "$dir/smart.sh" "$@" ;;
+    signal|rest|coach|health) exec nice -n 15 taskset 03 /system/bin/sh "$dir/smart.sh" "$@" ;;
     battery) exec /system/bin/sh "$dir/limit-action.sh" ;;
     logs)
         umask 077
@@ -193,17 +193,8 @@ nl='
 '
 seen=/dev/rs4-ml-focus/seen
 # The process that runs this script of ours, in $found.
-worker_pid() {
-    local part
-    found=
-    [ -r "$1/pid" ] && read -r found < "$1/pid" || return 1
-    case "$found" in ''|*[!0-9]*|0|1) return 1 ;; esac
-    [ -r "/proc/$found/cmdline" ] || return 1
-    while IFS= read -r -d '' part; do
-        [ "$part" != "$dir/$2" ] || return 0
-    done < "/proc/$found/cmdline"
-    return 1
-}
+. ./journal.sh || exit 1
+worker_pid() { rs_worker_pid "$1" "$2"; }
 if [ "$1" = memory ]; then
     # Only on request: charge each shared page proportionally, and only
     # inspect memory for the three verified worker trees, not all processes.
@@ -319,6 +310,7 @@ bg_status
 worker "Mesin gaming" /dev/rs4-ml-focus focus.sh
 worker "Bypass" /dev/rs4-xarena-bypass bridge.sh
 if [ -s /dev/rs4-xarena-bypass/charge_warn ]; then echo "Daya turun: $(</dev/rs4-xarena-bypass/charge_warn)"; fi
+if [ -s /dev/rs4-xarena-bypass/charge_recover ]; then echo "Pemulihan cas: $(</dev/rs4-xarena-bypass/charge_recover)"; fi
 if [ -s /dev/rs4-ml-focus/last_mode ]; then echo "Mode: $(</dev/rs4-ml-focus/last_mode)"; fi
 if [ -s /dev/rs4-ml-focus/last_session ]; then echo "Game: $(</dev/rs4-ml-focus/last_session)"; fi
 # The newest match with its graph. Names are epoch seconds: the last one wins.

@@ -19,6 +19,7 @@ Untuk yang ingin tahu cara kerjanya, atau ingin memindahkan bagian tertentu ke H
 | `hud.dex` | Overlay. Sumbernya di `hud/src` |
 | `widget.sh`, `widget.apk` | Widget beranda dan penerima privat untuk sinkronisasi MLBB. Sumber aplikasinya di `widget/` |
 | `journal.sh` | Catatan kejadian modul dan pengambilan log privat APK saat diminta |
+| `smart.sh` | Asisten RS4: SIM, tidur dan game saat diminta; kesehatan manual atau mingguan saat siaga |
 | `control.sh`, `action.sh`, `monitor.sh` | Yang dipanggil WebUI dan tombol overlay |
 | `bootguard.sh` | Pengaman boot |
 | `activate.sh`, `map.sh`, `tabs.sh`, `limit-init.sh`, `*.policy` | TranCharge dan batas pengisian |
@@ -326,21 +327,39 @@ Satu berkas per sesi, 30 sesi terakhir. Kembali ke game yang sama dalam 3 menit 
 
 | Baris | Isi |
 | --- | --- |
-| `M` | Waktu, paket, mode, menit, FPS, target, % di bawah target, suhu, lima penghitung penyebab, 1% terendah, patah, GPU |
-| `P` | Maksimal 60 titik grafik: rata-rata, terendah, suhu papan |
+| `M` | Waktu, paket, mode terakhir, menit, FPS dan target rata-rata, % sampel <90% target, puncak suhu, lima penghitung, 1% terendah, patah, GPU |
+| `P` | Maksimal 60 titik grafik: rata-rata FPS, minimum FPS, puncak suhu papan per kelompok |
 | `H` | Rentang waktu yang berisi frame 50 ms atau lebih |
-| `S` | Patah menurut penyebab: RAM, penyimpanan, aplikasi latar, game sendiri |
-| `D` | Skala Android, jaringan, baterai awal dan akhir, % waktu dicas, mA rata-rata, pilihan panas dan aplikasi latar, ping, profil Android (sejak 3.5) |
+| `S` | Konteks saat patah: RAM, penyimpanan, aplikasi latar, lainnya; nama paket teratas bila dapat dipastikan |
+| `D` | Skala Android, jaringan, baterai awal dan akhir, % sampel terhubung charger, mA rata-rata saat baterai memasok daya tanpa charger, pilihan panas dan aplikasi latar, RTT TCP P50/P90 dan jumlah sampel, profil Android, slot SIM opsional |
 | `T` | Jumlah siklus render, siklus dengan batas kernel, permintaan layar XOS, XOS tidak terbaca, transisi target ≥90 → ≤60, target puncak |
+| `V` | Versi 1, setelan berubah, sentuhan, konteks TranUSF, jalur jaringan, sampel daya, tercolok, pengurasan, jeda, daya tidak pasti, siklus kernel tidak terbaca |
+| `F` | Versi 1, detik tercakup, jumlah frame, jeda ≥100 ms, frame lebih dari dua interval target puncak |
+| `G` | Versi 1, semua sampel FPS, lalu saat target puncak: jumlah, FPS rendah, FPS rata-rata, permintaan XOS, keduanya bersamaan |
+| `A` | Versi 1, jumlah jeda terkait UID teratas dan jumlah rentang terkait dengan FPS rendah |
 
-`T` merangkum keadaan terakhir yang diketahui setiap siklus; persentase XOS mengecualikan nilai tidak terbaca.
+`T` merangkum keadaan terakhir yang diketahui setiap siklus. Persentase XOS dan kernel memakai jumlah sampel
+terbaca masing-masing (kernel mulai `V`). `V/F/G/A` opsional; pembaca lama dapat melewatinya.
 Riwayat lama tanpa `T` tetap bisa dibaca. Di trace rinci, setelah MHz GPU ada `dfps_ceiling` (0 bila tidak tersedia),
 penanda XOS (`0`, `1`, `?`), batas kernel dan keadaan dorongan. Target 60 saja tidak menunjukkan panas atau Hz panel.
 
 - Penyebab FPS turun dinilai berurutan tiap 5 detik: batas panas kernel, GPU minimal 90%, panel XArena minimal setengah inti,
   CPU minimal 85%, lalu lainnya. Patah dinilai dari PSI memori dan penyimpanan, `allocstall`, dan CPU per UID. Ini perkiraan.
-- Saran dihitung di WebUI, tidak ada proses tambahan. Perbandingan hanya memakai sesi minimal 3 menit dari game yang sama, dan
-  hanya **satu** hal yang boleh berbeda. "Membantu" berarti naik minimal 4 FPS atau waktu di bawah target turun minimal 10 poin.
+- Laiknya eksperimen satu variabel, perbandingan membutuhkan sesi minimal 3 menit dengan game, target dan kondisi
+  daya yang sama. Kartu sebelum/sesudah memakai rata-rata berbobot durasi; hasil lebih tinggi memerlukan kenaikan
+  ≥4 FPS atau penurunan sampel FPS rendah ≥10 poin tanpa memburuk di metrik satunya, minimal dua sesi tiap sisi.
+
+## Fitur Smart
+
+Lihat [SMART.md](SMART.md) untuk syarat data, penilaian, hasil uji, dan biaya. Analisis riwayat berjalan di
+WebUI saat dibuka. `route_sample()` membaca rute pada awal, saat pembacaan histogram dan akhir sesi. Saat keluar,
+`internet_path()` memverifikasi jaringan aktif. Nomor langganan hanya dipakai sementara untuk memetakan slot.
+
+`bridge.sh` menyimpan catatan pemulihan cas, permintaan pemeliharaan dan verifikasi pekerja di
+`/dev/rs4-xarena-bypass/{charge_recover,rest,heal}`. `journal.sh` menyediakan `rs_worker_pid()` untuk
+diagnostik dan pemulihan. `smart.sh health report` hanya membaca. `manual` dan `auto` memakai lock bersama,
+validasi akhir dan penggantian atomik dalam `/data/adb/rs4-compat-settings/health/`. Hanya `auto` memperbarui
+penanda mingguan dan merotasi 12 ringkasan; `manual` mengganti `manual.txt`.
 
 ## Bypass charging
 
