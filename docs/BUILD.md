@@ -35,8 +35,21 @@ bash widget/build.sh
 ```
 
 Hasilnya `module/widget.apk`. Android hanya menerima pembaruan aplikasi yang ditandatangani kunci yang sama, jadi kuncinya
-dibuat sekali di `~/.config/rs4-xos-compat-pack` dan tidak pernah masuk repo. Dengan kunci buatanmu sendiri modul tetap jalan:
-aplikasi lama dicopot dulu, jadi widgetnya perlu ditambahkan lagi. `widget/stubs` hanya untuk kompilasi.
+dibuat sekali di `~/.config/rs4-xos-compat-pack` dan tidak pernah masuk repo. Jika kuncinya berbeda atau APK lebih lama,
+pembaruan berhenti dan aplikasi lama tetap ada. `widget/stubs` hanya untuk kompilasi.
+
+## RS4 SmartPanel Lite (tambahan Vector opsional)
+
+Dengan perkakas yang sama seperti widget, jalankan `bash panel/build.sh test` di RS4. Tes membaca tanda tangan metode
+dari APK SmartPanel dan plugin Video asli tanpa menginisialisasi kelas vendor. Bridge Vector disimulasikan: tes
+memeriksa batas proses dan UID, perbedaan `ENOENT` dengan jalur yang ada dan `ENOTDIR`, pembatasan log,
+tipe jawaban untuk XArena dan pelepasan filter teks. Simulasi Video mencakup perubahan versi dan ukuran,
+empat kombinasi ketersediaan aplikasi serta pembongkaran, pemuatan ulang dan rollback plugin.
+`out/RS4-SmartPanel.apk` hanya berisi kelas add-on dan metadata. Kelas API Vector di `panel/stubs/` dan
+kelas uji tidak dikemas. Kunci terpisah `panel.key.pem` disimpan di folder kunci yang sama dengan widget.
+Lihat [pemasangan, uji dan penghapusan](XARENA.md#rs4-smartpanel) dan [pemeriksaan fitur](SMARTPANEL.md).
+Sesudah reboot atau selesai main, dari direktori repo jalankan `su -c '/system/bin/sh -s' < panel/check.sh`.
+Ini pemeriksaan sekali jalan, bukan bagian dari layanan boot.
 
 ## Profil panas
 
@@ -51,7 +64,10 @@ bun tools/thermal-profile.js
 
 Lihat [kernel/pageowner](../kernel/pageowner).
 
-## Uji tanpa root dan tanpa mengubah HP
+## Uji dengan data simulasi
+
+Tes shell dan overlay berjalan tanpa root. `ui.js` memakai root untuk membaca perangkat dan menyimulasikan
+perubahan dari WebUI.
 
 ```sh
 bash tests/run.sh
@@ -61,13 +77,15 @@ bash tests/run.sh
 | --- | --- |
 | `settings.sh` | Semua kontrol, kunci panel, resolusi khusus game, dan pemulihan setelah HP mati mendadak |
 | `games.sh` | Unity, Unreal, mesin tak dikenal, dan game Android biasa dikenali dan dibantu dengan cara yang sama |
-| `turbo.sh` | Batas panas, cadangan RAM, batas bawah GPU, voice changer, riwayat match |
-| `bridge.sh` | Bypass charging: menyambung, melepas, mencoba lagi, dan tidak merebut jeda milik XOS |
+| `turbo.sh` | Pengalihan CPU/GPU ketika XOS membatasi, pemulihan stabil, cas sambil main, cadangan RAM, voice changer, riwayat match |
+| `xos.sh` | Rute Performa MLBB dan fallback, kesamaan tabel suhu, syarat boot dan pembacaan konfigurasi XOS. Tanpa mount |
+| `smart.sh` | Pemisahan jalur SIM dan IMS, waktu tidur serta RAM pekerja |
+| `bridge.sh` | Bypass: arus, sakelar, charger, pengaman, kepemilikan XOS, pesan ganda, kegagalan dan hasil SmartPanel |
 | `cpu.sh` | Pergantian governor dan pemulihannya, termasuk saat gagal di tengah |
 | `boot.sh` | Pengaman boot: dua boot gagal mematikan modul, restart biasa tidak |
 | `apps.sh`, `engine.sh`, `tracer.sh` | Penyiapan aplikasi, boot image, dan modul kernel |
 | `card.sh` | Pekerja widget: kapan mengirim, kapan diam, permintaan yang ditolak, letak kartu, pemasangan aplikasi |
-| `journal.sh` | Rotasi bersamaan, pemisahan sumber log, APK yang tidak menjawab, dan hapus log tanpa menghapus setelan |
+| `journal.sh` | Rotasi bersamaan, kunci tertahan, kegagalan tulis, pemisahan sumber, APK tidak menjawab, dan hapus log |
 | `hud.sh` | Pembacaan sensor, ping, sisa waktu, peringatan, dan hitungan usapan |
 | `ui.js` | Seluruh WebUI, tiga putaran. Membaca jawaban asli HP lewat root, semua penulisan disimulasikan |
 
@@ -121,7 +139,7 @@ Hasilnya juga memuat `local.rs4.widget.Gallery show` untuk membuat gambar widget
 Untuk pengembangan di HP yang modulnya sudah aktif:
 
 ```sh
-su -c "sh tools/live-update.sh $PWD/out/RS4-XOS-Compatibility-Pack-v3.4.zip"
+su -c "sh tools/live-update.sh $PWD/out/RS4-XOS-Compatibility-Pack-v3.5.zip"
 ```
 
 Versi lama disimpan, dan dikembalikan sendiri kalau mesin baru tidak mau berjalan. Bagian yang hanya dibaca saat boot

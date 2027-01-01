@@ -1,8 +1,8 @@
 #!/system/bin/sh
 # Sourced by focus.sh and its recovery guard. Two reversible game requests:
 #  1. thermal_core profile, through the vendor's own thermal_intf client.
-#     Only board (skin) limits are relaxed. The 85 C chip limit, charger
-#     cooler, HAL warnings and kernel critical trips stay in place.
+#     Profiles change the minimum TJ target, PCB control and SKIN warnings.
+#     Max TJ target, charger cooler and critical kernel trips stay as shipped.
 #  2. PM QoS wakeup latency. The kernel drops it when this process dies.
 tb_run=/dev/rs4-ml-focus
 tb_dir=/data/vendor/thermal
@@ -26,6 +26,7 @@ tb_groups=/sys/fs/cgroup/apps
 tb_bg=/dev/cpuset/background/cpus
 tb_sets=/dev/cpuset
 tb_power=/sys/class/power_supply
+tb_gate=/sys/devices/platform/charger/tran_aichg_disable_charger
 gf_state=off
 gf_calm=0
 st_id=0
@@ -34,10 +35,15 @@ tb_board=
 tb_ready=0
 tb_hot=1
 tb_fixes=0
+tb_retry=0
+tb_yield=0
 tb_state=idle
 tb_us=
+tb_logged_us=
 tb_latency_failed=0
 tb_health=0
+tb_usf_due=0
+tb_mlbb=/dev/rs4-mlbb-xos
 cl_next=0
 cl_step=done
 vc_until=0
@@ -81,14 +87,26 @@ tb_send() {
 # its own profile when the game resumes; ask again, but do not fight forever.
 thermal_want() {
     local base= mine=
-    [ "$tb_ready" = 1 ] && [ "$tb_state" != external ] || return 1
+    [ "$tb_ready" = 1 ] && [ "$tb_state" != external ] && [ "$tb_yield" = 0 ] || return 1
     tb_current
     if [ -s "$tb_run/thermal" ]; then
         read -r base mine < "$tb_run/thermal"
         [ "$tp" != "$1" ] || [ "$mine" != "$1" ] || return 0
         if [ "$tp" != "$mine" ]; then
             tb_fixes=$((tb_fixes+1))
-            case "$tp" in thermal.conf|thermal_policy_0[0-9].conf) ;; *) tb_fixes=99 ;; esac
+            case "$tp" in
+                thermal.conf|thermal_policy_0[0-9].conf)
+                    # A single reset on resume is normal. A second writer
+                    # immediately restoring a vendor policy gets to keep it.
+                    if [ "$SECONDS" -lt "$tb_retry" ]; then
+                        rm -f "$tb_run/thermal"
+                        tb_yield=1
+                        rs_event I Thermal "Profil vendor kembali dua kali dalam 30 detik. Mengikuti $tp sampai game ditinggalkan."
+                        return 1
+                    fi
+                    tb_retry=$((SECONDS+30)) ;;
+                *) tb_fixes=99 ;;
+            esac
             if [ "$tb_fixes" -gt 20 ]; then
                 rm -f "$tb_run/thermal"
                 tb_state=external
@@ -108,10 +126,10 @@ thermal_want() {
     if ! tb_send "$1"; then
         thermal_restore stay || :
         tb_state=external
-        rs_log W RS4MLFocus "Thermal: profil tidak terkonfirmasi, memakai bawaan"
+        rs_log W RS4MLFocus "Thermal: penerapan $1 tidak terkonfirmasi. Profil terbaca: ${tp:-tidak tersedia}."
         return 1
     fi
-    rs_log I RS4MLFocus "Thermal: $1"
+    rs_log S RS4MLFocus "Thermal: profil $1 terverifikasi"
 }
 
 # "stay" returns to the profile the game had. Leaving uses the system default,
@@ -124,9 +142,10 @@ thermal_restore() {
     case "$target" in thermal.conf|thermal_policy_0[0-9].conf) ;; *) target=$tb_default ;; esac
     tb_current
     # Someone else already changed it: that request is newer than ours.
+    [ -n "$tp" ] || return 1
     if [ "$tp" = "$mine" ] || [ "$tp" = "$tb_open" ] || [ "$tp" = "$tb_lite" ]; then
         tb_send "$target" || return 1
-        rs_log I RS4MLFocus "Thermal: kembali ke $target"
+        rs_log S RS4MLFocus "Thermal: kembali ke $target"
     fi
     rm -f "$tb_run/thermal"
 }
@@ -136,11 +155,15 @@ thermal_restore() {
 # level ends a few degrees lower. Unreadable sensors count as hot.
 heat_check() {
     local old=$tb_hot
-    board=$(<"$tb_board")
-    batt=$(<"$tb_bat")
-    case "$board" in ''|*[!0-9]*) tb_hot=2; board=0; return ;; esac
-    case "$batt" in ''|*[!0-9]*) tb_hot=2; batt=0; return ;; esac
-    if [ "$board" -ge "$3" ] || [ "$batt" -ge "$4" ]; then
+    board=$(<"$tb_board") || board=
+    batt=$(<"$tb_bat") || batt=
+    case "$board" in ''|*[!0-9]*|???????*) board=0 ;; esac
+    case "$batt" in ''|*[!0-9]*|?????*) batt=0 ;; esac
+    if [ "$board" -eq 0 ] || [ "$batt" -eq 0 ]; then
+        [ "$old" = 2 ] || rs_event W Thermal "Sensor papan atau baterai tidak terbaca. Dorongan performa ditunda."
+        tb_hot=2
+        return
+    elif [ "$board" -ge "$3" ] || [ "$batt" -ge "$4" ]; then
         tb_hot=2
     elif [ "$tb_hot" = 2 ] && { [ "$board" -ge $(($3-3000)) ] || [ "$batt" -ge $(($4-20)) ]; }; then
         :
@@ -149,7 +172,7 @@ heat_check() {
     elif [ "$tb_hot" -gt 0 ]; then
         if [ "$board" -ge $(($1-4000)) ] || [ "$batt" -ge $(($2-20)) ]; then tb_hot=1; else tb_hot=0; fi
     fi
-    [ "$tb_hot" = "$old" ] || rs_log I RS4MLFocus "Thermal: papan $board, baterai $batt, tingkat $tb_hot"
+    [ "$tb_hot" = "$old" ] || rs_log I RS4MLFocus "Thermal: papan $((board/1000)) °C, baterai $((batt/10)) °C, tingkat $tb_hot"
 }
 
 latency_set() {
@@ -165,6 +188,11 @@ latency_set() {
     # Not 4 bytes long, or the kernel would parse it as a binary integer.
     if printf '0x%08x\n' "$1" >&4; then
         tb_us=$1
+        # Rendering can pause repeatedly. Log one acceptance per new target.
+        if [ "$tb_logged_us" != "$1" ]; then
+            tb_logged_us=$1
+            rs_event S Sentuhan "Permintaan waktu bangun CPU $1 µs diterima kernel (PM QoS)."
+        fi
     else
         exec 4>&-
         tb_us= tb_latency_failed=1
@@ -179,24 +207,35 @@ latency_release() {
 
 turbo_begin() {
     tb_state=active
+    tb_logged_us=
     tb_latency_failed=0
-    tb_fixes=0
+    tb_fixes=0 tb_retry=0 tb_yield=0
     tb_hot=0
     tb_health=0
     st_from=$SECONDS st_next=0
-    gf_calm=0 sampled=0 s_fps=0 s_goal=0
+    gf_calm=0 sampled=0 s_fps=0 s_goal=0 s_ceiling=0 s_charging=0
+    tb_xos=- tb_xos_due=0 tb_clear=-1 tb_good=0 tb_follow=0
+    # A mapping being visible at boot is not evidence of the scene selected
+    # in a match. Sample once after entering MLBB, sharing the edge rate limit.
+    tb_probe=0
+    if [ "$title" = com.mobile.legends ] && [ -s "$tb_mlbb" ] && [ "$(<"$tb_mlbb")" = mounted ]; then
+        tb_probe=$((SECONDS+5))
+    fi
     # The first half minute is loading: start counting frames after that.
     fr_next=$((SECONDS+30))
     ld_total=0 ld_idle=0 ld_row=0 ld_up=0
     ld_panel=$(pidof com.transsion.smartpanel)
     case "$ld_panel" in *[!0-9]*) ld_panel= ;; esac
     # Another resolution needs a fresh start of the game: that is a new session.
-    game_scale "$title"
+    game_scale "$title" || scale=0
+    st_profile=${gameMode:-unknown}
     if [ "$st_name" = "$title" ] && [ "$st_scale" = "$scale" ] && [ $((SECONDS-st_paused)) -le 180 ]; then return 0; fi
     st_scale=$scale
     st_level=$(<"$tb_power/battery/capacity")
     st_ma=0 st_drains=0 st_plugged=0
     st_dur=0 st_ticks=0 st_limited=0 st_board=0 st_batt=0 st_hot=0
+    st_xos=0 st_unknown=0 st_drops=0 st_peak=0 st_prev=0
+    tb_boost=ready tb_charge_after=0
     st_fps=0 st_target=0 st_count=0 st_low=0
     w_heat=0 w_gpu=0 w_panel=0 w_cpu=0 w_other=0
     st_id=$(date +%s)
@@ -265,40 +304,153 @@ clean_apps() {
     return 0
 }
 
-# Called once per second while the game renders. $1: relaxed (Performance,
-# no board limit) or lite (Balanced). The first steps back are emergency
-# points above anything measured in play so far (54 C board, 45 C battery).
+# Capture just the decision fields at an edge, not a continuous system log.
+# Never store the name of another foreground app.
+usf_snapshot() {
+    local info
+    tb_usf_due=$((SECONDS+15))
+    info=$({
+        timeout 1 cmd display get-active-mode 0 </dev/null 2>/dev/null
+        dumpsys -t 1 activity service com.transsion.usf/.UsfMainService -thermal thermal_engine state </dev/null 2>/dev/null
+    } | awk -v game="$title" '
+            BEGIN {hz=level=cpu=mode=multi=scene=fg="?"}
+            /Refresh Rate:/ && $(NF-1)~/^[0-9]+([,.][0-9]+)?$/ && $NF=="Hz" {hz=$(NF-1)}
+            /Foreground package:/ && $NF ~ /^[a-zA-Z0-9_.:]+$/ && $NF!="null" {
+                fg=($NF==game ? "game" : index($NF,game ":")==1 ? "proses game" : "lain")
+            }
+            /Current Scene:/ && $NF~/^(defaultScene|scene_[a-zA-Z0-9_]+)$/ {scene=$NF}
+            /Last temperature level:/ && $NF~/^[0-9]+$/ {level=$NF}
+            /Last CPU level:/ && $NF~/^[0-9]+$/ {cpu=$NF}
+            /Last refresh rate:/ && $NF~/^[01]$/ {flag=$NF}
+            /Current game function mode:/ && $NF~/^[0-3]$/ {mode=$NF}
+            /Is multi-window:/ && $NF~/^(true|false)$/ {multi=$NF}
+            END {
+                printf "Layar %s Hz · TranUSF: ",hz
+                if (flag!="") printf "%s · depan=%s · level=%s · CPU=%s · refreshRate=%s · mode=%s · multi=%s",scene,fg,level,cpu,flag,mode,multi
+                else printf "keputusan tidak terbaca"
+            }')
+    rs_event I Thermal "${info:-Layar dan TranUSF tidak terbaca} · XOS=$tb_xos."
+}
+
+# The global setting is a request, not a measurement of the panel. Reuse
+# focus.sh's inotify wakeups, with a fallback and a fresh check on FPS drops.
+xos_limit() { timeout 1 cmd settings --user 0 get global tran_high_temperature_limit_refresh_rate </dev/null; }
+sync_limits() {
+    local old=$tb_boost last=$tb_xos checked=0 on_target=0
+    tb_capture=0
+    if [ "$SECONDS" -ge "$tb_xos_due" ] || [ "$s_drop" != 0 ] ||
+        { [ "$tb_clear" -ge 0 ] && [ $((SECONDS-tb_clear)) -ge 5 ]; }; then
+        tb_xos=$(xos_limit) || tb_xos='?'
+        checked=1
+        tb_xos_due=$((SECONDS+5))
+        case "$tb_xos" in
+            0) tb_xos_due=$((SECONDS+20)) tb_follow=0 ;;
+            1) if [ "$last" != 1 ]; then tb_capture=1 tb_follow=1; fi ;;
+            *) tb_xos='?'
+               [ "$last" = '?' ] || rs_event W Thermal "Batas layar XOS tidak terbaca. Dorongan ditunda, cek ulang dalam 5 detik." ;;
+        esac
+    fi
+    case "$tb_xos" in
+        1) st_xos=$((st_xos+1)) ;;
+        '?') st_unknown=$((st_unknown+1)) ;;
+    esac
+    if [ "$s_drop" != 0 ]; then
+        tb_capture=1
+        rs_event I Thermal "Target FPSGO $s_drop → $s_goal, aktual $s_fps, dfps_ceiling=$s_ceiling · XOS=$tb_xos · papan $((board/1000)),$((board/100%10)) °C."
+    elif [ "$tb_follow" = 1 ] && [ "$tb_xos" = 1 ] && [ "$tb_capture" = 0 ] && [ "$SECONDS" -ge "$tb_usf_due" ]; then
+        # Focus can return without another RESUME callback. Check once
+        # more if the same limit is still present after the transition.
+        tb_capture=1 tb_follow=0
+    fi
+
+    # Cut our own requests immediately. A missing reading cannot clear a
+    # known limit. Five clear seconds and a fresh 0 allow boosts again.
+    if [ "$tb_xos" != 0 ] || [ "$tb_limited" = 1 ]; then
+        tb_clear=-1 tb_boost=hold
+    elif [ "$tb_boost" = hold ]; then
+        if [ "$tb_clear" -lt 0 ]; then tb_clear=$SECONDS
+        elif [ "$checked" = 1 ] && [ $((SECONDS-tb_clear)) -ge 5 ]; then tb_clear=-1 tb_boost=adapt; fi
+    elif [ "$s_drop" != 0 ] && [ "$s_ceiling" -gt 0 ] && [ "$s_ceiling" -le 60 ]; then
+        # A lower FPS target and ceiling can also be a menu, not heat.
+        tb_boost=adapt
+    fi
+    if [ "$s_goal" -gt 0 ] && [ $((s_fps*100)) -ge $((s_goal*97)) ]; then on_target=1; fi
+    if [ "$sampled" = 1 ]; then
+        if [ "$1" = relaxed ] && [ "$tb_boost" = ready ] && [ "$s_charging" = 1 ] &&
+            [ "$tb_hot" = 0 ] && [ "$SECONDS" -ge "$tb_charge_after" ] && [ "$on_target" = 1 ]; then
+            tb_good=$((tb_good+1))
+            if [ "$tb_good" -ge 3 ]; then tb_boost=charge; fi
+        else tb_good=0; fi
+    fi
+    # No artificial FPS ceiling: while on target let the daily governor
+    # scale up by itself. Re-enable help on the first shortfall.
+    case "$tb_boost" in
+        charge|adapt)
+            if [ "$on_target" = 0 ] ||
+                { [ "$tb_boost" = charge ] && [ "$s_charging" != 1 ]; }; then
+                tb_boost=ready tb_charge_after=$((SECONDS+30))
+            fi ;;
+    esac
+    if [ "$tb_boost" != "$old" ]; then
+        case "$tb_boost" in
+            hold) rs_event I Thermal "Dorongan ditunda · XOS=$tb_xos · kernel=$tb_limited · papan $((board/1000)),$((board/100%10)) °C · baterai $((batt/10)),$((batt%10)) °C." ;;
+            charge) rs_event I Thermal "Sedang dicas, FPS dekat target. RS4 menunda dorongan CPU/GPU." ;;
+            *) [ "$old" != hold ] || rs_event I Thermal "Batas XOS dan kernel reda. Dorongan tersedia sesuai kebutuhan game." ;;
+        esac
+    fi
+    return 0
+}
+
+# Called once per second while the game renders. Never switch XArena modes
+# or oscillate between thermal profiles in response to the display flag.
 turbo_update() {
     if [ "$1" = relaxed ]; then heat_check 58000 480 61000 500; else heat_check 55000 460 58000 480; fi
-    if [ "$SECONDS" -ge "$tb_health" ]; then
+    sampled=0
+    session_tick "$1"
+    # A Binder read may have overlapped a focus change.
+    foreground "$active" || { restore; return 0; }
+    if [ "$1" = relaxed ] && [ "$tb_state" = active ] && [ "$tb_hot" = 0 ] && [ "$tb_boost" = ready ]; then
+        cpu_update || :
+        [ -n "$active" ] || return 0
+    elif [ "$cpu_state" = max ]; then
+        cpu_restore
+    fi
+    if [ "$tb_state" = active ] && [ "$cpu_state" = system ]; then
+        tb_state=external
+        turbo_stop stay || :
+        tb_health=$((SECONDS+15))
+    elif [ "$SECONDS" -ge "$tb_health" ]; then
         tb_health=$((SECONDS+30))
         tb_choice=open
         if [ -s "$tb_pref" ]; then read -r tb_choice < "$tb_pref"; fi
         # In the performance state cpu_update has just made the same check.
-        if [ "$cpu_state" != max ] && ! protections_active; then
-            thermal_restore stay
-            latency_release
+        if [ "$tb_state" = external ]; then
+            turbo_stop stay || :
+        elif [ "$cpu_state" != max ] && ! protections_active; then
             tb_state=external
+            turbo_stop stay || :
             rs_log W RS4MLFocus "Turbo dilepas: proteksi bawaan tidak terverifikasi"
         fi
     fi
-    sampled=0
-    session_tick
     if [ "$SECONDS" -ge "$fr_next" ]; then
         if [ -e "$tb_run/frametime" ]; then frames_read; else frames_start; fr_next=$((SECONDS+30)); fi
     fi
-    clean_apps
     [ "$tb_state" = active ] || return 0
+    clean_apps
     latency_set "$2"
     if [ "$sampled" = 1 ]; then memory_reserve on; fi
     if [ "$1" = relaxed ]; then background_cores on; else background_cores off; fi
-    if [ "$1" = relaxed ] && [ "$tb_hot" = 0 ] && [ "$tb_choice" = open ]; then
+    if [ "$1" = relaxed ] && [ "$tb_hot" = 0 ] && [ "$tb_boost" = ready ] && [ "$tb_choice" = open ]; then
         [ "$sampled" = 0 ] || gpu_floor on
     else
         gpu_floor off
     fi
     if [ "$tb_choice" = stock ]; then
         thermal_restore stay || :
+    elif [ "$tb_boost" = hold ]; then
+        # Leave the current profile alone, including a PowerHAL takeover.
+        # If our own sensors ask to step back, return control to the vendor.
+        [ "$tb_hot" = 0 ] || thermal_restore stay || :
     elif [ "$tb_hot" = 2 ]; then
         thermal_want "$tb_vendor" || :
     elif [ "$1" = relaxed ] && [ "$tb_hot" = 0 ]; then
@@ -308,15 +460,24 @@ turbo_update() {
     else
         thermal_want "$tb_vendor" || :
     fi
+    if [ "$tb_state" = external ]; then
+        turbo_stop stay || :
+        if [ "$cpu_state" = max ]; then cpu_restore; fi
+    fi
+    if [ "$tb_probe" -gt 0 ] && [ "$SECONDS" -ge "$tb_probe" ]; then tb_capture=1; fi
+    if [ "$tb_capture" = 1 ] && [ "$SECONDS" -ge "$tb_usf_due" ] && foreground "$active"; then
+        tb_probe=0
+        usf_snapshot
+    fi
     return 0
 }
 
 turbo_stop() {
     latency_release
-    gpu_floor off
-    memory_reserve off
-    background_cores off
-    panel_cores off
+    gpu_floor off || :
+    memory_reserve off || :
+    background_cores off || :
+    panel_cores off || :
     [ "${1:-}" = stay ] || voice_restore
     thermal_restore "${1:-}"
 }
@@ -462,7 +623,8 @@ memory_reserve() {
     [ -s "$tb_run/vm" ] || return 0
     read -r old < "$tb_run/vm"
     case "$old" in ''|*[!0-9]*) old=10 ;; esac
-    [ "$now" != 200 ] || echo "$old" > "$tb_vm"
+    case "$now" in ''|*[!0-9]*) return 1 ;; esac
+    if [ "$now" = 200 ]; then echo "$old" > "$tb_vm" && [ "$(<"$tb_vm")" = "$old" ] || return 1; fi
     rm -f "$tb_run/vm"
 }
 # Apps in the background may use four small cores. In Performance mode two are
@@ -482,7 +644,8 @@ background_cores() {
     [ -s "$tb_run/bg" ] || return 0
     read -r old < "$tb_run/bg"
     case "$old" in 0-[2-7]) ;; *) old=0-3 ;; esac
-    [ "$now" != 0-1 ] || echo "$old" > "$tb_bg"
+    [ -n "$now" ] || return 1
+    if [ "$now" = 0-1 ]; then echo "$old" > "$tb_bg" && [ "$(<"$tb_bg")" = "$old" ] || return 1; fi
     rm -f "$tb_run/bg"
 }
 # XArena's panel counts as a background app until it is on screen, so it would
@@ -505,10 +668,14 @@ panel_cores() {
     fi
     [ -s "$tb_run/panel" ] || return 0
     read -r pid < "$tb_run/panel"
-    rm -f "$tb_run/panel"
     # Open right now, or already sorted by Android: nothing to undo.
-    is_panel "$pid" && read -r adj < "$tb_proc/$pid/oom_score_adj" && [ "$adj" -ge 500 ] &&
-        [ "$(<"$tb_proc/$pid/cpuset")" = /foreground ] && echo "$pid" > "$tb_sets/background/cgroup.procs"
+    if is_panel "$pid"; then
+        read -r adj < "$tb_proc/$pid/oom_score_adj" || return 1
+        if [ "$adj" -ge 500 ] && [ "$(<"$tb_proc/$pid/cpuset")" = /foreground ]; then
+            echo "$pid" > "$tb_sets/background/cgroup.procs" || return 1
+        fi
+    fi
+    rm -f "$tb_run/panel"
     return 0
 }
 # What the phone was doing during the last reading, from kernel counters: time
@@ -578,7 +745,8 @@ gpu_floor() {
     now=$(<"$node") || return 0
     if [ "$1" != on ]; then
         [ "$gf_state" = on ] || [ -e "$tb_run/gpu" ] || return 0
-        [ "$now" != 11 ] || echo 37 > "$node"
+        case "$now" in ''|*[!0-9]*) return 1 ;; esac
+        if [ "$now" = 11 ]; then echo 37 > "$node" && [ "$(<"$node")" = 37 ] || return 1; fi
         rm -f "$tb_run/gpu"
         gf_state=off
         return 0
@@ -598,21 +766,46 @@ gpu_floor() {
     if [ "$gf_state" = on ] && [ "$(<"$node")" != 11 ]; then gf_state=off; rm -f "$tb_run/gpu"; fi
     return 0
 }
+# FPSGO puts dfps_ceiling after the thread table. Read both from the
+# same snapshot, and never borrow a frame rate from another surface.
+frame_sample() {
+    local tid buf surface now goal rest ceiling
+    s_fps=0 s_goal=0 s_ceiling=0
+    while read -r tid buf surface now goal rest; do
+        case "$tid" in
+            dfps_ceiling:*)
+                ceiling=${tid#*:}
+                case "${ceiling:-$buf}" in ''|*[!0-9]*|????*) ;; *) s_ceiling=${ceiling:-$buf} ;; esac
+                continue ;;
+        esac
+        [ "$tid" = "$current_render" ] && [ "$s_goal" = 0 ] || continue
+        case "$now" in ''|*[!0-9]*|????*) continue ;; esac
+        case "$goal" in ''|*[!0-9]*|????*) continue ;; esac
+        [ "$now" -gt 0 ] && [ "$goal" -gt 0 ] || continue
+        s_fps=$now s_goal=$goal
+    done < "$tb_frames" || :
+    [ "$s_goal" -gt 0 ] || return 0
+    if [ "$st_prev" -ge 90 ] && [ "$s_goal" -le 60 ]; then
+        s_drop=$st_prev st_drops=$((st_drops+1))
+    fi
+    st_prev=$s_goal
+    [ "$s_goal" -le "$st_peak" ] || st_peak=$s_goal
+}
 session_tick() {
-    local tid buf surface now goal rest why amps limited=0
+    local rest why amps
+    s_drop=0 tb_limited=0
     st_ticks=$((st_ticks+1))
     [ "$board" -le "$st_board" ] || st_board=$board
     [ "$batt" -le "$st_batt" ] || st_batt=$batt
     [ "$tb_hot" = 0 ] || st_hot=$((st_hot+1))
     if [ "$(<"$tb_kernel/is_cpu_limit")" = 1 ] || [ "$(<"$tb_kernel/is_gpu_limit")" = 1 ]; then
         st_limited=$((st_limited+1))
-        limited=1
+        tb_limited=1
     fi
-    [ "$SECONDS" -ge "$st_next" ] || return 0
+    if [ "$SECONDS" -lt "$st_next" ]; then sync_limits "$1"; return; fi
     st_next=$((SECONDS+5))
     sampled=1
-    s_fps=0
-    s_goal=0
+    frame_sample
     load_sample
     g_busy=0
     g_khz=0
@@ -622,30 +815,29 @@ session_tick() {
     st_samples=$((st_samples+1))
     # Microampere at the battery, negative while it is being used up.
     amps=$(<"$tb_power/battery/current_now")
-    if [ "$(<"$tb_power/charger/online")" = 1 ]; then st_plugged=$((st_plugged+1))
+    s_charging=0
+    if [ "$(<"$tb_power/charger/online")" = 1 ]; then
+        st_plugged=$((st_plugged+1))
+        case "$amps" in ''|*[!0-9]*|??????????*) ;; *)
+            if [ "$amps" -gt 100000 ] && [ "$(<"$tb_gate")" = 0 ]; then s_charging=1; fi ;;
+        esac
     else case "$amps" in -[1-9]*) st_ma=$((st_ma-amps/1000)); st_drains=$((st_drains+1)) ;; esac; fi
+    sync_limits "$1"
     if [ "${g_busy:-0}" -ge 90 ]; then st_full=$((st_full+1)); st_mhz=$((st_mhz+${g_khz:-0}/1000)); fi
-    while read -r tid buf surface now goal rest; do
-        [ "$tid" = "$current_render" ] || continue
-        case "$now$goal" in ''|*[!0-9]*) break ;; esac
-        [ "$now" -gt 0 ] && [ "$goal" -gt 0 ] || break
-        s_fps=$now
-        s_goal=$goal
-        st_fps=$((st_fps+now))
-        st_target=$((st_target+goal))
-        st_count=$((st_count+1))
-        why=-
-        if [ $((now*10)) -lt $((goal*9)) ]; then
-            st_low=$((st_low+1))
-            if [ "$limited" = 1 ]; then why=h; w_heat=$((w_heat+1))
-            elif [ "${g_busy:-0}" -ge 90 ]; then why=g; w_gpu=$((w_gpu+1))
-            elif [ "$p_load" -ge 50 ]; then why=p; w_panel=$((w_panel+1))
-            elif [ "$c_load" -ge 85 ]; then why=c; w_cpu=$((w_cpu+1))
-            else why=o; w_other=$((w_other+1)); fi
-        fi
-        echo "$((st_dur+SECONDS-st_from)) $now $goal $((board/1000)) $((batt/10)) ${g_busy:-0} $c_load $p_load $why $((${g_khz:-0}/1000))" >> "$tb_run/trace"
-        break
-    done < "$tb_frames"
+    [ "$s_goal" -gt 0 ] || return 0
+    st_fps=$((st_fps+s_fps))
+    st_target=$((st_target+s_goal))
+    st_count=$((st_count+1))
+    why=-
+    if [ $((s_fps*10)) -lt $((s_goal*9)) ]; then
+        st_low=$((st_low+1))
+        if [ "$tb_limited" = 1 ]; then why=h; w_heat=$((w_heat+1))
+        elif [ "${g_busy:-0}" -ge 90 ]; then why=g; w_gpu=$((w_gpu+1))
+        elif [ "$p_load" -ge 50 ]; then why=p; w_panel=$((w_panel+1))
+        elif [ "$c_load" -ge 85 ]; then why=c; w_cpu=$((w_cpu+1))
+        else why=o; w_other=$((w_other+1)); fi
+    fi
+    echo "$((st_dur+SECONDS-st_from)) $s_fps $s_goal $((board/1000)) $((batt/10)) ${g_busy:-0} $c_load $p_load $why $((${g_khz:-0}/1000)) $s_ceiling $tb_xos $tb_limited $tb_boost" >> "$tb_run/trace"
 }
 # The conditions of a session, so that two of them can be compared: resolution,
 # network, battery level at both ends, share of the time on the charger, average
@@ -657,7 +849,7 @@ session_facts() {
     if [ -s "$tb_clean" ]; then read -r clean < "$tb_clean"; fi
     if [ -s "$tb_run/ping" ]; then read -r p_mid p_high p_count rest < "$tb_run/ping"; fi
     net_now
-    echo "D|$st_scale|$net|${st_level:-0}|${level:-0}|$((100*st_plugged/(st_samples>0?st_samples:1)))|$((st_drains>0?st_ma/st_drains:0))|$heat|$clean|$p_mid|$p_high|$p_count"
+    echo "D|$st_scale|$net|${st_level:-0}|${level:-0}|$((100*st_plugged/(st_samples>0?st_samples:1)))|$((st_drains>0?st_ma/st_drains:0))|$heat|$clean|$p_mid|$p_high|$p_count|$st_profile"
 }
 # Written once when leaving the game: at most 60 points, thirty sessions kept.
 history_save() {
@@ -685,6 +877,7 @@ history_save() {
         frames_spans
         context_sum
         session_facts
+        echo "T|$st_ticks|$st_limited|$st_xos|$st_unknown|$st_drops|$st_peak"
     } > "$file.new" && mv -f "$file.new" "$file" || { rm -f "$file.new"; return 0; }
     # Names are epoch seconds, so the shell already lists them oldest first.
     set -- "$tb_hist"/[0-9]*
@@ -711,7 +904,7 @@ session_pause() {
     if [ "$st_count" -gt 0 ]; then
         text="$text • FPS rata-rata $((st_fps/st_count)), target rata-rata $((st_target/st_count)) • turun $((100*st_low/st_count))%"
     fi
-    text="$text • papan maks. $((st_board/1000)) °C • baterai maks. $((st_batt/10)) °C • dibatasi panas $((100*st_limited/st_ticks))%"
+    text="$text • papan maks. $((st_board/1000)) °C • baterai maks. $((st_batt/10)) °C • batas kernel $st_limited/$st_ticks • XOS $st_xos/$((st_ticks-st_unknown))"
     echo "$text" > "$tb_run/last_session"
     history_save
     rs_log I RS4MLFocus "$text"

@@ -9,7 +9,8 @@ zip=${1:?ZIP}
 B=/data/adb/rs4-compat-v1 L=/data/adb/modules/rs4_compat_pack ML=/dev/rs4-ml-focus BP=/dev/rs4-xarena-bypass WG=/dev/rs4-widget
 fail() { echo "BATAL: $*"; exit 1; }
 [ "$(id -u)" = 0 ] && [ -s "$zip" ] || fail "perlu root dan ZIP"
-[ ! -s $ML/game ] || fail "game sedang berjalan"
+idle() { [ ! -s $ML/game ] && [ "$(cmd settings --user 0 get global transsion_game_mode </dev/null)" = 0 ]; }
+idle || fail "game atau XArena belum siaga"
 [ "$(cat /sys/devices/platform/charger/tran_aichg_disable_charger)" = 0 ] || fail "ada jeda pengisian"
 [ ! -e /data/adb/modules_update/rs4_compat_pack ] && [ -d $L ] && [ ! -e $L/remove ] && [ ! -e $L/disable ] || fail "ada perubahan modul tertunda"
 old=$(sed -n 's/^version=v//p' $L/module.prop)
@@ -26,7 +27,7 @@ stop() { worker $BP bridge.sh && kill -TERM "$pid"; worker $ML focus.sh && kill 
 start() { setsid /system/bin/sh $L/service.sh games-only </dev/null >/dev/null 2>&1 & n=0; until worker $BP bridge.sh && worker $ML focus.sh; do n=$((n+1)); [ $n -lt 75 ] || return 1; sleep 0.2; done; }
 back() { echo "Mengembalikan v$old"; stop; [ ! -d $B/prev ] || { rm -rf $L; mv $B/prev $L; }; start && echo "v$old berjalan lagi"; exit 1; }
 # ZIP and ROM checks can take a while. Recheck before the handoff.
-[ ! -s $ML/game ] && [ "$(cat /sys/devices/platform/charger/tran_aichg_disable_charger)" = 0 ] || fail "game atau bypass baru aktif"
+idle && [ "$(cat /sys/devices/platform/charger/tran_aichg_disable_charger)" = 0 ] || fail "game atau bypass baru aktif"
 rm -rf $B/prev
 stop || back
 mv $L $B/prev && mv $B/next $L || back

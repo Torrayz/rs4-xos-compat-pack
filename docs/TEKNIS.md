@@ -14,6 +14,7 @@ Untuk yang ingin tahu cara kerjanya, atau ingin memindahkan bagian tertentu ke H
 | --- | --- |
 | `focus.sh` | Mesin gaming: mengenali game, mengikuti mode XArena, mengembalikan semuanya |
 | `cpu.sh`, `turbo.sh`, `play.sh` | Bagian yang dipakai mesin gaming: governor, panas dan riwayat, hal lain yang datang dan pergi bersama game |
+| `xos-game.sh` | Pemetaan MLBB ke profil Performa bawaan XOS saat boot, pemeriksaan aturan TranUSF sesuai permintaan |
 | `bridge.sh` | Bypass charging |
 | `hud.dex` | Overlay. Sumbernya di `hud/src` |
 | `widget.sh`, `widget.apk` | Widget beranda: pekerjanya, dan aplikasi yang menggambar. Sumber aplikasinya di `widget/` |
@@ -55,11 +56,11 @@ Kalau permukaan gambarnya berganti, misalnya setelah video, sesi tetap berlanjut
 
 `transsion_game_function_mode` dibaca saat game tampil, saat setelan berubah, dan tiap 20 detik.
 
-| Mode | CPU | Batas panas papan | Latensi bangun CPU | Lainnya |
+| Mode | CPU | Profil MediaTek | Latensi bangun CPU | Lainnya |
 | --- | --- | --- | --- | --- |
 | Hemat Daya | Governor harian | Bawaan | Bawaan | |
 | Seimbang | Governor harian | `rs4_lite` | maks. 1050 µs | |
-| Performa | `performance` | `rs4_game` | maks. 150 µs | Aplikasi latar dibatasi ke inti 0–1 |
+| Performa | `performance` saat dibutuhkan | `rs4_game` | maks. 150 µs | Aplikasi latar dibatasi ke inti 0–1 |
 
 - Game yang tidak ada di XArena memakai mode terakhir. Game yang ada di XArena mengikuti XArena sepenuhnya, juga saat
   XArena dimatikan.
@@ -94,10 +95,73 @@ Ini bukan pengukuran jeda sentuh. Sakelar report rate generik tidak diteruskan k
 `rs4_game.conf` dan `rs4_lite.conf` dibuat dari profil game vendor lewat `tools/thermal-profile.js`, dan dipasang lewat klien
 vendor `thermal_intf`.
 
-- Yang dilonggarkan hanya batas **papan**. Batas chip 85 °C, pembatas pengisian, peringatan HAL, dan trip kritis kernel tetap.
+- Dibandingkan `thermal_policy_08.conf`, berubah `min_target_tj`, `trip_tpcb`, `target_tpcb` dan ambang SKIN
+  pada `thermalhal-threshold`. Target maksimum chip 85 °C, tabel pengisian dan trip kritis kernel tetap.
+  Ini nilai konfigurasi, bukan hasil pengukuran chip atau jaminan seluruh permintaan diterapkan.
+
+| Profil | Target chip min–maks °C | Intervensi → target papan °C | SKIN berat/kritis/darurat/mati °C |
+| --- | --- | --- | --- |
+| Vendor 08 | 60–85 | 48 → 51 | 52/56/58/80 |
+| Lite | 70–85 | 50 → 54 | 54/56/58/80 |
+| Performa | 85–85 | 58 → 62 | 58/60/64/80 |
+
 - Performa mundur ke lite di papan 58 °C atau baterai 48 °C, dan ke batas vendor di 61 °C atau 50 °C. Seimbang mundur di
   55 °C atau 46 °C. Sensor yang tidak terbaca dianggap panas.
 - Tanpa proteksi bawaan yang bisa diverifikasi, pelonggaran tidak dipakai sama sekali.
+- `focus.sh` memakai `inotifyd` yang sudah ada. Saat merender di Seimbang/Performa, `turbo.sh` membaca global
+  `tran_high_temperature_limit_refresh_rate` saat mulai/lanjut, perubahan setelan global atau target tinggi turun
+  ke ≤60, dan sebagai cadangan tiap 20 detik (5 detik saat pembatas aktif atau tidak terbaca).
+- `sync_limits()` menahan permintaan `performance` dan batas bawah GPU jika XOS meminta pembatasan layar,
+  nilai XOS tak terbaca, atau `is_cpu_limit`/`is_gpu_limit` aktif. Pengaman suhu lokal juga melepas keduanya.
+  Selama penahanan eksternal, RS4 tidak meminta ulang profil longgar; jika pengaman lokal ikut aktif, profil
+  dikembalikan ke vendor. Pergantian sinyal layar sendiri tidak menulis profil. Jika PowerHAL mengambil alih
+  dengan profil vendor dua kali dalam 30 detik, kontrol profil dilepas sampai game ditinggalkan.
+- `hold` berakhir setelah minimal 5 detik tanpa sinyal batas, dengan pembacaan XOS 0 yang baru. Dalam `adapt`,
+  governor harian dipertahankan selama game masih mencapai ≥97% target. Penurunan target ≥90 → ≤60 bersamaan
+  dengan `dfps_ceiling` ≤60 bisa memicu `adapt` tanpa dianggap panas. FPSGO dibaca per thread setiap 5 detik.
+  Bantuan tersedia lagi pada sampel pertama yang kurang. Tidak ada penulisan target FPS atau refresh rate.
+- Saat charger online, gate 0 dan arus baterai >100 mA, tiga sampel dekat target di Performa memberi kesempatan
+  governor harian bekerja (`charge`). Setelah keluar dari penghematan ini, tunggu minimal 30 detik sebelum
+  menghitung tiga sampel lagi. Bypass, batas arus dan ambang panas pengisian tidak ditulis oleh jalur ini.
+- Ketika sinyal XOS mulai aktif atau target tinggi jatuh, `cmd display get-active-mode 0` dan status thermal
+  `com.transsion.usf/.UsfMainService` dibaca sesaat, paling sering sekali per 15 detik. Ada satu cek susulan bila
+  batas XOS bertahan. Nama aplikasi lain tidak dicatat. Ini sampel keadaan setelah kejadian, bukan bukti urutan
+  sebab-akibat. Tidak ada pembaca logcat, pengamat baru atau pengambilan data tambahan ketika game siaga.
+
+### Profil XOS untuk MLBB
+
+Pada ROM port ini, `TranThermalEngine.findMatchingConfig()` mencari kecocokan paket di `scene_list`
+sebelum `getGameModeTempConfig()`. `com.mobile.legends` langsung cocok dengan `scene_game`, sehingga
+memilih Performa di XArena saja belum memilih `scene_game_performance_mode` di TranUSF.
+
+`action.sh mlbb on|off` menyimpan pilihan terpisah dari profil MediaTek. Bawaannya mati. Saat diaktifkan,
+`post-fs-data.sh` memanggil `xos-game.sh` sebelum Android memulai TranUSF. Pilihan dibaca dengan `read`
+karena BusyBox ash KernelSU mengembalikan teks kosong untuk `$(<file)`. Jika pemetaan gagal, penanda
+`skipped` ditulis sebelum `/system/bin/sh` mencatat peringatan lewat fungsi jurnal mksh. Untuk satu paket tersebut, entri
+langsung diganti dua rute `package_list`: `performance_mode` (mode fungsi 2) ke `scene_game_performance_mode`,
+`common` ke `scene_game`. `fps="common"` berlaku untuk semua target. Pemilihan berdasarkan mode fungsi yang
+dibaca TranUSF, yang bisa tertinggal dari tampilan XArena. Pindah aplikasi dan layar mati tetap ditangani XOS.
+
+| Aturan ROM | Permintaan batas CPU pertama | Permintaan batas layar pertama |
+| --- | --- | --- |
+| `scene_game` | Level 20 di papan 46 °C, lalu 21/22 di 50/52 °C | 52 °C |
+| `scene_game_performance_mode` | Level 9 di papan 54 °C | 54 °C |
+
+Angka level CPU adalah kode, bukan persen. Profil Performa menunda intervensi tetapi pada 54 °C tabel
+meminta 60% pada dua klaster. Tabel suhu, CPU, pengisian dan aturan aplikasi lain tidak ditulis ulang.
+Ini perilaku konfigurasi ROM, bukan hasil pertandingan. Ada jalur pembatas lain, termasuk kernel dan HAL.
+
+Sumber `/tr_product/etc/vconfig/thermal/tran_thermal.xml` dan `Usf.apk` harus cocok dengan SHA-256 yang
+diuji. Hasil juga diverifikasi sebelum dan sesudah bind satu berkas dari tmpfs hanya-baca (sekitar 68 KiB
+isi, kapasitas 128 KiB). Lewati jika boot sebelumnya gagal, berkas sudah dilapisi, atau konfigurasi berbeda.
+Perubahan hilang saat restart dan hanya dibuat kembali jika pilihan masih aktif. Tidak ada penulisan ke
+partisi ROM, pemuatan ulang paksa, atau proses pemantau tambahan.
+
+Bedakan pilihan **tersimpan**, berkas **disiapkan**, aturan **dimuat** dan profil **terpilih saat main**.
+`Mesin gaming` membaca `thermal_engine config` saat diminta, memeriksa kedua rute dan ambang layar.
+Saat pemetaan disiapkan, `turbo.sh` memakai satu sampel `thermal_engine state` saat masuk MLBB di
+Seimbang/Performa, berbagi jeda 15 detik dengan pencatatan saat batas berubah. Catatan berisi nama
+aturan dan kecocokan game, bukan nama aplikasi lain.
 
 ## Overlay
 
@@ -155,8 +219,10 @@ Chip sentuh FocalTech FT8057S punya register `0x8C` yang memilih sepasang sisi t
 ## Resolusi game
 
 `cmd game set --downscale` adalah intervensi per paket milik Android. Layar tidak diubah: `wm size` tetap 720x1612. Untuk paket
-yang tidak berkategori game Android menjawab `is not of game type`. `control.sh` memeriksa hal yang sama lebih dulu. Paket yang
-pernah diubah dicatat di `scaled`, supaya `uninstall.sh` bisa mengembalikannya.
+yang tidak berkategori game Android menjawab `is not of game type`. `control.sh` memeriksa hal yang sama lebih dulu.
+`list-modes` memilih profil yang dicari di `list-configs`. Standar tidak memakai skala dari mode 4 (Khusus).
+Angka 0 dalam catatan berarti tidak terbaca. Setelah perubahan terkonfirmasi, `scaled` dan `scale.<paket>` menyimpan
+profil dan skala sebelumnya. Saat mencopot modul, hanya pulihkan jika profil dan skala masih cocok dengan milik RS4.
 
 ## Riwayat dan saran match
 
@@ -168,7 +234,12 @@ Satu berkas per sesi, 30 sesi terakhir. Kembali ke game yang sama dalam 3 menit 
 | `P` | Maksimal 60 titik grafik: rata-rata, terendah, suhu papan |
 | `H` | Rentang waktu yang berisi frame 50 ms atau lebih |
 | `S` | Patah menurut penyebab: RAM, penyimpanan, aplikasi latar, game sendiri |
-| `D` | Resolusi, jaringan, baterai awal dan akhir, % waktu dicas, mA rata-rata, pilihan panas dan aplikasi latar, ping |
+| `D` | Skala Android, jaringan, baterai awal dan akhir, % waktu dicas, mA rata-rata, pilihan panas dan aplikasi latar, ping, profil Android (sejak 3.5) |
+| `T` | Jumlah siklus render, siklus dengan batas kernel, permintaan layar XOS, XOS tidak terbaca, transisi target ≥90 → ≤60, target puncak |
+
+`T` merangkum keadaan terakhir yang diketahui setiap siklus; persentase XOS mengecualikan nilai tidak terbaca.
+Riwayat lama tanpa `T` tetap bisa dibaca. Di trace rinci, setelah MHz GPU ada `dfps_ceiling` (0 bila tidak tersedia),
+penanda XOS (`0`, `1`, `?`), batas kernel dan keadaan dorongan. Target 60 saja tidak menunjukkan panas atau Hz panel.
 
 - Penyebab FPS turun dinilai berurutan tiap 5 detik: batas panas kernel, GPU minimal 90%, panel XArena minimal setengah inti,
   CPU minimal 85%, lalu lainnya. Patah dinilai dari PSI memori dan penyimpanan, `allocstall`, dan CPU per UID. Ini perkiraan.
@@ -178,10 +249,50 @@ Satu berkas per sesi, 30 sesi terakhir. Kembali ke game yang sama dalam 3 menit 
 ## Bypass charging
 
 - `TemperatureManger` milik SmartPanel membaca `tran-auto-test/pcb_temp` yang tidak ada di RS4, lalu mengulang tanpa jeda dan
-  menghabiskan satu inti CPU. `bridge.sh` mengenali pola itu dan meminta pengelolanya berhenti lewat sinyal milik panel sendiri.
+  menghabiskan satu inti CPU. `bridge.sh` memperingatkan setelah dua sampel tinggi. Sinyal berhenti hanya dikirim jika
+  sakelar kemudian terbaca OFF dan beban masih tinggi. Tidak ada penulisan OFF sementara atau ON otomatis.
+- Add-on Vector opsional `panel/` menangani jalur ON di dalam proses SmartPanel. Pada APK 17.0.0.244, `classes2.dex`,
+  `TemperatureManger$startListenerTemperature$1.invokeSuspend` (`0x194484`) kembali ke pemeriksaan coroutine bila
+  `Utils.readInStream(String)` mengembalikan ≤0. SmartPanel hanya menunggu 10 detik jika pembacaan berhasil.
+- Sejak 1.1, `PanelGuard` memeriksa `/sys/class/power_supply/tran-auto-test` dengan `lstat` sebelum
+  `TemperatureManger.startListenerTemperature()` (`0x1947c8`). Hanya `ENOENT` yang membatalkan peluncuran tugas
+  khusus `pcb_temp`. Jika jalur ada atau hasilnya meragukan, kode asli berjalan. Sekali per permintaan mulai,
+  bukan per frame. Daftar pendengar, pembatalan tugas dan jalur keluar asli tetap berjalan. `addListener`
+  satu-satunya pemanggil langsung di APK ini; Vector membatalkan optimasi metode itu agar salinan inline
+  tidak melewati pemeriksaan. `Utils.readInStream` juga dipakai untuk kecerahan dan tidak lagi disentuh.
+- XArena dan Video sama-sama bisa memanggil `BypassChargingManager.enter`. Anjuran pompa pendingin juga
+  memakai pembaca yang sama pada perangkat dengan `persist.tr_thermal.pump.support`. Di RS4 tidak ada antarmuka
+  sensor tersebut. Mengganti suhu saja tidak menyelesaikan `ibat` dan `ambient_temp_update` yang juga hilang.
+  Nilai positif bisa memicu pengendali kedua lewat `byPassStatus`. Add-on tidak menyuplai suhu pengganti atau
+  menulis ke charger. Jembatan RS4 hanya meminta jeda saat **game** terverifikasi di depan.
+- Pencocokan saat pemuatan: paket, proses, UID, perangkat, build, jalur, ukuran APK dan tanda tangan metode.
+  [Pemeriksaan SmartPanel](SMARTPANEL.md) membedakan log Vector untuk pemasangan hook dan pencegahan pertama,
+  beban CPU panel (kolom 8 trace, persen **satu inti**), gate, arus, FPS dan frame ≥50 ms. GPU penuh juga bisa
+  menurunkan FPS. Belum ada jaminan hasil saat bermain dari uji tanda tangan metode saja.
+- `PanelLite` 1.2 menyaring kunci tertentu di dua metode `THubImpl` milik SmartPanel. `getTranSdkFwkConfigInt`
+  menangani LED, tombol bahu, pompa, kipas dan, bila aplikasinya tidak ditemukan, Ella. `getSystemProperties(String)`
+  menangani varian LED Note dan SmartKey lalu melepaskan hook setelah kedua pembacaan pertama di `FeatureOptions`.
+  Tidak ada penulisan properti Android. Pengecekan `tran_gpu_service`, MFRC, Pixelworks dan `Utils.isGT50()`
+  tetap milik XOS.
+- Seusai `LifecycleManager.initPlugin`, periksa nama kelas utama, paket, versi 170000244 dan ukuran 1.777.660 byte
+  sebelum memasang filter pada class loader Video. Hanya `NameNotFoundException` yang mengaktifkan filter paket.
+  `videomode.g.c()` (`0x905a0`) dilewati sebelum menandai sambungan Ella tertunda, sedangkan
+  `videomode.command.b.isSupportAiCaption(Context)` (`0x944f4`) menjawab `false` bila penerjemah tidak ada.
+  Hook Video dilepas saat `destroyPlugin` atau `rollbackPlugin` untuk paket itu. Pengujian siklus hidup memakai
+  simulasi Vector; periksa PSS proses asli setelah beberapa kali membuka dan menutup Video.
+- Penanda game diverifikasi ulang lewat UID, PID, nama proses dan cpuset. `focus.sh` menulis tanda hidup ke RAM pada
+  siklus game. Jika lebih dari 6 detik, atau panel notifikasi terbuka, cek status TOP dengan batas waktu satu detik.
 - Bypass mengikuti sakelar XArena dengan syarat: adaptor minimal 18 W, baterai minimal 20%, suhu 15 sampai di bawah 45 °C.
   Gangguan singkat membuatnya mencoba lagi, bukan berhenti untuk seluruh match.
 - Kontrol yang sama dipakai XOS untuk batas pengisian. Kepemilikan dikenali dari waktu tulis, dan jeda milik XOS tidak direbut.
+- `gate=1` hanya membuktikan permintaan diterima driver. Mulai detik keenam, sampel arus yang sudah dibaca pekerja
+  dipakai untuk memeriksa jeda (arus masuk paling banyak 100 mA, sama seperti Beranda). Jika arus masih masuk,
+  ada satu peringatan dan hasil pemulihan saat arus turun. `gate=0` membuktikan jeda lepas, bukan laju pengisian berikutnya.
+- Pengaman memeriksa pekerja tiap 4 detik. Tanda hidup berumur minimal 12 detik tetap memicu pelepasan. Pembacaan
+  kosong diulang sekali setelah 20 ms karena bisa bertepatan dengan penulisan. Penanda `rescue` di RAM berisi
+  stempel permintaan sehingga pelepasan oleh pengaman tidak dilaporkan lagi sebagai perubahan oleh pihak lain.
+- Setelah sinyal ke SmartPanel, hasilnya diperiksa dari sampel CPU berikutnya pada proses yang sama.
+  Di bawah 60% satu inti berarti beban sudah turun. Jika pengukuran terputus, hasilnya tidak diklaim berhasil.
 
 ## Voice changer
 
@@ -214,13 +325,29 @@ Logo sampai siap: sekitar 155 → 41 detik.
 ## Aplikasi siap pakai
 
 Play Store mengompilasi kebanyakan aplikasi saat memasangnya, tetapi sebagian terlewat. `appcode.sh` meminta kompiler Android
-menyelesaikannya sekali sehari saat HP dicas, layarnya mati, baterai minimal 20%, dan suhunya di bawah 42 °C. Tiap versi aplikasi
-dicoba sekali saja.
+menyelesaikannya sekali sehari saat HP dicas, layarnya mati dan tidak ada game, baterai minimal 20% dengan suhu di bawah
+42 °C. Otomatis juga mensyaratkan papan di bawah 40 °C dan arus bersih −100 hingga <1.000 mA. Diperiksa sebelum
+membaca daftar dan di antara aplikasi. Angka ini hanya mengatur kapan tugas latar berjalan. Tiap versi aplikasi dicoba sekali.
+
+## Asisten dan otomasi
+
+- `guide.js` membuat isi bantuan saat diketuk. `smart.js` meminjam pembaca halaman yang sama untuk Doctor.
+  Pemeriksaan kondisi memakai `status` dan `monitor`. Tab Game memakai riwayat yang sudah ada. `smart.sh`
+  menjalankan pemeriksaan SIM dan tidur pada dua inti kecil berprioritas rendah sesuai permintaan. ID langganan hanya
+  untuk mencocokkan data antar layanan Android, tidak diteruskan ke WebUI.
+- `bridge.sh` memakai siklus lama untuk membandingkan arus negatif di bawah −100 mA pada minimal tiga sampel
+  berselang minimal 30 detik, beserta penurunan kapasitas saat charger online dan gate 0. Jika batas XOS aktif,
+  penurunan di sekitar batas (misalnya 90% ke 89%) memulai sampel baru tanpa peringatan. Catatan di RAM dihapus
+  saat kondisi berakhir. Saat peringatan dan arus kembali masuk dalam lima menit, log modul menyimpan arus baterai,
+  suhu, VBUS, mode, `Thermal_throttle` dan `primary_dvchg/current_now` mentah. Nilai terakhir belum mewakili
+  total arus adaptor. Tidak ada perubahan pada driver. Hemat otomatis juga memakai siklus ini.
+- Pengukuran RAM menghitung setiap PID sekali pada leluhur pekerja terdekat: gaming, bypass, atau widget.
+  PSS APK RS4 tidak termasuk.
 
 ## Widget
 
-Dua bagian yang sengaja dipisah. `widget.apk` menggambar, tanpa izin dan tanpa root. `widget.sh` membaca yang hanya bisa
-dibaca root, dan mengerjakan permintaan tombolnya.
+`widget.apk` menggambar kartu tanpa root. `widget.sh` membaca data yang memerlukan root dan menangani
+permintaan dari tombol widget.
 
 - **Kapan bekerja.** Android menulis setiap aplikasi yang pindah ke depan ke `/dev/cpuset/top-app/cgroup.procs`.
   `inotifyd` membangunkan pekerja tepat saat itu, jadi tidak ada pengecekan berkala. Kalau yang di depan adalah launcher,
@@ -259,7 +386,11 @@ dibaca root, dan mengerjakan permintaan tombolnya.
 
 - `journal.sh` menulis satu baris `waktu_ms|tingkat|sumber|pesan` saat ada kejadian, tanpa pembaca logcat menetap.
   `events` di direktori setelan diputar saat mencapai 16 KiB, dengan satu salinan `events.old`. Penulis berbagi kunci
-  terpisah dari kunci pekerja. WebUI meminta hingga 140 baris modul lewat `action.sh page logs`.
+  terpisah dari kunci pekerja. `flock -n` dicoba lagi setelah 20 lalu 40 ms jika sibuk. Jika gagal menyimpan,
+  `events.missed` menampung satu waktu terakhir jika memungkinkan. WebUI meminta hingga 140 baris modul lewat
+  `action.sh page logs`, ditambah penanda log tidak lengkap bila ada.
+- Tingkat `I` (informasi), `S` (langkah berhasil), `W` (peringatan), `E` (gagal). Filter Masalah hanya mengambil
+  `W` dan `E`. Salinan memuat milidetik agar dua kejadian dalam detik yang sama bisa diurutkan.
 - APK menyimpan hingga 48 kejadian di preferensi privat. Saat terjadi exception yang tidak tertangani, jenis dan lokasi
   kode dicatat sebelum penangan Android dilanjutkan. Isi pesan exception dan isi kartu tidak ikut disimpan.
   `Feed` yang tidak diekspor menjawab `LOG` atau `CLEAR` melalui broadcast eksplisit, tanpa menggambar ulang widget.

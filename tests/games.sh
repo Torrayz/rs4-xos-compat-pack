@@ -12,6 +12,7 @@ eval "$code"
 run=$tmp/run light=$tmp/light fpsgo=$tmp/render proc=$tmp/proc groups=$tmp/groups auto_pref=$tmp/auto tb_run=$tmp/run
 mkdir -p "$run" "$proc" "$groups"; echo 500 > "$light"; : > "$run/owned"; : > "$tmp/asked"; : > "$tmp/did"
 pl_set=$tmp/set; mkdir "$pl_set"
+pl_run=$run; echo '100.50 0' > "$proc/uptime"
 rs_log() { :; }; rs_event() { :; }
 for f in cpu_update cpu_restore turbo_update voice_sync panel_cores play_watch latency_release gpu_floor thermal_restore shade_lock; do eval "$f() { :; }"; done
 turbo_begin() { echo "begin $title" >> "$tmp/did"; }; turbo_stop() { :; }; session_pause() { echo "pause" >> "$tmp/did"; }
@@ -47,6 +48,16 @@ draw 84 80 0 80 80 1; fresh; check
 is "$active" 80 1; is "$(cat "$run/game")" '10301 com.mobile.legends 80 com.mobile.legends' 2; is "$(tr '\n' '|' < "$tmp/did")" 'begin com.mobile.legends|play 80 com.mobile.legends|' 3
 is "$(nice 80 80) $(nice 80 81) $(nice 80 82) $(nice 80 83) $(nice 80 84) $(nice 80 85) $(nice 80 86)" '-12 0 -6 -10 -6 0 10' 4; is "$(cat "$run/last_mode")" Performa 5
 is "$request" relaxed:150 touch1
+for invalid in null '' 4 -1 '2 x'; do
+    mode=$invalid; read_after=0; check
+    is "$panel:$request:$(nice 80 80)" off::-10 "mode $invalid"
+done
+mode=3; read_after=0; check; is "$panel:$request" performance:relaxed:150 extreme
+mode=2
+read_after=$((SECONDS+60))
+for pair in light:1050 quick:350 max:150 auto:150; do
+    echo "${pair%:*}" > "$pl_set/touch"; check; is "$request" "relaxed:${pair#*:}" "$pair"
+done
 # Switching only the input level in a match must not switch thermal profiles,
 # change rendering priority or start a second session.
 level() {
@@ -117,6 +128,10 @@ echo off > "$auto_pref"; app 600 com.new.racer 10501; thr 600 600 m.new.racer -1
 app 700 com.new.racer 10501; thr 700 700 m.new.racer -10 9; thr 700 701 GameThread 0 39; draw 701 700 0; fresh; check; is "$active $delay" ' 1' 60; thr 700 701 GameThread 0 40; check; is "$active" 700 61; restore
 echo 0 > "$light"; check; is "$active" '' 62; echo 500 > "$light"; state='4 (FGS)'; check; is "$active" '' 63; state='2 (TOP)'; check; is "$active" 700 64
 # The guard only has the journals: it gives the priorities back too.
+( renice() { return 1; }; release_threads; [ -s "$run/owned" ] && [ -e "$run/priority_retry" ] ) || bad rejected '' journal
+( apps= want=; release_threads ) || bad retry '' restored
+is "$(nice 700 700) $(nice 700 701)" '-10 0' retry
+profile=stock; set_profile fast
 ( release_threads ); is "$(nice 700 700) $(nice 700 701)" '-10 0' 65
 # A pid that was used again belongs to somebody else.
 : > "$run/owned"; profile=stock; set_profile fast; is "$(nice 700 701)" -6 66; printf 'com.somebody.else\0' > "$proc/700/cmdline"; release_threads; is "$(nice 700 701)" -6 67

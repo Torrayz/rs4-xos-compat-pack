@@ -14,6 +14,7 @@ public final class JournalChecks {
         if (!site.contains("IllegalStateException") || !site.contains("JournalChecks.java") || site.contains("pribadi")) throw new AssertionError(site);
         String shown = Journal.format("rusak;" + Journal.prepend(log, "E", "Crash: " + site));
         if (!shown.contains("Gagal") || !shown.contains("Peringatan") || !shown.contains("Tombol 59") || shown.contains("rusak")) throw new AssertionError("tampilan");
+        if (!Journal.format(Journal.prepend("", "S", "ok")).contains("Berhasil")) throw new AssertionError("berhasil");
         System.out.println("Log APK RS4 OK");
     }
 }

@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # The home screen widget. The app that draws it (widget/ in the repository) has no
-# rights of its own: this worker sends it what only root can read, and does what its
+# root rights: this worker sends it what only root can read, and does what its
 # buttons ask for. The app asks with an empty file in its own folder, and only the
 # names in wg_asked are understood.
 #
@@ -172,15 +172,21 @@ wg_manager() {
 }
 # The dashboard. Which page it should show is read by action.sh when it asks.
 wg_open() {
-    [ -n "$manager" ] || manager=$(wg_manager) || return 1
+    local result
+    [ -n "$manager" ] || manager=$(wg_manager) || return 2
     wg_clock
     echo "$1 $((clock/100))" > "$wg_go"
-    cmd activity start --user 0 -n "$manager/.ui.webui.WebUIActivity" -d kernelsu://webui/rs4_compat_pack \
-        --es id rs4_compat_pack --es name 'RS4 XOS Compatibility Pack' </dev/null >/dev/null 2>&1
+    if result=$(cmd activity start --user 0 -n "$manager/.ui.webui.WebUIActivity" -d kernelsu://webui/rs4_compat_pack \
+        --es id rs4_compat_pack --es name 'RS4 XOS Compatibility Pack' </dev/null 2>&1); then
+        case "$result" in *Error*|*Exception*|*'not allowed'*) ;; *) return 0 ;; esac
+    fi
+    rm -f "$wg_go"
+    manager=
+    return 1
 }
 # Sets $fresh when the widget has to be told, and $say when there is an answer.
 wg_asked() {
-    local note name
+    local note name why
     for note in "$wg_box"/do.*; do
         name=${note##*/do.}
         [ "$name" != '*' ] || return 0
@@ -195,8 +201,13 @@ wg_asked() {
             lock.on|lock.off|bypass.on|bypass.off) say=$(/system/bin/sh "$dir/control.sh" set "${name%.*}" "${name#*.}") && say= || say=!$say; rm -f "$wg_run/asked"; wg_bypass; fresh=1 ;;
             clean) say=$(/system/bin/sh "$dir/control.sh" do clean) || say=!$say; fresh=1 ;;
             open.home|open.monitor|open.gaming)
-                if wg_open "${name#*.}"; then rs_event I Widget "Membuka dashboard: ${name#*.}"
-                else rs_event E Widget "Manager gagal membuka dashboard: ${name#*.}"; fi ;;
+                if wg_open "${name#*.}"; then rs_event I Widget "Permintaan dashboard diterima: ${name#*.}"
+                else
+                    why=$?
+                    rs_event E Widget "Manager gagal membuka dashboard: ${name#*.} (kode $why)"
+                    cmd activity broadcast --user 0 -f 0x10000020 -n "$wg_app/.Feed" -a "$wg_app.OPEN_FAILED" \
+                        --es ticket "${note##*/}" --ei why "$why" </dev/null >/dev/null 2>&1
+                fi ;;
         esac
     done
 }
@@ -345,12 +356,8 @@ wg_install() {
     { had=$(<"$pl_set/widget.sum"); } 2>/dev/null
     [ ! -d "$wg_there" ] || [ "$had" != "$sum" ] || return 0
     out=$(wg_put)
-    case "$out" in
-        *UPDATE_INCOMPATIBLE*|*INCONSISTENT_CERTIFICATES*|*VERSION_DOWNGRADE*)
-            # Built by somebody else, or older. Nothing in it is worth keeping.
-            cmd package uninstall --user 0 "$wg_app" </dev/null >/dev/null 2>&1
-            out=$(wg_put) ;;
-    esac
+    # Keep widget placements, permission choices and private logs on mismatch.
+    # Never uninstall to work around a signature error or downgrade.
     case "$out" in *Success*) ;; *) echo "$out"; return 1 ;; esac
     mkdir -p "$pl_set" && echo "$sum" > "$pl_set/widget.sum"
     rs_event I Widget "APK RS4 terpasang"

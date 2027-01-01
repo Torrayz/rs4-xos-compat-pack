@@ -1,14 +1,23 @@
 #!/system/bin/sh
 # Events, never samples. No logcat reader; only messages from our own code.
-# Format: epoch milliseconds | severity | component | one line of text.
+# Format: epoch milliseconds | I (info), S (verified), W or E | source | text.
 rs_dir=/data/adb/rs4-compat-settings
 rs_app=/data/user_de/0/local.rs4.widget
 
+# Android's flock has no -w. Allow a concurrent rotation to finish, but never
+# make a worker (especially the charging watchdog) wait for a stuck writer.
+rs_lock() {
+    flock -n 0 && return 0
+    sleep 0.02
+    flock -n 0 && return 0
+    sleep 0.04
+    flock -n 0
+}
 rs_write() {
     local file=$rs_dir/events size=0 now text
     # Borrow stdin only inside this function. In particular the workers keep
     # their own locks and the PM QoS descriptor throughout a rotation.
-    flock 0 || return 1
+    rs_lock || return 1
     if [ -s "$file" ]; then
         size=$(stat -c %s "$file") || return 1
         if [ "$size" -ge 16384 ]; then mv -f "$file" "$file.old" || return 1; fi
@@ -20,11 +29,17 @@ rs_write() {
 }
 rs_event() {
     # A full or unavailable data partition must never stop a worker or boot.
+    local now
     [ -d "$rs_dir" ] || mkdir -m 700 -p "$rs_dir" || return 0
-    rs_write "$@" 0<>"$rs_dir/events.lock" || :
+    rs_write "$@" 0<>"$rs_dir/events.lock" && return 0
+    # Don't try to log a logging failure through the same lock.
+    now=${EPOCHREALTIME/./}
+    printf '%s\n' "${now:0:13}" > "$rs_dir/events.missed" || :
 } 2>/dev/null
 rs_log() {
-    log -t "$2" "$3" || :
+    local priority=i
+    case "$1" in W) priority=w ;; E) priority=e ;; esac
+    log -p "$priority" -t "$2" "$3" || :
     rs_event "$@"
 }
 
@@ -39,21 +54,30 @@ rs_widget() {
     data=${result#*'data="RS4:'}
     data=${data%\"}
     [ "$1" = LOG ] && [ -n "$data" ] || return 0
-    print -r -- "$data" | tr ';' '\n' | grep -E '^[0-9]{13}\|[IWE]\|APK\|[^|[:cntrl:]]{1,180}$'
+    print -r -- "$data" | tr ';' '\n' | grep -E '^[0-9]{13}\|[ISWE]\|APK\|[^|[:cntrl:]]{1,180}$'
 }
 rs_clear() {
-    flock 0 && rm -f "$rs_dir/events.old" "$rs_dir/events"
+    rs_lock && rm -f "$rs_dir/events.old" "$rs_dir/events" "$rs_dir/events.missed"
 }
 rs_journal() {
     case "$1" in
         read)
             # Bound the answer even if an old log was damaged.
             { cat "$rs_dir/events.old" "$rs_dir/events" 2>/dev/null; } | tail -n 140
+            if [ -s "$rs_dir/events.missed" ]; then
+                local missed=
+                read -r missed < "$rs_dir/events.missed"
+                case "$missed" in ''|*[!0-9]*) ;; *)
+                    printf '%s|W|Log|Ada catatan yang gagal disimpan. Log mungkin tidak lengkap.\n' "$missed" ;;
+                esac
+            fi
             if ! rs_widget LOG; then
                 local now=${EPOCHREALTIME/./}
                 print -r -- "${now:0:13}|W|Widget|Log APK tidak terbaca. Periksa versi aplikasi RS4."
             fi ;;
         clear)
+            # Check before clearing the APK, without holding the lock during Binder.
+            [ ! -d "$rs_dir" ] || rs_lock 0<>"$rs_dir/events.lock" || { echo "Log modul sedang terkunci atau tidak bisa diakses. Coba lagi."; return 1; }
             rs_widget CLEAR || { echo "APK RS4 belum mengonfirmasi penghapusan."; return 1; }
             [ ! -d "$rs_dir" ] || rs_clear 0<>"$rs_dir/events.lock" || { echo "Log modul belum terhapus."; return 1; }
             echo "Log diagnostik dihapus" ;;

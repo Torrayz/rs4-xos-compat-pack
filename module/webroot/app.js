@@ -4,8 +4,8 @@ const all = (selector, root = document) => [...root.querySelectorAll(selector)];
 const pages = { home: 'Beranda', gaming: 'Gaming', control: 'Kontrol', monitor: 'Monitor', look: 'Tema' };
 const order = Object.keys(pages);
 const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const sheets = ['details', 'ask', 'tune', 'logs'].map(el);
-const [dialog, asking, tune, logs] = sheets;
+const sheets = ['details', 'ask', 'tune', 'logs', 'doctor'].map(el);
+const [dialog, asking, tune, logs, doctor] = sheets;
 
 // ---- texts and tables
 
@@ -26,7 +26,7 @@ const governorHints = {
 const controls = {
   refresh: 'Layar', color: 'Warna', anim: 'Animasi', dns: 'DNS', swap: 'Swap', io: 'Penjadwal', dark: 'Gelap', saver: 'Hemat',
   quiet: 'Senyap', scan: 'Pindai', bypass: 'Bypass', overlay: 'Overlay', fastwifi: 'Wi-Fi main', silent: 'Senyap main',
-  firstdata: 'Data main', lock: 'Kunci panel', grip: 'Anti salah sentuh', touch: 'Respons sentuhan',
+  firstdata: 'Data main', lock: 'Kunci panel', grip: 'Anti salah sentuh', touch: 'Respons sentuhan', reserve: 'Hemat otomatis',
 };
 const touchLevels = {
   auto: [0, 'Ikut XArena, sama seperti sebelumnya.'],
@@ -42,6 +42,7 @@ const presets = {
 // Switch id: field, then the command for on and for off. The last word is the state.
 const switches = {
   'auto-games': ['Otomatis', ['auto', 'on'], ['auto', 'off']], heat: ['Panas', ['thermal', 'open'], ['thermal', 'stock']],
+  mlbb: ['XOS MLBB', ['mlbb', 'on'], ['mlbb', 'off']],
   clean: ['Bersih', ['clean', 'on'], ['clean', 'off']], 'voice-fast': ['Suara', ['delay', 'fast'], ['delay', 'stock']],
   tracker: ['Kernel', ['kernel', 'on'], ['kernel', 'off']], engine: ['Mesin', ['engine', 'on'], ['engine', 'off']],
   apps: ['Aplikasi', ['apps', 'on'], ['apps', 'off']],
@@ -50,13 +51,13 @@ const switches = {
 const xarena = {
   'Hemat Daya': ['Semua mengikuti governor harian dan bawaan XOS.', 1, 1, 1, 1],
   Seimbang: ['CPU tetap dinamis dan batas panas versi lite.', 2, 3, 2, 2],
-  Performa: ['CPU di frekuensi tertinggi, tidak ditahan panas papan, dan aplikasi latar dibatasi ke 2 inti kecil.', 4, 4, 4, 4],
+  Performa: ['Mengutamakan game dan membatasi aplikasi latar ke 2 inti kecil. Saat XOS membatasi karena panas, RS4 melepas dorongan CPU dan GPU.', 4, 4, 4, 4],
 };
 // Order of the counters in a history record, with what to do about each.
 const causes = [
   ['Ditahan karena panas', 'Kernel menurunkan CPU atau GPU. Lepas casing, turunkan kecerahan atau grafik.'],
   ['GPU bekerja penuh', 'Adegannya terlalu berat untuk target FPS ini. Turunkan grafik, atau kecilkan resolusi game di halaman Gaming.'],
-  ['Beban panel XArena', 'Panel memakai lebih dari setengah inti CPU. Sejak v1.9 modul menghentikan pengulangan sensornya.'],
+  ['Beban panel XArena', 'Panel memakai lebih dari setengah inti CPU. Jika terus tinggi, coba matikan bypass saat tidak diperlukan.'],
   ['CPU penuh', 'Banyak proses bekerja bersamaan. Tutup unduhan, perekam layar atau aplikasi lain.'],
   ['Lainnya', 'CPU dan GPU masih longgar. Biasanya lobi, loading, batas FPS dari game atau jaringan.'],
 ];
@@ -80,13 +81,14 @@ const hudViews = {
 };
 const hudCells = { cpu: ['42%', 'CPU'], gpu: ['71%', 'GPU'], chip: ['62°', 'CHIP'], board: ['45°', 'PAPAN'], batt: ['56%', 'BAT 38°'], ram: ['3,2G', 'BEBAS'], power: ['2,1W', 'PAKAI'], hz: ['120', 'TARGET'], ping: ['38', 'PING'] };
 const news = [
-  'Gaming → Respons sentuhan: Otomatis, Ringan, Cepat atau Maks. Otomatis mengikuti mode XArena seperti sebelumnya.',
-  'Log diagnostik modul dan APK RS4 di Beranda. Saring masalah dan salin catatan untuk melaporkan bug.',
-  'Tekan lama ikon RS4 → Log APK RS4 untuk membaca catatan aplikasi saat dashboard tidak bisa dibuka.',
-  'Widget beranda dalam tiga ukuran: baterai, suhu, RAM, match terakhir, dan empat tombol. Latarnya kaca buram dari wallpapermu, warnanya ikut palet. Pasang dari halaman Tema.',
-  'Ketuk widget untuk membuka dashboard langsung di halaman yang kamu sentuh.',
-  'WebUI tidak lagi macet atau membuat manager berhenti saat ditutup. Tombol kembali menutup lembar yang terbuka lebih dulu.',
-  'Anti salah sentuh yang benar-benar sampai ke chip layar. Punya XArena berhenti di drivernya, jadi tidak berpengaruh di HP ini.',
+  'Ketuk tanda tanya di dekat judul untuk penjelasan dan saran offline.',
+  'Beranda → RS4 Doctor: periksa suhu, ruang tersedia dan layanan modul.',
+  'Beranda memberi tahu jika baterai terus turun saat dicas di luar jeda pengisian.',
+  'SIM: lihat registrasi suara 4G dan kemungkinan panggilan gagal saat 4G dikunci.',
+  'Tidur: hitung waktu istirahat dan pemakaian baterai saat layar mati.',
+  'Game: cari pola suhu, FPS dan ping dari pertandingan sebelumnya.',
+  'Gaming: dorongan CPU dan GPU mengikuti batas XOS. Riwayat membedakan batas layar, batas kernel dan target FPS.',
+  'Kontrol → Otomasi: hemat pada 15% dan tema malam khusus RS4.',
 ];
 // What two sessions can be compared by, and how each value reads.
 const traits = {
@@ -317,7 +319,7 @@ function listen(words, part, done) {
       return plain();
     }
     if (Date.now() > limit) return end(1, lost);
-    setTimeout(look, words[0] === 'page' ? 10 : 600);
+    setTimeout(look, words[0] !== 'page' ? 600 : ['signal', 'rest', 'doctor', 'coach'].includes(words[1]) ? 80 : 10);
   };
   look();
 }
@@ -389,7 +391,8 @@ function paintTheme() {
   const root = document.documentElement;
   const [h1, h2, c, n] = tones(theme.palette);
   for (const [name, value] of [['--h1', h1], ['--h2', h2], ['--c', c / 100], ['--n', n / 1000]]) root.style.setProperty(name, String(value));
-  root.dataset.mode = theme.mode;
+  const night = el('night').checked && (hour >= 19 || hour < 6);
+  root.dataset.mode = night && theme.mode !== 'amoled' ? 'dark' : theme.mode;
   root.dataset.scene = theme.scene;
   root.dataset.palette = theme.palette;
   for (const b of el('palettes').children) b.setAttribute('aria-checked', String(b.dataset.value === theme.palette));
@@ -409,7 +412,20 @@ for (const [value, [name, h1, h2, c]] of Object.entries(palettes)) {
   el('palettes').append(button);
 }
 onChoice(el('palettes'), value => { theme.palette = value; paintTheme(); });
-onChoice(el('mode'), value => { theme.mode = value; paintTheme(); });
+el('night').checked = keep.get('night') === 'on';
+el('night').onchange = () => {
+  keep.set('night', el('night').checked ? 'on' : 'off');
+  paintTheme();
+};
+onChoice(el('mode'), value => {
+  theme.mode = value;
+  if (el('night').checked && (hour >= 19 || hour < 6) && ['auto', 'light'].includes(value)) {
+    el('night').checked = false;
+    keep.set('night', 'off');
+    toast('Tema malam dimatikan mengikuti pilihanmu');
+  }
+  paintTheme();
+});
 onChoice(el('scene'), value => { theme.scene = value; paintTheme(); });
 ['hue1', 'hue2', 'power'].forEach((id, i) => {
   el(id).value = String(theme.free[i]);
@@ -584,7 +600,7 @@ for (const name of Object.keys(reports)) el(name).onclick = () => report(name);
 el('news').onclick = () => {
   const list = node('ul');
   list.append(...news.map(text => node('li', text)));
-  openSheet('Yang baru di v3.4', [list]);
+  openSheet('Yang baru di v3.5', [list]);
 };
 
 // ---- diagnostic sheet, requested once per open or refresh
@@ -594,7 +610,8 @@ const sources = {
   XArenaGVoice: 'Pengubah suara', RS4Governor: 'Governor', RS4PageOwner: 'Kernel', RS4AppCode: 'Aplikasi',
   RS4BootImage: 'Kode Android', RS4BootGuard: 'Pengaman boot', APK: 'APK RS4',
 };
-const severity = { I: 'Info', W: 'Peringatan', E: 'Gagal' };
+const severity = { I: 'Info', S: 'Berhasil', W: 'Peringatan', E: 'Gagal' };
+const logTone = { I: '', S: 'good', W: 'warm', E: 'hot' };
 const logTime = new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 let events = [], filter = 'all', copyText = '', clearing = false;
 function logNote(message, error = false) {
@@ -603,28 +620,31 @@ function logNote(message, error = false) {
 }
 function paintLogs() {
   choose(el('logFilter'), filter);
-  const rows = events.filter(row => filter === 'all' || (filter === 'issues' ? row.level !== 'I' : (row.source === 'APK') === (filter === 'apk')));
+  const rows = events.filter(row => filter === 'all' || (filter === 'issues' ? ['W', 'E'].includes(row.level) : (row.source === 'APK') === (filter === 'apk')));
   const list = el('logList'), lines = [];
+  const counts = { I: 0, S: 0, W: 0, E: 0 };
   list.replaceChildren(...rows.map(({ at, level, source, text }) => {
     const item = node('article'), top = node('div', undefined, 'line');
-    item.dataset.level = level === 'E' ? 'hot' : level === 'W' ? 'warm' : '';
+    counts[level]++;
+    item.dataset.level = logTone[level];
     const label = `${sources[source] || source} · ${severity[level]}`, time = logTime.format(at);
     top.append(node('b', label), node('time', time));
     item.append(top, node('p', text));
-    lines.push(`${time}  ${label}  ${text}`);
+    // Keep sub-second order in a report without widening the phone layout.
+    lines.push(`${time},${String(at % 1000).padStart(3, '0')}  ${label}  ${text}`);
     return item;
   }));
   list.scrollTop = 0;
   copyText = lines.join('\n');
   el('logCopy').disabled = !rows.length;
   el('logClear').disabled = !events.length || clearing;
-  logNote(rows.length ? `${rows.length} catatan · terbaru di atas · tersimpan di HP` :
+  logNote(rows.length ? `${counts.I} info · ${counts.S} berhasil · ${counts.W} peringatan · ${counts.E} gagal` :
     filter === 'issues' ? 'Tidak ada masalah di catatan ini.' : 'Belum ada catatan untuk pilihan ini.');
 }
 function renderLogs(output) {
   events = [];
   for (const line of [...output.split('\n'), ...webLog]) {
-    const row = /^(\d{13})\|([IWE])\|([\w-]+)\|(.{1,300})$/.exec(line);
+    const row = /^(\d{13})\|([ISWE])\|([\w-]+)\|(.{1,300})$/.exec(line);
     if (row) events.push({ at: Number(row[1]), level: row[2], source: row[3], text: row[4] });
   }
   events.sort((a, b) => b.at - a.at);
@@ -804,6 +824,9 @@ function renderStatus(output) {
   fill('home', fields);
   for (const item of el('services').children) item.toggleAttribute('data-off', /belum/i.test(item.querySelector('em').textContent));
   el('limit').textContent = /^\d+%/.exec(fields.get('Batas pengisian') || '')?.[0] || 'mati';
+  const alert = fields.has('Daya turun') && fields.get('Charger') === 'Terhubung' && fields.get('Jeda pengisian') === 'Tidak aktif';
+  el('doctorHint').textContent = alert ? 'Baterai turun saat dicas · Periksa' : 'Kondisi HP, SIM, tidur dan game';
+  el('doctorHint').dataset.level = alert ? 'warm' : '';
   const [match] = parseHistory(output);
   renderReady(fields, match);
   renderMatch(match);
@@ -824,14 +847,21 @@ function parseHistory(output) {
       // Until v3.0 the name of one game was written instead of its package.
       const app = part[2] === 'MLBB' ? 'com.mobile.legends' : part[2];
       list.push({ id, app, name: gameName(app), mode: part[3], mins, fps, goal, low, board, batt, why: numbers.slice(7, 12), worst, hitches, busy, full, mhz, floor, points: [], late: undefined, reasons: undefined, facts: undefined });
+    } else if (line.startsWith('T|') && list.length) {
+      // Counts of render ticks, not durations or measured panel Hz.
+      const parts = line.slice(2).split('|');
+      if (parts.length !== 6 || !parts.every(p => /^\d{1,9}$/.test(p))) continue;
+      const [ticks, kernel, xos, unknown, drops, peak] = parts.map(Number);
+      if (ticks && kernel <= ticks && xos + unknown <= ticks && drops <= ticks && peak > 0 && peak <= 999)
+        list[list.length - 1].limits = { ticks, kernel, xos, unknown, drops, peak };
     } else if (line.startsWith('S|') && list.length) {
       const part = line.split('|');
       const counts = part.slice(1, 5).map(Number);
       if (part.length === 6 && counts.every(Number.isFinite)) list[list.length - 1].reasons = { counts, app: part[5] };
     } else if (line.startsWith('D|') && list.length) {
-      const [, scale, net, from, to, plugged, drain, heat, clean, ping, high, count] = line.split('|');
+      const [, scale, net, from, to, plugged, drain, heat, clean, ping, high, count, profile] = line.split('|');
       const [size, start, end, share, pace, usual, worst, asked] = [scale, from, to, plugged, drain, ping, high, count].map(Number);
-      if (asked >= 0) list[list.length - 1].facts = { scale: size, net, from: start, to: end, plugged: share, drain: pace, heat, clean, ping: asked > 5 ? usual : 0, high: worst };
+      if (asked >= 0) list[list.length - 1].facts = { scale: size, profile, net, from: start, to: end, plugged: share, drain: pace, heat, clean, ping: asked > 5 ? usual : 0, high: worst };
     } else if (line.startsWith('H|') && list.length) {
       // Covered range in seconds, then start-end:count for readings with hitches.
       const [, from, to, spans = ''] = line.split('|');
@@ -853,7 +883,8 @@ function renderHistory(list) {
   const rows = list.map(match => {
     const row = node('button', undefined, 'row'), text = node('span', `${match.name} · ${match.mode}`), graph = node('i', undefined, 'spark');
     text.append(node('em', `${when(match.id)} • ${match.mins} mnt • ${match.low}% di bawah target`));
-    row.dataset.level = match.low < 15 ? 'good' : match.low < 35 ? 'warm' : 'hot';
+    if (match.limits?.xos) text.append(node('em', 'XOS sempat meminta batas layar'));
+    row.dataset.level = match.low >= 35 ? 'hot' : match.low >= 15 || match.limits?.xos ? 'warm' : 'good';
     graph.append(spark(match.points));
     row.append(node('span', String(match.fps), 'badge'), text, graph);
     row.onclick = () => showMatch(match);
@@ -901,6 +932,11 @@ function chart(match) {
   drawn(svg, 'text', { x: 292, y: 145, 'text-anchor': 'end' }, `${match.mins} mnt`);
   return svg;
 }
+function limitShare(n, total) {
+  if (!total) return 'Tidak terbaca';
+  if (n && n * 100 < total) return '<1%';
+  return `${Math.round(n * 100 / total)}%`;
+}
 function showMatch(match) {
   if (dialog.open) return;
   const parts = [];
@@ -916,10 +952,20 @@ function showMatch(match) {
     parts.push(chart(match), legend);
   }
   parts.push(factRow('FPS rata-rata', `${match.fps} dari ${match.goal}`), factRow('Di bawah target', `${match.low}% waktu`),
-    factRow('Papan / baterai tertinggi', `${match.board} / ${match.batt} °C`), factRow('Mode', match.mode));
+    factRow('Papan / baterai tertinggi', `${match.board} / ${match.batt} °C`), factRow('Mode terakhir', match.mode));
+  if (match.limits) {
+    const { ticks, kernel, xos, unknown, drops, peak } = match.limits;
+    parts.push(node('h3', 'Target dan batas panas'),
+      factRow('Target tertinggi', `${peak} FPS`),
+      factRow('Target ≥90 ke ≤60 FPS', `${drops} kali`),
+      factRow('Batas CPU/GPU kernel', limitShare(kernel, ticks)),
+      factRow('Permintaan batas layar XOS', limitShare(xos, ticks - unknown)),
+      node('small', 'Persentase dari sampel terbaca. XOS bisa meminta pembatasan meski FPS sesuai target. Target FPS bukan pengukuran Hz layar.' +
+        (unknown ? ` Status XOS tidak terbaca pada ${unknown} sampel.` : ''), 'note'));
+  }
   const facts = match.facts;
   if (facts) {
-    parts.push(factRow('Resolusi game', facts.scale === 100 ? 'Asli' : `${facts.scale}%`));
+    parts.push(factRow(facts.profile ? 'Skala Android' : 'Skala lama · belum pasti', !facts.scale ? 'Belum diketahui' : facts.scale === 100 ? 'Asli' : `${facts.scale}%`));
     parts.push(factRow('Baterai', `${facts.from}% → ${facts.to}%${facts.drain > 0 ? ` · ${facts.drain} mA` : ' · dicas'}`));
     const net = { wifi: 'Wi-Fi', data: 'Data seluler' }[facts.net];
     if (net) parts.push(factRow(net, facts.ping ? `ping ${facts.ping} ms, sesekali ${facts.high} ms` : 'ping tidak terukur'));
@@ -952,7 +998,7 @@ function showMatch(match) {
     if (match.reasons.app) labels[2][1] = `Paling sibuk: ${match.reasons.app}. Tutup aplikasi ini sebelum main.`;
     explain('Kenapa patah?', match.reasons.counts, labels, 'Tidak ada patah yang tercatat.');
   }
-  explain('Kenapa FPS turun?', match.why, causes, 'FPS selalu dekat dengan target.');
+  explain('Saat FPS di bawah target', match.why, causes, match.limits?.drops ? 'FPS dekat dengan target, tetapi targetnya sempat turun.' : 'FPS selalu dekat dengan target.');
   openSheet(`${match.name} · ${when(match.id)}`, parts);
 }
 
@@ -964,7 +1010,7 @@ const trait = (match, key) => key === 'mode' ? match.mode : match.facts[key];
 const mean = (group, key) => group.reduce((sum, m) => sum + m[key] * m.mins, 0) / group.reduce((sum, m) => sum + m.mins, 0);
 // Matches of this game before and after the newest change, all else being equal.
 function compare(list) {
-  const usable = list.filter(m => m.facts && m.mins >= 3 && m.app === list[0]?.app), last = usable[0];
+  const usable = list.filter(m => m.facts?.scale > 0 && m.facts.profile && m.mins >= 3 && m.app === list[0]?.app && m.goal === list[0].goal), last = usable[0];
   if (!last) return undefined;
   let found;
   for (const key of Object.keys(traits)) {
@@ -988,20 +1034,28 @@ function advise(match) {
   const tip = (level, title, text, action) => ({ level, title, text, action });
   if (!match) return tip('', 'Belum ada match', 'Main satu match, lalu buka lagi halaman ini.');
   if (match.mins < 3) return tip('', `${match.name} baru ${match.mins} menit`, 'Main minimal 3 menit supaya sarannya tepat.');
-  const { facts, reasons, why } = match, scale = scales.get(match.app), size = scale ?? facts?.scale ?? 100;
+  const { facts, reasons, why } = match, scale = scales.get(match.app);
+  // A legacy sample may describe a dormant custom mode, not the one used.
+  const comparable = facts?.profile && facts.scale > 0 && scale > 0;
   // Something was changed since. The next match is the test.
-  if (facts && scale !== undefined && scale !== facts.scale) {
+  if (comparable && scale !== facts.scale && [60, 70, 80, 90, 100].includes(facts.scale)) {
     return tip('good', `Resolusi ${scale === 100 ? 'asli' : scale + '%'} siap diuji`, `Buka ulang ${match.name} dan main satu match. Perbandingannya muncul di sini.`, ['Batalkan', ['scale', match.app, String(facts.scale)]]);
   }
   if (facts && choices.has('Panas') && choices.get('Panas') !== facts.heat) return tip('good', 'Batas panas sudah diganti', 'Main satu match lagi untuk melihat bedanya.');
   if (facts && choices.has('Bersih') && choices.get('Bersih') !== facts.clean) return tip('good', 'Penutup aplikasi latar sudah diganti', 'Main satu match lagi untuk melihat bedanya.');
+  if (match.limits?.xos) {
+    const { xos, ticks, unknown } = match.limits;
+    return tip('warm', 'XOS sempat meminta batas layar', `Sinyal panas XOS aktif pada ${limitShare(xos, ticks - unknown)} sampel terbaca. Coba turunkan kecerahan untuk mengurangi panas. Lihat rincian di Riwayat match.`);
+  }
+  if (match.limits?.drops && match.low < 10)
+    return tip('', 'Target FPS berubah', `Target turun dari ≥90 ke ≤60 FPS ${match.limits.drops} kali. Lobi dan pengaturan game juga bisa mengubah target. Penyebabnya belum pasti.`);
   const busiest = reasons?.app && reasons.counts[2] > 0 && reasons.counts[2] === Math.max(...reasons.counts);
   const noisy = busiest && tip('warm', `${gameName(reasons.app)} mengganggu saat main`, 'Aplikasi ini paling sibuk di saat game patah. Hentikan dulu sebelum main.', ['Hentikan', ['stop', reasons.app]]);
   const slow = facts?.ping > 0 && facts.high >= 150;
   if (match.low < 10) {
     if (noisy) return noisy;
     if (slow) return network(match, tip);
-    if (size < 100 && match.full < 30) return tip('good', `${match.name} sudah lancar`, `GPU masih longgar di resolusi ${size}%. Kalau ingin gambar lebih tajam, naikkan satu tingkat.`, [`Coba ${size + 10 === 100 ? 'resolusi asli' : `resolusi ${size + 10}%`}`, ['scale', match.app, String(size + 10)]]);
+    if (comparable && [60, 70, 80, 90].includes(scale) && match.full < 30) return tip('good', `${match.name} sudah lancar`, `GPU masih longgar di skala ${scale}%. Kalau ingin gambar lebih tajam, naikkan satu tingkat.`, [`Coba ${scale + 10 === 100 ? 'resolusi asli' : `resolusi ${scale + 10}%`}`, ['scale', match.app, String(scale + 10)]]);
     return tip('good', `${match.name} sudah lancar`, `Rata-rata ${match.fps} dari ${match.goal} FPS. Tidak ada yang perlu diubah.`);
   }
   const top = why.indexOf(Math.max(...why)), share = Math.round(100 * why[top] / (why.reduce((a, b) => a + b, 0) || 1));
@@ -1011,8 +1065,8 @@ function advise(match) {
     return tip('hot', 'Tertahan panas', 'Lepas casing, turunkan kecerahan, atau pakai mode Seimbang supaya suhunya stabil.');
   }
   if (top === 1) {
-    const next = { 100: 80, 90: 80, 80: 70, 70: 60 }[size];
-    if (next && scale !== undefined) return tip('warm', 'GPU bekerja penuh', `${share}% penurunan FPS karena adegannya terlalu berat. Kecilkan resolusi gamenya saja, lalu bandingkan.`, [`Coba resolusi ${next}%`, ['scale', match.app, String(next)]]);
+    const next = { 100: 80, 90: 80, 80: 70, 70: 60 }[scale];
+    if (next && comparable) return tip('warm', 'GPU bekerja penuh', `${share}% penurunan FPS terjadi saat GPU penuh. Kecilkan resolusi gamenya saja, lalu bandingkan.`, [`Coba resolusi ${next}%`, ['scale', match.app, String(next)]]);
     return tip('warm', 'GPU bekerja penuh', 'Turunkan kualitas grafik atau efek di dalam gamenya.');
   }
   if (noisy) return noisy;
@@ -1085,6 +1139,11 @@ function renderGaming(output, cached) {
   paintAdvice();
   fill('gaming', fields);
   paintSwitches(fields, cached);
+  const mlbb = fields.get('XOS MLBB') === 'on', route = fields.get('Peta MLBB');
+  el('mlbbHint').textContent = route === 'mounted' ?
+    (mlbb ? 'Profil disiapkan. Cek aturan yang dimuat XOS di Mesin gaming.' : 'Restart HP untuk kembali ke aturan game umum.') :
+    !mlbb ? 'Di Performa, XOS meminta batas layar pada suhu papan 54 °C alih-alih 52 °C. Perlu restart HP.' :
+    route === 'skipped' ? 'Profil dilewati saat boot. Periksa Log diagnostik.' : 'Tersimpan. Restart HP untuk memakai profil XOS 54 °C di Performa.';
   const mode = fields.get('Mode')?.replace('Ekstrem', 'Performa');
   if (Object.hasOwn(xarena, mode || '') && mode !== modeSeen) {
     modeSeen = mode;
@@ -1095,16 +1154,17 @@ function renderGaming(output, cached) {
   el('panelFix').textContent = fields.get('Panel') || 'Belum diperlukan sejak HP menyala';
   el('lastCpu').textContent = fields.get('Transisi') || 'Belum ada transisi tercatat';
   el('lastClean').textContent = fields.get('Latar') || 'Berjalan sekitar 10 detik setelah game mulai';
-  el('policy').textContent = ({ 'thermal.conf': 'Bawaan sistem', 'thermal_policy_08.conf': 'Bawaan game', 'rs4_lite.conf': 'Lite', 'rs4_game.conf': 'Tanpa batas papan' })[fields.get('Termal')] || fields.get('Termal') || '—';
+  el('policy').textContent = ({ 'thermal.conf': 'Bawaan sistem', 'thermal_policy_08.conf': 'Bawaan game', 'rs4_lite.conf': 'Lite', 'rs4_game.conf': 'Performa RS4' })[fields.get('Termal')] || fields.get('Termal') || '—';
 }
 
 function renderGames(output) {
   const list = [...output.matchAll(/^Game: ([\w.]+) (\d+) ([01])$/gm)];
+  const profiles = new Map([...output.matchAll(/^Profil: ([\w.]+) (\w+) (\d+)$/gm)].map(([, app, mode, saved]) => [app, { mode, saved: Number(saved) }]));
   const fields = parse(output), size = (fields.get('Layar diubah') || fields.get('Layar asli') || '').replace('x', ' × ');
   // Proof on the spot that nothing stays behind: the size of the screen itself.
   el('screenSize').textContent = !size ? 'Hanya untuk game.' : fields.has('Layar diubah') ? `Layar HP sedang ${size}, diubah oleh aplikasi lain.` : `Hanya untuk game. Layar HP tetap ${size}.`;
   scales.clear();
-  for (const [, name, scale, able] of list) if (able === '1') scales.set(name, Number(scale));
+  for (const [, name, scale, able] of list) if (able === '1' && profiles.get(name)?.saved !== 0) scales.set(name, Number(scale));
   paintAdvice();
   if (!list.length) {
     el('games').replaceChildren(node('p', 'Belum ada game yang dikenal. Buka gamenya sekali, lalu kembali ke sini.', 'empty'));
@@ -1117,7 +1177,14 @@ function renderGames(output) {
       return box;
     }
     const head = factRow(gameName(name), ''), group = node('div', undefined, 'seg');
-    const show = value => { choose(group, value); head.lastChild.textContent = value === '100' ? 'Penuh' : `${Math.round(720 * value / 100)}p`; };
+    const profile = profiles.get(name);
+    const modes = { standard: 'Standar', custom: 'Khusus', performance: 'Performa', battery: 'Hemat' };
+    const info = node('p', '', 'caption');
+    function describe(mode, saved) {
+      const dormant = mode !== 'custom' && saved > 0 && saved < 100 ? ` · ${saved}% tersimpan di Khusus` : '';
+      info.textContent = `Mode ${modes[mode] || 'belum diketahui'}${dormant}. Ukuran render belum diukur.`;
+    }
+    const show = value => { choose(group, value); head.lastChild.textContent = !Number(value) ? 'Belum terbaca' : value === '100' ? 'Asli' : `Skala ${value}%`; };
     group.append(...['100', '90', '80', '70', '60'].map(value => { const b = node('button', value === '100' ? 'Asli' : `${value}%`); b.dataset.value = value; return b; }));
     show(scale);
     onChoice(group, async value => {
@@ -1125,10 +1192,24 @@ function renderGames(output) {
       if (value === before) return;
       show(value);
       for (const b of group.children) b.disabled = true;
-      try { toast(await run('scale', name, value)); scales.set(name, Number(value)); paintAdvice(); } catch (error) { show(before); toast(error.message, true); }
+      try {
+        toast(await run('scale', name, value));
+        scales.set(name, Number(value));
+        describe('custom', Number(value));
+        paintAdvice();
+      } catch (error) {
+        show(before || scale);
+        toast(error.message, true);
+        if (/profil|terpilih/i.test(error.message)) info.textContent = error.message;
+      }
       for (const b of group.children) b.disabled = false;
     });
     box.append(head, group);
+    if (profile) {
+      describe(profile.mode, profile.saved);
+      box.append(info);
+      if (!Number(scale) || !profile.saved) for (const b of group.children) b.disabled = true;
+    }
     return box;
   }));
 }
@@ -1421,6 +1502,7 @@ function notice(text, error = false) {
 }
 const stamp = () => { el('updated').textContent = `Diperbarui ${new Date().toLocaleTimeString('id-ID')}`; };
 function load() {
+  if (doctor.open) return readDoctor();
   const at = logs.open ? 'logs' : page, turn = ++loads;
   stream++;
   if (document.hidden || suspended) return Promise.resolve();
@@ -1577,6 +1659,8 @@ window.addEventListener('pageshow', () => {
 });
 
 const hour = new Date().getHours();
+installGuides();
+installDoctor();
 el('hello').textContent = `Selamat ${hour < 4 ? 'malam' : hour < 11 ? 'pagi' : hour < 15 ? 'siang' : hour < 18 ? 'sore' : 'malam'} · itel RS4`;
 paintTheme();
 paintHud();

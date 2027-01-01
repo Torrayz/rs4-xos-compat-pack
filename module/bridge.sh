@@ -27,16 +27,36 @@ spinAt=
 spinTicks=0
 spinHigh=0
 spinFixes=0
-spinOff=0
+spinWarn=0
+spinCheck=
+spinBefore=0
 gm=
 sw=
 settingsAfter=0
 restAfter=900
 gameFile=/dev/rs4-ml-focus/game
+groups=/sys/fs/cgroup/apps
+reservePref=/data/adb/rs4-compat-settings/reserve
+reserveAfter=0
+chargeAt=0
+chargeLevel=
+chargeNext=0
+chargeCount=0
+chargeWarn=0
+chargeFollow=0
+dvchg=/sys/class/power_supply/primary_dvchg
 state=
+reported=
+verifyAt=0
 poll=30
 
 note() { rs_log "${2:-I}" RS4XArenaBypass "$1"; }
+# A persistent condition is one event, not a log entry every two seconds.
+once() {
+    [ "$reported" != "$1" ] || return 0
+    reported=$1
+    note "$@"
+}
 status() {
     [ "$state" != "$1" ] || return 0
     state=$1
@@ -64,43 +84,115 @@ compatible() {
 # its nanosecond mtime on this driver. Never release a pre-existing request.
 stamp() { TZ=UTC stat -c '%y:%i' "$gate"; }
 ours() {
-    [ -n "$owner" ] && [ "$(<"$gate")" = 1 ] &&
-    [ "$(getprop "$vendorSwitch")" = 0 ] && [ "$(stamp)" = "$owner" ]
+    gateNow=$(<"$gate")
+    case "$gateNow" in
+        0) lost="jeda sudah lepas (gate=0)"; return 1 ;;
+        1) ;;
+        *) lost="status driver tidak terbaca"; return 1 ;;
+    esac
+    case "$(getprop "$vendorSwitch")" in
+        0) ;;
+        1) lost="kontrol XOS aktif (gate=1)"; return 1 ;;
+        *) lost="kontrol XOS tidak terbaca (gate=1)"; return 1 ;;
+    esac
+    local current
+    current=$(stamp)
+    [ -n "$owner" ] && [ -n "$current" ] || { lost="pemilik jeda tidak terverifikasi (gate=1)"; return 1; }
+    [ "$current" = "$owner" ] || { lost="waktu tulis driver berubah (gate=1)"; return 1; }
 }
 release() {
+    local why=$1 level=${2:-S} token= after= choice
     [ -n "$owner" ] || return 0
-    if ours; then
-        if ! printf '0\n' > "$gate" || [ "$(<"$gate")" != 0 ]; then
-            note "Bypass belum lepas, mencoba lagi" W
+    if [ "$1" != changed ] && ours; then
+        if [ "$1" = watchdog ]; then
+            # The guard is a subshell. Identify this particular request BEFORE
+            # the driver changes, so the parent doesn't blame a second writer.
+            why="Pengaman RS4: $2"
+            level=W
+            printf '%s\n' "$owner" > "$run/rescue"
+        elif [ -n "$paused" ]; then
+            why=$paused
+            level=W
+        fi
+        if ! printf '0\n' > "$gate"; then
+            [ "$1" != watchdog ] || : > "$run/rescue"
+            once "$why. Gagal melepas bypass: driver menolak gate=0." E
             return 1
         fi
-        if [ "$1" = watchdog ]; then note "Pengaman melepas bypass setelah pekerja berhenti merespons" W
-        elif [ -n "$paused" ]; then note "OFF: $paused" W
-        else note "OFF: $1"; fi
+        after=$(<"$gate")
+        if [ "$after" != 0 ]; then
+            [ "$1" != watchdog ] || : > "$run/rescue"
+            once "$why. Bypass belum terkonfirmasi lepas: gate=${after:-?}, seharusnya 0." E
+            return 1
+        fi
+        if [ "$1" = watchdog ] || [ -n "$paused" ]; then recordRelease "$why"; fi
+        note "$why. Jeda pengisian berhasil dilepas (gate=0)." "$level"
+    elif [ "$1" = watchdog ]; then
+        # The worker or the system already released it during the check.
+        return 0
     else
-        note "Bypass sudah diatur oleh pengontrol lain" W
+        if [ "$gateNow" = 0 ] && [ -s "$run/rescue" ]; then read -r token < "$run/rescue"; fi
+        if [ "$token" = "$owner" ]; then
+            # The guard logs its own result, including when the worker died.
+            if [ "$1" = changed ]; then hold=$((SECONDS+60)); fi
+        elif [ "$1" = changed ]; then
+            # The driver can change before settings_global.xml is committed.
+            # Only on a lost request, check the actual switch, not its cache.
+            choice=$(global game_bypass_charging) || choice=
+            settingsAfter=0
+            if [ "$choice" = 0 ]; then
+                hold=0
+                reported="Siaga: sakelar bypass XArena OFF"
+                status "$reported"
+                note "Sakelar bypass XArena OFF: $lost. RS4 tidak menulis ulang."
+            else
+                hold=$((SECONDS+60))
+                recordRelease "$lost"
+                if [ "$choice" = 1 ]; then why="sakelar XArena ON"; else why="sakelar XArena tidak terbaca"; fi
+                note "Kontrol bypass berubah: $lost, $why. RS4 menunggu 60 detik." W
+            fi
+        else
+            if [ "$level" = S ]; then
+                if [ "$gateNow" = 0 ]; then level=I; else level=W; fi
+            fi
+            note "$why: $lost. RS4 tidak menulis ulang." "$level"
+        fi
     fi
     owner=
     paused=
+    verifyAt=0
     drain=0
 }
 heartbeat() {
-    read -r now rest < /proc/uptime || return 1
-    printf '%s\n' "${now%%.*}" > "$run/heartbeat"
+    local now rest
+    read -r now rest < "$proc/uptime" && printf '%s\n' "${now%%.*}" > "$run/heartbeat" && return 0
+    once "Gagal memperbarui tanda hidup pekerja bypass." E
+    return 1
 }
 # Runs only while this module owns a request. A killed or stalled worker
 # must not leave charging paused. The subshell holds the original stamp.
 guard() {
+    local up rest last age why="timer pengaman terhenti"
     trap - EXIT INT TERM
     trap '' HUP
     while sleep 4; do
         ours || return
-        read -r up rest < /proc/uptime || break
+        enabled || { why="modul dinonaktifkan"; break; }
+        kill -0 "$1" 2>/dev/null || { why="proses pekerja $1 tidak ditemukan"; break; }
         last=$(<"$run/heartbeat")
-        enabled && kill -0 "$1" 2>/dev/null && [ -n "$last" ] &&
-            [ $(( ${up%%.*} - last )) -lt 12 ] || break
+        # A concurrent printf truncates before writing. Retry only an empty
+        # read; a genuinely stale heartbeat still trips at twelve seconds.
+        if [ -z "$last" ]; then sleep 0.02; last=$(<"$run/heartbeat"); fi
+        case "$last" in
+            '') why="tanda hidup kosong setelah dibaca ulang"; break ;;
+            *[!0-9]*) why="tanda hidup rusak"; break ;;
+        esac
+        read -r up rest < "$proc/uptime" || { why="waktu sistem tidak terbaca"; break; }
+        age=$(( ${up%%.*} - last ))
+        if [ "$age" -ge 12 ]; then why="tanda hidup terakhir $age detik lalu (batas 12 detik)"; break; fi
+        if [ "$age" -lt 0 ]; then why="waktu tanda hidup tidak valid"; break; fi
     done
-    release watchdog
+    release watchdog "$why"
 }
 
 # Don't pass the private flock file to Android Binder.
@@ -108,27 +200,46 @@ global() { cmd settings --user 0 get global "$1" </dev/null 2>/dev/null; }
 # Settings only change with a write to their file, which wakes the main loop.
 readSettings() {
     [ "$SECONDS" -ge "$settingsAfter" ] || return 0
-    gm=$(global transsion_game_mode)
-    sw=$(global game_bypass_charging)
+    gm=$(global transsion_game_mode) || gm=
+    sw=$(global game_bypass_charging) || sw=
     settingsAfter=$((SECONDS+30))
 }
-# The game worker follows the game once per second and publishes "uid package pid".
+# The game marker is a hint, not a lease. Even if focus.sh stalls, verify the
+# exact process and foreground group independently on every owned request.
 gameOn() { [ "$gm" = 1 ] || [ -s "$gameFile" ]; }
+gameTop() {
+    local id name pid process actual= seen at up rest
+    read -r id name pid process < "$gameFile" || return 1
+    case "$id" in 1[0-9][0-9][0-9][0-9]) ;; *) return 1 ;; esac
+    case "$name" in ''|*[!a-zA-Z0-9_.]*) return 1 ;; esac
+    case "$pid" in ''|*[!0-9]*|0|1) return 1 ;; esac
+    case "$process" in "$name"|"$name":*) ;; *) return 1 ;; esac
+    [ "$uid" = "$id" ] && [ "$pkg" = "$name" ] && [ -d "$groups/uid_$id/pid_$pid" ] &&
+        IFS= read -r -d '' actual < "$proc/$pid/cmdline" && [ "$actual" = "$process" ] || return 1
+    case "$(<"$proc/$pid/cpuset")" in
+        /top-app)
+            if [ -s "${gameFile%/*}/pulse" ] && read -r seen at < "${gameFile%/*}/pulse" &&
+                [ "$pid" = "$seen" ] && read -r up rest < "$proc/uptime"; then
+                case "$at" in ''|*[!0-9]*) ;; *)
+                    [ "${up%%.*}" -ge "$at" ] && [ $((${up%%.*}-at)) -le 6 ] && return 0 ;;
+                esac
+            fi
+            topSlow ;;
+        /foreground) topSlow ;; # notification shade, only while still TOP
+        *) return 1 ;;
+    esac
+}
 top() {
-    local id rest
     [ -n "$uid" ] || return 1
-    if [ -s "$gameFile" ]; then
-        read -r id rest < "$gameFile"
-        [ "$id" = "$uid" ]
-        return
-    fi
+    if [ -s "$gameFile" ]; then gameTop; return; fi
+    [ "$gm" = 1 ] || return 1
     topSlow
 }
-topSlow() { [ -n "$uid" ] && [ "$(cmd activity get-uid-state "$uid" </dev/null 2>/dev/null)" = '2 (TOP)' ]; }
+topSlow() { [ -n "$uid" ] && [ "$(timeout 1 cmd activity get-uid-state "$uid" </dev/null 2>/dev/null)" = '2 (TOP)' ]; }
 findGame() {
     if [ -s "$gameFile" ]; then
-        read -r uid pkg rest < "$gameFile"
-        case "$uid" in ''|*[!0-9]*) uid= ;; *) return 0 ;; esac
+        read -r uid pkg rest < "$gameFile" && gameTop
+        return
     fi
     # Only the focused package on user 0, and only a game enabled in XArena.
     pkg=$(dumpsys -t 2 activity activities </dev/null | awk '
@@ -147,24 +258,33 @@ safeInput() {
     reason="layar mati"; [ "$(<"$light")" -gt 0 ] || return 1
     reason="kondisi baterai"; [ "$(<"$bat/health")" = Good ] || return 1
     reason="baterai di bawah 20%"; [ "$(<"$bat/capacity")" -ge 20 ] || return 1
-    reason="suhu baterai"; [ "$(<"$bat/temp")" -ge 150 ] && [ "$(<"$bat/temp")" -lt 450 ] || return 1
-    reason="tegangan adaptor turun"; [ "$(<"$chg/ADC_Charger_Voltage")" -ge 4200 ] || return 1
+    reason="suhu baterai di luar syarat 15 sampai <45 °C"; [ "$(<"$bat/temp")" -ge 150 ] && [ "$(<"$bat/temp")" -lt 450 ] || return 1
+    reason="tegangan adaptor turun di bawah 4,2 V"; [ "$(<"$chg/ADC_Charger_Voltage")" -ge 4200 ] || return 1
     reason="adaptor di bawah 18 W"; [ "$(<"$chg/adapter_capacity")" -ge 18 ] || return 1
     reason=
+}
+readCurrent() {
+    # mksh accepts an empty string as zero in a numeric test.
+    amps=$(<"$bat/current_now") || return 1
+    case "${amps#-}" in ''|*[!0-9]*|???????????*) return 1 ;; esac
 }
 # Why a running bypass ended, for the WebUI. Then try again after a pause:
 # one short dip must not leave the battery charging for the whole match.
 pauseFor() {
     hold=$((SECONDS+$1))
-    paused="Bypass dijeda $1 detik: $2"
-    echo "$(date +%H:%M) • $2" > "$run/last_release"
-    echo "$(date +%d/%m\ %H:%M) $2 arus=$(<"$bat/current_now") adaptor=$(<"$chg/adapter_capacity") gate=$(<"$gate")" >> "$run/releases"
+    paused="$2 • coba lagi dalam $1 detik"
+}
+recordRelease() {
+    local time
+    time=$(date '+%d/%m %H:%M')
+    echo "${time#* } • $1" > "$run/last_release"
+    echo "$time $1 arus=$(<"$bat/current_now") adaptor=$(<"$chg/adapter_capacity") gate=$(<"$gate")" >> "$run/releases"
 }
 # SmartPanel's own bypass manager polls tran-auto-test/pcb_temp whenever its
 # switch is on and a fast charger is connected. RS4 has no such sensor, and
 # the failed read is repeated without any delay: one whole CPU core, for as
-# long as the charger stays in. That manager cannot control this phone, so ask
-# it to leave with the panel's own signal. Our bypass follows the setting only.
+# long as the charger stays in. Its broadcast receiver reads the global switch
+# itself. Never toggle it: no way to distinguish our OFF from a concurrent tap.
 panelLoad() {
     local now rest row ticks
     load=0
@@ -178,7 +298,12 @@ panelLoad() {
     fi
     row=$(<"$proc/$spinPid/stat") || return 1
     set -- ${row##*\) }
+    [ "$#" -ge 13 ] || return 1
     ticks=$((${12}+${13}))
+    if [ -n "$spinAt" ] && [ "$ticks" -lt "$spinTicks" ]; then
+        panelUnknown "penghitung CPU berubah"
+        spinAt=; spinHigh=0
+    fi
     if [ -z "$spinAt" ]; then spinAt=$now; spinTicks=$ticks; return 1; fi
     [ $((now-spinAt)) -ge 6 ] || return 1
     # 100 ticks per second: percent of one core.
@@ -186,48 +311,111 @@ panelLoad() {
     spinAt=$now
     spinTicks=$ticks
 }
+panelNote() {
+    echo "$(date +%H:%M) • $1" > "$run/panel_fix"
+    note "SmartPanel: $1" "$2"
+}
+panelUnknown() {
+    [ -n "$spinCheck" ] || return 0
+    spinCheck=
+    panelNote "hasil belum terukur ($1), awal $spinBefore% satu inti." W
+}
 panelCheck() {
+    local rc=0 choice
+    if [ -n "$spinCheck" ] && [ ! -r "$proc/$spinCheck/stat" ]; then panelUnknown "proses berhenti"; fi
     panelLoad || return 0
-    if [ "$load" -lt 60 ]; then spinHigh=0; return 0; fi
+    # A successful broadcast alone says nothing about actual CPU use. Reuse
+    # the next normal sample of the same process, without a timer or poller.
+    if [ -n "$spinCheck" ]; then
+        if [ "$spinPid" != "$spinCheck" ]; then panelUnknown "proses berganti"
+        elif [ "$load" -lt 60 ]; then panelNote "beban turun $spinBefore% → $load% satu inti." S
+        else panelNote "beban masih tinggi, $spinBefore% → $load% satu inti." W; fi
+        spinCheck=
+    fi
+    if [ "$load" -lt 60 ]; then
+        [ "$spinWarn" = 0 ] || panelNote "beban kembali $load% satu inti." S
+        spinHigh=0; spinWarn=0; return 0
+    fi
     spinHigh=$((spinHigh+1))
     [ "$spinHigh" -ge 2 ] && [ "$spinFixes" -lt 5 ] || return 0
-    [ "$(global game_bypass_charging)" = 1 ] || return 0
+    [ "$spinWarn" != 1 ] || [ "$sw" != 1 ] || return 0
+    choice=$(global game_bypass_charging) || choice=
+    case "$choice" in
+        1)
+            [ "$spinWarn" = 1 ] || panelNote "beban $load% satu inti. Jika berlanjut, matikan bypass di XArena saat tidak diperlukan." W
+            spinWarn=1; return 0 ;;
+        0) [ "$spinWarn" = 1 ] || return 0 ;;
+        *) [ "$spinHigh" != 2 ] || panelNote "sakelar XArena tidak terbaca. Perbaikan dilewati." E; return 0 ;;
+    esac
     spinHigh=0
     spinFixes=$((spinFixes+1))
-    # The receiver reads the switch, so it is off for about 0.1 s.
-    spinOff=1
-    cmd settings --user 0 put global game_bypass_charging 0 </dev/null >/dev/null 2>&1
-    cmd activity broadcast --user 0 -a ACTION_BYPASS_CHANGER -p com.transsion.smartpanel </dev/null >/dev/null 2>&1
-    cmd settings --user 0 put global game_bypass_charging 1 </dev/null >/dev/null 2>&1
-    spinOff=0
-    echo "$(date +%H:%M) • menghentikan beban $load% satu inti" > "$run/panel_fix"
-    note "SmartPanel: menghentikan pembacaan sensor berulang di $load% satu inti" W
+    spinWarn=0
+    timeout 2 cmd activity broadcast --user 0 -a ACTION_BYPASS_CHANGER -p com.transsion.smartpanel </dev/null >/dev/null 2>&1 || rc=$?
+    if [ "$rc" != 0 ]; then
+        panelNote "sinyal berhenti gagal (kode $rc)." E
+        return 0
+    fi
+    spinBefore=$load
+    spinCheck=$spinPid
+    panelNote "beban $load% satu inti. Sinyal OFF dikirim. Menunggu hasil." W
+}
+waitBypass() {
+    status "Siaga: $1"
+    if [ -n "$owner" ]; then
+        release "$1" "${2:-S}" && reported=$state
+    else
+        once "$state" "${2:-I}"
+    fi
+}
+engageFailed() {
+    fails=$((fails+1))
+    hold=$((SECONDS+60*fails))
+    note "Gagal meminta bypass: $1. Coba lagi dalam $((60*fails)) detik." E
 }
 engage() {
-    [ "$(<"$bat/status")" = Charging ] && [ "$(<"$bat/current_now")" -gt 100000 ] || return
-    findGame || return
-    panel=$(pidof com.transsion.smartpanel) || return
-    case "$panel" in ''|*[!0-9]*) return ;; esac
+    local choice amps
+    readCurrent || { waitBypass "arus baterai tidak terbaca" E; return; }
+    [ "$(<"$bat/status")" = Charging ] && [ "$amps" -gt 100000 ] ||
+        { waitBypass "menunggu arus pengisian di atas 100 mA"; return; }
+    findGame || { waitBypass "game di depan belum terverifikasi"; return; }
+    panel=$(pidof com.transsion.smartpanel)
+    case "$panel" in ''|*[!0-9]*) waitBypass "proses SmartPanel tidak terverifikasi" W; return ;; esac
     # Recheck the switch after the package lookup. No persistent property,
     # thermal control, current limit or Android setting is written here.
-    enabled && safeInput && { [ -s "$gameFile" ] || [ "$(global transsion_game_mode)" = 1 ]; } &&
-        [ "$(global game_bypass_charging)" = 1 ] &&
-        [ "$(getprop "$vendorSwitch")" = 0 ] && [ "$(<"$gate")" = 0 ] || return
+    enabled || return
+    safeInput || { waitBypass "$reason"; return; }
+    [ -s "$gameFile" ] || [ "$(global transsion_game_mode)" = 1 ] || { waitBypass "sesi game tidak terkonfirmasi"; return; }
+    choice=$(global game_bypass_charging) || choice=
+    case "$choice" in
+        1) ;;
+        0) settingsAfter=0; waitBypass "sakelar bypass XArena OFF"; return ;;
+        *) settingsAfter=0; waitBypass "sakelar bypass XArena tidak terbaca" E; return ;;
+    esac
+    case "$(getprop "$vendorSwitch")" in
+        0) ;;
+        1) waitBypass "kontrol XOS aktif"; return ;;
+        *) waitBypass "kontrol XOS tidak terbaca" E; return ;;
+    esac
+    [ "$(<"$gate")" = 0 ] || { waitBypass "driver belum siap menerima jeda"; return; }
+    top || { waitBypass "game tidak lagi terkonfirmasi di depan"; return; }
     heartbeat || return
     # SmartPanel uses 110 for bypass, 0 to leave. The RS4 driver translates
     # 110 into a pause (readback 1); 40/60/80/100 have other meanings.
-    printf '110\n' > "$gate" || { fails=$((fails+1)); hold=$((SECONDS+60*fails)); note "Permintaan bypass ditolak" E; return; }
+    printf '110\n' > "$gate" || { engageFailed "driver menolak perintah"; return; }
     owner=$(stamp)
     if ! ours; then
-        fails=$((fails+1))
-        hold=$((SECONDS+60*fails))
-        release "request not confirmed"
+        engageFailed "$lost"
+        # Only roll back a request we can still prove belongs to this worker.
+        if ours; then release "Pembatalan permintaan yang gagal diverifikasi" W; else owner=; fi
         return
     fi
     fails=0
+    reported=
+    : > "$run/rescue"
+    verifyAt=$((SECONDS+6))
     guard "$$" </dev/null >/dev/null 2>&1 &
     status "Jeda pengisian aktif: $pkg"
-    note "ON: game aktif, sakelar XArena menyala"
+    note "XArena ON: driver menerima jeda (gate=1). Menunggu pemeriksaan arus."
     poll=2
 }
 panelAlive() {
@@ -243,60 +431,168 @@ restTask() {
     restAfter=$((SECONDS+1800))
     /system/bin/sh "$dir/appcode.sh" auto </dev/null >/dev/null 2>&1 &
 }
+# Piggyback on existing wakes. No charging writes, no inference from one
+# negative sample, and no stale alert after a disconnect or an XOS pause.
+chargeReset() {
+    if [ "$chargeWarn" = 1 ]; then
+        rm -f "$run/charge_warn"
+        note "Pemeriksaan daya selesai: $1." "${2:-I}"
+    fi
+    chargeWarn=0 chargeLevel= chargeNext=0 chargeCount=0
+}
+# Compare a verified drop with the first return of positive battery
+# current, even across a brief unplug. The divider reading is raw, not
+# total adapter current. No extra polling or commands to the charger.
+chargeTrace() {
+    local volts mode speed thermal div temp
+    volts=$(<"$chg/ADC_Charger_Voltage") || volts=
+    mode=$(<"$chg/Charging_mode") || mode=
+    speed=$(<"$chg/chgspeed_ctl") || speed=
+    thermal=$(<"$chg/Thermal_throttle") || thermal=
+    div=$(<"$dvchg/current_now") || div=
+    temp=$(<"$bat/temp") || temp=
+    case "$temp" in ''|*[!0-9]*|????*) temp='?' ;; *) temp="$((temp/10)),$((temp%10))" ;; esac
+    rs_event I RS4TranCharge "$1 · baterai $((amps/1000)) mA · suhu $temp °C · VBUS ${volts:-?} mV · mode=${mode:-?} · speed=${speed:-?} · thermal=${thermal:-?} · dvchg(raw)=${div:-?} · gate=0"
+}
+chargeSample() {
+    local level amps msg limit
+    if [ -n "$owner" ] || [ "$(<"$gate")" != 0 ]; then chargeReset "jeda pengisian"; return; fi
+    [ "$SECONDS" -ge "$chargeNext" ] || return 0
+    level=$(<"$bat/capacity")
+    case "$level" in [0-9]|[0-9][0-9]|100) ;; *) chargeReset "level tidak terbaca"; return ;; esac
+    if ! readCurrent; then chargeReset "arus tidak terbaca"; return; fi
+    if [ "$amps" -gt 100000 ]; then
+        if [ "$chargeFollow" -gt "$SECONDS" ]; then chargeTrace "Arus kembali masuk"; fi
+        chargeFollow=0
+        chargeReset "arus kembali masuk $((amps/1000)) mA" S
+    elif [ "$amps" -ge -100000 ]; then chargeReset "arus mendekati nol"
+    else
+        if [ -z "$chargeLevel" ] || [ "$level" -gt "$chargeLevel" ]; then
+            chargeReset "level meningkat"; chargeLevel=$level chargeAt=$SECONDS
+        fi
+        chargeCount=$((chargeCount+1))
+        if [ "$chargeWarn" = 0 ] && [ "$chargeCount" -ge 3 ] && [ $((SECONDS-chargeAt)) -ge 60 ] && [ "$level" -lt "$chargeLevel" ]; then
+            # XOS can cycle around its chosen limit with the driver open.
+            # Only consult settings on a potential warning, never every tick.
+            if [ "$chargeLevel" -ge 80 ] && [ "$(cmd settings --user 0 get system tran_settings_custom_charging_protection </dev/null)" = 1 ]; then
+                limit=$(cmd settings --user 0 get system tran_settings_custom_charging_protection_level </dev/null)
+                case "$limit" in 8[05]|9[05]|100)
+                    if [ "$level" -ge $((limit-1)) ]; then
+                        chargeReset "di sekitar batas pengisian"
+                        chargeNext=$((SECONDS+30))
+                        return
+                    fi ;;
+                esac
+            fi
+            msg="$chargeLevel% → $level% dalam $((SECONDS-chargeAt)) detik, arus $((amps/1000)) mA"
+            echo "$msg" > "$run/charge_warn"
+            note "Charger terhubung, jeda mati. $msg. Periksa beban, suhu dan kabel." W
+            chargeWarn=1
+            chargeTrace "Baterai turun"
+            chargeFollow=$((SECONDS+300))
+        fi
+    fi
+    chargeNext=$((SECONDS+30))
+}
+reserveCheck() {
+    local level
+    [ -s "$reservePref" ] && [ "$(<"$reservePref")" = on ] || return 0
+    [ "$SECONDS" -ge "$reserveAfter" ] && [ "$gm" = 0 ] && [ ! -s "$gameFile" ] || return 0
+    reserveAfter=$((SECONDS+30))
+    level=$(<"$bat/capacity")
+    case "$level" in [1-9]|1[0-5]) ;; [0-9][0-9]|100) [ ! -e "$run/reserve" ] || rm -f "$run/reserve"; return 0 ;; *) return 0 ;; esac
+    [ ! -e "$run/reserve" ] && [ "$(<"$online")" = 0 ] || return 0
+    case "$(global low_power)" in
+        1) : > "$run/reserve"; return 0 ;;
+        0) ;;
+        *) return 0 ;;
+    esac
+    [ ! -s "$gameFile" ] && [ "$(global transsion_game_mode)" = 0 ] && [ "$(<"$online")" = 0 ] || return 0
+    : > "$run/reserve" || return 0
+    if cmd power set-mode 1 </dev/null >/dev/null 2>&1 && [ "$(global low_power)" = 1 ]; then
+        note "Otomasi: penghemat baterai aktif pada $level%." S
+    else note "Otomasi: penghemat pada $level% belum terkonfirmasi. Periksa Kontrol." W; fi
+}
 evaluate() {
+    local amps
     poll=30
     # Also outside games: the panel can keep spinning while the phone charges.
-    if [ "$(<"$online")" = 1 ]; then panelCheck; else spinAt=; spinFixes=0; fi
     readSettings
+    if [ "$(<"$online")" = 1 ]; then panelCheck; chargeSample
+    else chargeReset "charger terputus"; panelUnknown "charger terputus"; spinAt=; spinHigh=0; spinFixes=0; spinWarn=0; fi
     if ! gameOn; then
-        status "Siaga: menunggu game"
-        release "game exited"; hold=0; restTask; return
+        if [ "$gm" = 0 ]; then
+            status "Siaga: menunggu game"
+            release "Sesi game selesai" && reported=
+        else
+            waitBypass "status game XArena tidak terbaca" W
+        fi
+        hold=0; reserveCheck; restTask; return
     fi
     poll=5
     if [ "$sw" != 1 ]; then
-        status "Siaga: sakelar bypass XArena mati"
-        release "switch off"; hold=0; return
+        if [ "$sw" = 0 ]; then waitBypass "sakelar bypass XArena OFF"
+        else waitBypass "sakelar bypass XArena tidak terbaca" E; fi
+        hold=0; return
     fi
     poll=2
-    if [ "$(<"$online")" != 1 ]; then
-        status "Siaga: charger tidak terhubung"
-        release "unplugged"; hold=0; return
-    fi
+    case "$(<"$online")" in
+        1) ;;
+        0) waitBypass "charger tidak terhubung"; hold=0; return ;;
+        *) waitBypass "status charger tidak terbaca" E; hold=0; return ;;
+    esac
     if ! safeInput; then
-        status "Siaga: $reason"
         if [ -n "$owner" ] && [ "$(<"$light")" -gt 0 ]; then pauseFor 30 "$reason"; fi
-        release "$reason"; return
+        waitBypass "$reason"; return
     fi
     [ "$SECONDS" -ge "$hold" ] || {
         status "Bypass dicoba lagi sebentar lagi"
-        release "waiting to retry"; return
+        release "Menunggu percobaan berikutnya"; return
     }
     if [ -z "$owner" ]; then
-        status "Menunggu game aktif dan pengisian normal"
-        [ "$(<"$gate")" = 0 ] && engage
+        case "$(<"$gate")" in
+            0) engage ;;
+            1) waitBypass "jeda sudah aktif di luar RS4 (gate=1)" ;;
+            *) waitBypass "status driver tidak terbaca" E ;;
+        esac
         return
     fi
     if ! ours; then
-        pauseFor 60 "kontrol pengisian diubah sistem"; release "controller changed"; return
+        status "Bypass dicoba lagi sebentar lagi"
+        release changed; return
     fi
-    if ! top || ! panelAlive; then
-        release "game or panel no longer active"; return
+    top || { waitBypass "game tidak lagi terkonfirmasi di depan"; return; }
+    panelAlive || { waitBypass "proses SmartPanel tidak lagi aktif" W; return; }
+    # gate=1 confirms the driver's request, not the battery current. Use the
+    # existing sample after settling. Report a recovery once, not every tick.
+    if ! readCurrent; then
+        if [ "$verifyAt" != -1 ]; then note "Jeda belum terverifikasi: arus baterai tidak terbaca (gate=1)." E; fi
+        verifyAt=-1
+        amps=0
+    elif [ "$verifyAt" != 0 ] && [ "$SECONDS" -ge "$verifyAt" ]; then
+        if [ "$amps" -le 100000 ]; then
+            note "Jeda terverifikasi: gate=1, arus baterai $((amps/1000)) mA." S
+            verifyAt=0
+        elif [ "$verifyAt" != -1 ]; then
+            note "Jeda belum terverifikasi: gate=1 tetapi arus masih masuk $((amps/1000)) mA." W
+            verifyAt=-1
+        fi
     fi
     # The battery may help out in heavy scenes: that is normal and much cooler
     # than charging. Only give up when the adapter clearly is not feeding us.
-    if [ "$(<"$bat/current_now")" -lt -1000000 ]; then
+    if [ "$amps" -lt -1000000 ]; then
         [ "$drain" -gt 0 ] || drain=$SECONDS
     else
         drain=0
     fi
     if [ "$drain" -gt 0 ] && [ $((SECONDS-drain)) -ge 30 ]; then
-        pauseFor 120 "daya adaptor tidak cukup"; release "insufficient adapter input"; return
+        pauseFor 120 "daya adaptor tidak cukup"; release "daya adaptor tidak cukup"; return
     fi
     heartbeat || exit 1
 }
 finish() {
-    [ "$spinOff" = 0 ] || cmd settings --user 0 put global game_bypass_charging 1 </dev/null >/dev/null 2>&1
-    release "service stopped"
+    release "Layanan bypass berhenti"
+    panelUnknown "layanan berhenti"
     [ -z "$listener" ] || kill "$listener" 2>/dev/null || :
     rm -f "$run/pid"
 }
@@ -319,6 +615,7 @@ set -- $(<"/proc/$$/stat")
 renice -n $((5-(${19}))) -p "$$" >/dev/null 2>&1
 trap finish EXIT
 trap 'exit 0' HUP INT TERM
+rm -f "$run/charge_warn"
 printf '%s\n' "$$" > "$run/pid"
 # Android writes settings atomically. Watch file names only and ask the
 # settings service for the relevant keys. A timeout covers missed events.

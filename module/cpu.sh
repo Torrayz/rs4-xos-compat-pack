@@ -88,7 +88,7 @@ cpu_start() {
         >> "$cpu_run/control.lock" || return 1
     cpu_state=max
     echo "performance saat merender" > "$cpu_run/last_cpu"
-    rs_log I RS4MLFocus "CPU: $little / $big → performance, mengikuti batas kernel"
+    rs_log S RS4MLFocus "CPU: $little / $big → performance, mengikuti batas kernel"
 }
 
 cpu_update() {
@@ -96,6 +96,7 @@ cpu_update() {
     if ! kill -0 "$guard" 2>/dev/null; then
         cpu_restore
         cpu_state=external
+        rs_log E RS4MLFocus "CPU: pengaman tidak terdeteksi. Pengaturan performa dihentikan."
         return
     fi
     if [ "$SECONDS" -ge "$health_after" ]; then
@@ -123,6 +124,6 @@ cpu_update() {
     if ! cpu_start; then
         cpu_restore
         cpu_state=external
-        rs_log I RS4MLFocus "CPU: governor dikelola sistem atau modul lain"
+        rs_log I RS4MLFocus "CPU: peralihan ke performance tidak terkonfirmasi. Mengikuti governor sistem."
     fi
 }

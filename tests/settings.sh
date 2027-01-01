@@ -10,7 +10,7 @@ dir=$PWD/module
 pl_run=$tmp/run pl_set=$tmp/set pl_proc=$tmp/proc pl_net=$tmp/net ct_vm=$tmp/swap ct_io=$tmp/io ct_online=$tmp/online tb_mem=$tmp/mem
 mkdir "$pl_run" "$tmp/db"; echo 100 > "$ct_vm"; echo '[mq-deadline] kyber none' > "$ct_io"; echo 0 > "$ct_online"; : > "$tmp/calls"
 echo 'MemAvailable: 2048000 kB' > "$tb_mem"
-rs_event() { :; }; rs_log() { :; }; sleep() { :; }; idle_apps() { echo com.idle.one; echo com.idle.two; }
+rs_event() { echo "$*" >> "$tmp/events"; }; rs_log() { rs_event "$@"; }; sleep() { :; }; idle_apps() { echo com.idle.one; echo com.idle.two; }
 mkdir -p "$tmp/net/wlan0" "$tmp/proc/net"; echo up > "$tmp/net/wlan0/operstate"; echo Iface > "$tmp/proc/net/route"
 stubborn= reach=0
 v() { cat "$tmp/db/$1" 2>/dev/null || echo null; }
@@ -32,10 +32,15 @@ cmd() {
         'package list packages --user 0') echo package:com.user.app; echo package:com.game.one; echo package:com.game.onetwo ;;
         'package path --user 0 com.game.one'|'package path --user 0 com.user.app') echo 'package:/data/app/x/base.apk' ;;
         'package path --user 0 com.android.phone') echo 'package:/system/priv-app/x.apk' ;;
-        'game set --downscale '*) [ -n "$stubborn" ] || echo "[Name:$5 Modes: {4=[Game Mode:4,Scaling:$4,Use Angle:false]}]" > "$tmp/db/scale.$5" ;;
+        'game set --downscale '*)
+            [ -z "$stubborn" ] || return 0
+            local ratio=$4
+            [ "$ratio" != disable ] || ratio=1.0
+            echo "[Name:$5 Modes: {2=[Game Mode:2,Scaling:0.7,Use Angle:false], 4=[Game Mode:4,Scaling:$ratio,Use Angle:false]}]" > "$tmp/db/scale.$5"
+            echo custom > "$tmp/db/mode.$5" ;;
         'game reset '*) rm -f "$tmp/db/scale.$3" ;;
-        'game list-configs '*) v "scale.$3" ;;
-        'game list-modes com.game.'*) echo "$3 current mode: standard, available game modes: [standard,custom]" ;;
+        'game list-configs '*) if [ -e "$tmp/db/scale.$3" ]; then v "scale.$3"; else echo "$3 interventions: "; fi ;;
+        'game list-modes com.game.'*) echo "$3 current mode: $(cat "$tmp/db/mode.$3" 2>/dev/null || echo standard), available game modes: [standard,custom]" ;;
         'game list-modes '*) echo "Package $3 is not of game type, to use the game mode commands, it must specify game category in the manifest" ;;
         'window size') echo 'Physical size: 720x1612'; [ ! -e "$tmp/db/override" ] || echo 'Override size: 540x1209' ;;
         'netpolicy get restrict-background') echo "Restrict background status: $(v data)" ;;
@@ -61,6 +66,9 @@ for bad in 'refresh 75' 'refresh 60;id' 'color 101' 'color -1' 'anim 2' 'dark ye
 done
 # Each control answers only after reading its value back.
 is "$(field 'Respons sentuhan')" auto touch1
+is "$(field 'Hemat otomatis')" off reserve
+try ct_set reserve on; is "$(field 'Hemat otomatis')" on reserve2
+try ct_set reserve off; is "$(field 'Hemat otomatis')" off reserve3
 for level in light quick max auto; do
     try ct_set touch "$level"; is "$code:$(field 'Respons sentuhan')" "0:$level" touch2
 done
@@ -72,6 +80,17 @@ try ct_set anim 0.5; is "$code$(v global.animator_duration_scale)" 00.5 4; is "$
 try ct_set dark on; is "$code$(field Gelap)" 0on 7; try ct_set dark off; is "$code$(field Gelap)" 0off 8
 try ct_set scan off; is "$code$(field Pindai)" 0off 9; try ct_set scan on; is "$code$(field Pindai)" 0on 10
 try ct_set bypass on; is "$code$(field Bypass)" 0on 11; try ct_set bypass off; is "$code$(field Bypass)" 0off 12
+grep -q '^S .*Sakelar bypass XArena OFF' "$tmp/events" || bad switchlog '' OFF
+: > "$tmp/events"; stubborn=1; try ct_set bypass on; stubborn=
+is "$code$(field Bypass)" 1off switchrejected
+grep -q '^E .*bypass: on.*berbeda' "$tmp/events" && ! grep -q '^S ' "$tmp/events" || bad result "$(cat "$tmp/events")" ditolak
+(
+    cmd() { return 9; }
+    try ct_set bypass on; is "$code" 1 binder; has "$out" 'kode 9' binder
+    df() { echo 'disk 0 1 100'; }
+    try ct_do cache; is "$code" 1 cache; has "$out" 'kode 9' cache
+    try ct_do clean; is "$code" 1 clean; has "$out" '2 permintaan ditolak' clean
+) || exit 1
 try ct_set saver on; is "$code$(field Hemat)" 0on 13; try ct_set saver off; is "$code$(field Hemat)" 0off 14
 echo 1 > "$ct_online"; try ct_set saver on; is "$code" 1 15; has "$out" 'charger dicabut' 16; echo 0 > "$ct_online"
 stubborn=1; try ct_set refresh 60; is "$code" 1 17; try ct_set saver on; is "$code" 1 18; try ct_set anim 1; is "$code" 1 19; stubborn=
@@ -104,6 +123,23 @@ nets() { net_now; echo "$net"; }; is "$(nets)" wifi 59c; echo down > "$pl_net/wl
 # Wi-Fi: one command per change, none without a journal.
 : > "$tmp/calls"; wifi_fast off; wifi_fast on; wifi_fast on; is "$(wc -l < "$tmp/calls")" 1 48; wifi_fast off; wifi_fast off; is "$(wc -l < "$tmp/calls")" 2 49
 stubborn=1; wifi_fast on && bad 50 '' gagal; [ ! -e "$pl_run/wifi" ] || bad 51 jurnal ''; stubborn=
+wifi_fast on; quiet_set on; data_first on; : > "$pl_run/shade"
+(
+    cmd() {
+        case "$*" in
+            *'get global zen_mode') echo 1 ;;
+            'netpolicy get restrict-background') echo enabled ;;
+            *) return 8 ;;
+        esac
+    }
+    play_end && bad retry '' refused
+    play_end && bad retry '' refused
+    for f in "$pl_run/wifi" "$pl_run/shade" "$pl_set/undo.quiet" "$pl_set/undo.data" "$pl_run/retry"; do [ -e "$f" ] || bad retry "$f" journal; done
+) || exit 1
+play_end || bad retry '' restored
+is "$(v global.zen_mode) $(v data)" '0 disabled' retry
+[ ! -e "$pl_run/retry" ] || bad retry '' resolved
+rm -f "$tmp/db/shade"
 
 # Overlay settings: only listed keys and values, one line per key.
 try ct_hud on; is "$code" 0 60; try ct_hud set size 120; try ct_hud set size 90; try ct_hud set items cpu,power; try ct_hud set color 0a1b2c-ffffff-101010; try ct_hud set items none; is "$code" 0 61
@@ -162,11 +198,26 @@ try ct_hud on; try ct_set lock on; sleeper 4242 rs4-hud; grip_off; is "$(cat "$p
 rm "$pl_run/hud"; play_watch; is "$(cat "$pl_proc/tp_rotate")" 0 98j; [ ! -e "$pl_run/grip" ] || bad 98k catatan ''; echo 3 > "$pl_proc/tp_rotate"; echo 1 > "$pl_run/grip"; play_end; is "$(cat "$pl_proc/tp_rotate")" 0 98l; rm "$pl_proc/tp_rotate"
 # Games and their resolution. It belongs to one game: never to the screen, never to
 # another app, and the uninstaller knows whom to put back.
-all() { ct_games | tr '\n' '|'; }
+all() { ct_games | grep -v '^Profil:' | tr '\n' '|'; }
 is "$(all)" 'Layar asli: 720x1612|Game: com.game.one 100 1|' 100; try ct_scale com.game.one 80; is "$code$(cat "$pl_set/scaled")" 0com.game.one 101; is "$(all)" 'Layar asli: 720x1612|Game: com.game.one 80 1|' 102
 try ct_scale com.game.one 70; is "$(cat "$pl_set/scaled")" com.game.one 102b; try ct_scale com.game.one 100; is "$(all)" 'Layar asli: 720x1612|Game: com.game.one 100 1|' 103; [ ! -s "$pl_set/scaled" ] || bad 103b "$(cat "$pl_set/scaled")" kosong
 : > "$tmp/calls"; for app in com.user.app com.android.phone com.android.systemui; do try ct_scale $app 60; is "$code" 1 103c; has "$out" 'hanya untuk game' 103d; done; grep -qE 'game (set|reset)|window|density' "$tmp/calls" && bad 103e "$(cat "$tmp/calls")" 'tidak ada perubahan'
 stubborn=1; try ct_scale com.game.one 90; is "$code" 1 103f; stubborn=; : > "$tmp/db/override"; has "$(all)" 'Layar diubah: 540x1209' 103g; rm "$tmp/db/override"
+[ ! -s "$pl_set/scaled" ] || bad denied 'registered' ''
+cmd game set --downscale 0.8 com.game.one
+echo standard > "$tmp/db/mode.com.game.one"
+has "$(ct_games)" 'Profil: com.game.one standard 80' stored
+has "$(all)" 'Game: com.game.one 100 1' standard
+(
+    mode_scale '[Game Mode:4,Scaling:0.0,Use Angle:false]' 4 && is "$scale" 100 zero || exit 1
+    mode_scale '[Game Mode:4,Scaling:0.75,Use Angle:false]' 4 && is "$scale" 75 half || exit 1
+    if mode_scale '[Game Mode:4,Scaling:0.8bad,Use Angle:false]' 4; then bad malformed "$scale" rejected; fi
+) || exit 1
+echo performance > "$tmp/db/mode.com.game.one"; has "$(all)" 'Game: com.game.one 70 1' other
+echo custom > "$tmp/db/mode.com.game.one"; try ct_scale com.game.one 60
+is "$(cat "$pl_set/scale.com.game.one")" 'custom 80 60' previous
+echo '' > "$tmp/db/scale.com.game.one"; try ct_scale com.game.one 100
+is "$code" 1 unknown; is "$(cat "$pl_set/scaled")" com.game.one journal
 for bad in 'com.game.one 85' 'com.game.one 50;id' '-x 80' 'nodots 80' 'a.b/c 80'; do : > "$tmp/calls"; try ct_scale $bad; [ "$code" != 0 ] && [ ! -s "$tmp/calls" ] || bad 104 "$bad" ditolak; done
 # Stopping an app: the user's own ones, never this page's host.
 try ct_stop com.user.app; is "$code" 0 110; for bad in com.android.phone com.resukisu.resukisu com.tidak.ada '--user'; do : > "$tmp/calls"; try ct_stop $bad; [ "$code" != 0 ] && ! grep -q force-stop "$tmp/calls" || bad 111 "$bad" ditolak; done
