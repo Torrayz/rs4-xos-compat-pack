@@ -15,7 +15,8 @@ function installGuides() {
       'Kondisi|Menilai suhu, arus, ruang tersedia dan layanan modul. Saran suhu hanya petunjuk, bukan batas keamanan sistem.',
       'SIM|Bedakan SIM internet dan layanan telepon IMS. 4G saja bisa menghalangi panggilan jika suara 4G belum terdaftar.',
       'Tidur|Membandingkan lama CPU tertidur dengan seluruh waktu layar mati saat memakai baterai. Musik dan hotspot dapat mengurangi waktu tidur.',
-      'Game|Merangkum hingga lima match minimal tiga menit, dengan game dan target FPS yang sama. Membandingkan hasil jika hanya satu setelan berbeda.',
+      'Game|Merangkum hingga lima match minimal tiga menit dengan game dan target FPS yang sama. Berisi skor performa, irama frame, prediksi suhu, pola aplikasi latar, perbandingan jaringan dan saran setelan terukur.',
+      'Kesehatan|Ringkasan mingguan saat HP siaga, dingin, dicas, layar mati dan di luar game. Data yang tidak tersedia ditandai, bukan dianggap normal. Tekan Periksa sekarang untuk pemeriksaan manual saat tidak bermain.',
     ],
     'Log diagnostik': [
       'Catatan ada di HP. Pilih Masalah untuk melihat peringatan dan kegagalan, atau Semua untuk mencari pemulihannya.',
@@ -39,7 +40,8 @@ function installGuides() {
     'Asisten RS4': [
       'Ketuk RS4 Doctor lalu pilih satu pemeriksaan. SIM dan Tidur hanya dibaca saat tab itu dibuka.',
       'Baterai turun saat dicas|Buka Kondisi untuk melihat arus dan suhu. Peringatan muncul setelah beberapa sampel, saat charger terhubung dan pengisian tidak dijeda.',
-      'Game|Lihat apakah panas atau lonjakan ping sering muncul di match terakhir dengan target FPS yang sama.',
+      'Game|Lihat apakah panas atau lonjakan ping sering muncul di match terakhir dengan target FPS yang sama, beserta skor performa dan saran setelan dari match terukur.',
+      'Kesehatan|Pemeriksaan otomatis paling sering sekali per 7 hari dan disimpan lokal maksimal 12 ringkasan. Tidak ada alarm atau pemeriksaan paksa saat kondisi belum cocok.',
     ],
     'Layanan modul': [
       'Lihat komponen yang berhasil terhubung. Jika ada yang belum siap, buka Log diagnostik → Masalah untuk melihat alasannya.',
@@ -66,6 +68,7 @@ function installGuides() {
     'Saran dari match terakhir': [
       'RS4 mencari petunjuk dari FPS, panas, beban GPU dan jaringan. Saran tidak mengubah pilihan sampai kamu menekan tombolnya.',
       'Cara membandingkan|Ubah satu hal saja. Mainkan game dan mode yang sama minimal tiga menit. Beberapa match lebih meyakinkan daripada satu.',
+      'Adaptive|Bila beberapa match sudah memakai setelan berbeda dengan game dan target FPS sama, RS4 menyarankan setelan dengan skor terukur paling stabil.',
     ],
     'Mode XArena': [
       'Tombol di sini hanya untuk membandingkan. Ganti mode dari panel XArena saat bermain.',
@@ -96,7 +99,8 @@ function installGuides() {
       'Ketuk match untuk melihat grafik. FPS rata-rata bisa terlihat bagus walau sesekali tersendat.',
       'Di bawah target|Makin kecil makin stabil. Lobi, loading dan batas dari game juga bisa menurunkan angka.',
       'Target dan batas panas|60 dari target 60 dihitung lancar walau sebelumnya target 120. Lihat perubahan target, permintaan batas layar XOS dan batas CPU/GPU secara terpisah.',
-      'Ping|Perkiraan dari koneksi game. Tidak selalu sama dengan angka di dalam game.',
+      'Ping|Perkiraan dari koneksi game. Tidak selalu sama dengan angka di dalam game. Sesi data seluler baru mencatat SIM 1 atau SIM 2 bila slotnya terbaca.',
+      'Skor dan irama|Skor performa merangkum waktu di bawah target, 1% terendah, patah frame, panas dan konsumsi baterai. Data yang belum ada ditandai, bukan diisi angka tetap.',
     ],
     'Fitur XArena': [
       'Periksa apa yang dilakukan modul saat game berjalan. Buka Aktivitas terakhir untuk melihat alasan bypass dilepas atau mode berubah.',

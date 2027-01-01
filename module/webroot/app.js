@@ -319,7 +319,7 @@ function listen(words, part, done) {
       return plain();
     }
     if (Date.now() > limit) return end(1, lost);
-    setTimeout(look, words[0] !== 'page' ? 600 : ['signal', 'rest', 'doctor', 'coach'].includes(words[1]) ? 80 : 10);
+    setTimeout(look, words[0] !== 'page' ? 600 : ['signal', 'rest', 'doctor', 'coach', 'health'].includes(words[1]) ? 80 : 10);
   };
   look();
 }
@@ -859,9 +859,11 @@ function parseHistory(output) {
       const counts = part.slice(1, 5).map(Number);
       if (part.length === 6 && counts.every(Number.isFinite)) list[list.length - 1].reasons = { counts, app: part[5] };
     } else if (line.startsWith('D|') && list.length) {
-      const [, scale, net, from, to, plugged, drain, heat, clean, ping, high, count, profile] = line.split('|');
+      const part = line.split('|');
+      const [, scale, net, from, to, plugged, drain, heat, clean, ping, high, count, profile] = part;
       const [size, start, end, share, pace, usual, worst, asked] = [scale, from, to, plugged, drain, ping, high, count].map(Number);
-      if (asked >= 0) list[list.length - 1].facts = { scale: size, profile, net, from: start, to: end, plugged: share, drain: pace, heat, clean, ping: asked > 5 ? usual : 0, high: worst };
+      const slot = Number(part[13]);
+      if (asked >= 0) list[list.length - 1].facts = { scale: size, profile, net, from: start, to: end, plugged: share, drain: pace, heat, clean, ping: asked > 5 ? usual : 0, high: worst, slot: net === 'data' && [1, 2].includes(slot) ? slot : undefined };
     } else if (line.startsWith('H|') && list.length) {
       // Covered range in seconds, then start-end:count for readings with hitches.
       const [, from, to, spans = ''] = line.split('|');
@@ -967,13 +969,19 @@ function showMatch(match) {
   if (facts) {
     parts.push(factRow(facts.profile ? 'Skala Android' : 'Skala lama · belum pasti', !facts.scale ? 'Belum diketahui' : facts.scale === 100 ? 'Asli' : `${facts.scale}%`));
     parts.push(factRow('Baterai', `${facts.from}% → ${facts.to}%${facts.drain > 0 ? ` · ${facts.drain} mA` : ' · dicas'}`));
-    const net = { wifi: 'Wi-Fi', data: 'Data seluler' }[facts.net];
+    const net = facts.net === 'data' && facts.slot ? `Data seluler SIM ${facts.slot}` : { wifi: 'Wi-Fi', data: 'Data seluler' }[facts.net];
     if (net) parts.push(factRow(net, facts.ping ? `ping ${facts.ping} ms, sesekali ${facts.high} ms` : 'ping tidak terukur'));
   }
+  const score = matchScore(match);
+  if (score.score !== null)
+    parts.push(factRow('Skor performa', `${score.score}/100 · ${score.grade}`),
+      node('small', `Dasar: ${score.basis.join('; ')}.` + (score.missing.length ? ` Data kurang: ${score.missing.join(', ')}.` : ''), 'note'));
   if (match.busy !== undefined) {
     parts.push(node('h3', 'Kelancaran dan GPU'));
     if (match.late) parts.push(factRow('Mulus terpanjang tanpa patah', minutes(smoothest(match.late))));
     if (match.worst > 0) parts.push(factRow('Patah 50 ms atau lebih', `${match.hitches} kali`), factRow('1% terendah', `${match.worst} FPS`));
+    const pacing = framePacing(match);
+    if (pacing?.hits) parts.push(factRow('Patah di awal · tengah · akhir', `${pacing.early} · ${pacing.middle} · ${pacing.end}`));
     parts.push(factRow('Beban GPU rata-rata', `${match.busy}%`));
     if (match.full > 0) parts.push(factRow('Kecepatan GPU saat sibuk', `${match.mhz} dari 1003 MHz`));
     if (match.floor > 0) parts.push(factRow('GPU dijaga modul', `${match.floor}% waktu`));
@@ -1043,6 +1051,14 @@ function advise(match) {
   }
   if (facts && choices.has('Panas') && choices.get('Panas') !== facts.heat) return tip('good', 'Batas panas sudah diganti', 'Main satu match lagi untuk melihat bedanya.');
   if (facts && choices.has('Bersih') && choices.get('Bersih') !== facts.clean) return tip('good', 'Penutup aplikasi latar sudah diganti', 'Main satu match lagi untuk melihat bedanya.');
+  const plan = adaptivePlan(match, matches, scales);
+  if (plan) {
+    const [, read] = traits[plan.key], best = read(plan.value), older = read(plan.current.value);
+    const evidence = `Skor ${Math.round(plan.best.score)} dari ${plan.best.n} match vs ${Math.round(plan.current.score)} dari ${plan.current.n} match.`;
+    if (plan.key === 'scale') return tip('good', `Resolusi ${best} terukur lebih stabil`, `${evidence} Main dengan setelan sekarang: ${older}. Coba ${best} lalu bandingkan lagi.`, [`Coba resolusi ${best}`, ['scale', match.app, String(plan.value)]]);
+    if (plan.key === 'heat') return tip('good', `Batas panas ${best} terukur lebih stabil`, `${evidence} Main dengan setelan sekarang: ${older}.`, [best === 'open' ? 'Longgarkan batas panas' : 'Pakai batas panas bawaan', ['thermal', String(plan.value)]]);
+    return tip('good', `Aplikasi latar ${best} terukur lebih stabil`, `${evidence} Main dengan setelan sekarang: ${older}.`, [plan.value === 'on' ? 'Tutup aplikasi latar saat main' : 'Biarkan aplikasi latar', ['clean', String(plan.value)]]);
+  }
   if (match.limits?.xos) {
     const { xos, ticks, unknown } = match.limits;
     return tip('warm', 'XOS sempat meminta batas layar', `Sinyal panas XOS aktif pada ${limitShare(xos, ticks - unknown)} sampel terbaca. Coba turunkan kecerahan untuk mengurangi panas. Lihat rincian di Riwayat match.`);
@@ -1079,9 +1095,17 @@ function advise(match) {
   return tip('', 'Bukan dari HP', 'CPU dan GPU masih longgar saat FPS turun. Biasanya lobi, loading, atau batas FPS dari gamenya sendiri.');
 }
 function network({ facts }, tip) {
-  const text = `Ping biasanya ${facts.ping} ms, tapi sesekali ${facts.high} ms.`;
+  const report = networkReport(matches), ranked = report.groups.filter(g => g.samples > 0);
+  let compare = '';
+  if (ranked.length > 1) {
+    const a = report.bestPing, b = report.steadiest;
+    compare = a.key === b.key
+      ? ` Dari riwayat, ${a.label} punya ping rata-rata terendah (${unit(a.ping, ' ms')}) dan lonjakan ≥150 ms paling jarang (${unit(a.spikeShare * 100, '% sesi', 0)}).`
+      : ` Dari riwayat, ping rata-rata terendah ${a.label} (${unit(a.ping, ' ms')}), lonjakan ≥150 ms paling jarang ${b.label} (${unit(b.spikeShare * 100, '% sesi', 0)}).`;
+  }
+  const text = `Ping biasanya ${facts.ping} ms, tapi sesekali ${facts.high} ms.${compare} Pemilihan jaringan tetap manual.`;
   if (facts.net === 'data' && state.get('firstdata') === 'off') return tip('warm', 'Jaringannya naik turun', `${text} Aplikasi latar bisa ikut memakai datanya.`, ['Utamakan data untuk game', ['set', 'firstdata', 'on']]);
-  return tip('warm', 'Jaringannya naik turun', `${text} ${facts.net === 'wifi' ? 'Mendekat ke router atau pakai Wi-Fi 5 GHz.' : 'Coba pindah tempat atau ganti kartu data.'}`);
+  return tip('warm', 'Jaringannya naik turun', `${text} ${facts.net === 'wifi' ? 'Mendekat ke router atau pakai Wi-Fi 5 GHz.' : facts.net === 'data' && facts.slot ? `Coba pindah tempat atau bandingkan SIM di RS4 Doctor · Game.` : 'Coba pindah tempat atau bandingkan jaringan di RS4 Doctor · Game.'}`);
 }
 function paintAdvice() {
   const { level, title, text, action } = advise(matches[0]), proof = compare(matches);

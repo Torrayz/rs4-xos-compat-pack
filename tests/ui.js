@@ -27,6 +27,7 @@ try {
     assert.deepEqual(page.split('\n').map(l => l.split(' ').slice(0, 2).join(' ')), expected.map(section => '@@' + section + ' 0'));
     assert(page.includes('\x1f'));
   }
+  assert.match(su(`sh ${stage}/action.sh page health`), /^@@health 0/);
   for (const a of ['live', 'status', 'gaming', 'monitor', 'profile', 'control', 'games', 'worker', 'hud status', 'widget']) real[a] = su(`sh ${stage}/action.sh ${a}`);
 } finally { su(`rm -r ${stage}`); }
 const put = (text, fields) => {
@@ -49,6 +50,7 @@ const base = {
   games: 'Layar asli: 720x1612\nGame: com.mobile.legends 100 1\nGame: com.other.racer 100 0\nGame: com.new.zzz9 90 1', 'hud status': 'on=1\nrunning=0\nsize=110\nitems=cpu,gpu,chip\nlock=1\nswipes=3',
   memory: 'Total RAM (PSS): 4,63 MiB', widget: 'Widget: belum\nLatar widget: glass', busy: 'Sibuk: com.contoh.belanja 72.5 1\nSibuk: android 20.1 0',
   logs: '1798639946001|W|Sentuhan|Gagal menulis\n1798639946000|I|RS4MLFocus|Game dimulai\n1798639946002|E|APK|<b>Crash</b>\n1798639946082|S|RS4XArenaBypass|Jeda terverifikasi\nbaris rusak',
+  health: 'Laporan: 2\nTerakhir: 01/01 03:00\nSumber: Otomatis\nStatus: perhatian\nBaterai: kapasitas 27% · suhu 40,0 °C · kapasitas penuh belum terverifikasi\nPengisian: charger terhubung · mode normal\nRAM: RAM tersedia 3,0 GiB dari 7,5 GiB (40%)\nTren: Ringkasan pertama\nSensor: 2 valid, 1 nilai tidak valid\nPenyimpanan: UFS life_time_a 0x02\nSaran: Sebagian data belum terverifikasi',
 };
 for (const [name, text] of Object.entries(real)) assert.match(text, /\S/, name);
 assert.match(real.monitor, /^cpu7 [\d ]+$/m); assert.match(real.monitor, /^Bangun: [\d.]+ now at \d+/m); assert.match(real.monitor, /^Simpan: \d+ \d+$/m);
@@ -86,7 +88,7 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
   const read = name => { if (name === 'live' || name === 'monitor') data[name] = later(data[name]); return data[name === 'hud' ? 'hud status' : name]; };
   const section = name => `@@${name} 0 ${read(name).replaceAll('\n', '\x1f')}`;
   const layout = { home: ['live', 'control', 'status', 'live'], gaming: ['gaming', 'hud', 'control', 'games'], control: ['control', 'profile'], monitor: ['monitor', 'monitor'], look: ['widget'], logs: ['logs'] };
-  Object.assign(layout, { doctor: ['status', 'monitor'], signal: ['signal'], rest: ['rest'], coach: ['gaming'] });
+  Object.assign(layout, { doctor: ['status', 'monitor'], signal: ['signal'], rest: ['rest'], coach: ['gaming'], health: ['health'] });
   shown.reserve = 'Hemat otomatis';
   const answer = line => {
     const [a, b, c] = line.split(' ');
@@ -349,7 +351,7 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
     await flip('night', false);
     await go('home');
   }
-  assert(!calls.some(x => /^page (signal|rest|doctor|coach)/.test(x)));
+  assert(!calls.some(x => /^page (signal|rest|doctor|coach|health)/.test(x)));
   data.status = put(base.status, { 'Daya turun': '60% → 59% dalam 60 detik', Charger: 'Terhubung', 'Jeda pengisian': 'Tidak aktif' });
   data.monitor = put(base.monitor, { Online: 1, Jeda: 0, Arus: -420000, Persen: 59, 'Mode cas': 'Hiper', VBUS: 9700, 'Termal cas': 0 });
   await press('doctorOpen');
@@ -371,8 +373,16 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
   await pick('doctorTabs', 'rest'); assert.match(text('diagnosis'), /75%.*2,0% per jam/);
   data.rest = 'Layar mati: 4\nTidur: 8';
   await press('doctorRead'); assert.match(text('diagnosis'), /Belum ada catatan/);
+  await pick('doctorTabs', 'health');
+  assert.match(text('diagnosis'), /Ada yang perlu dipantau.*2 ringkasan tersimpan.*kapasitas 27%.*3,0 GiB.*2 valid.*life_time_a/);
+  assert.equal(el('healthNow').hidden, false);
+  await press('healthNow'); assert(calls.includes('health manual')); assert.match(text('diagnosis'), /Ada yang perlu dipantau/);
+  data.health = 'Laporan: 0';
+  await press('doctorRead'); assert.match(text('diagnosis'), /Belum ada pemeriksaan kesehatan/);
+  data.health = base.health;
   data.gaming = `${base.gaming}\nM|1798050100|MLBB|Performa|5|59|60|0|47|38|0|0|0|0|0\nT|300|0|150|0|1|120`;
-  await pick('doctorTabs', 'coach'); assert.match(text('diagnosis'), /match terakhir.*FPS.*Panas saat main.*Batas layar XOS.*50%.*120 FPS/);
+  await pick('doctorTabs', 'coach'); assert.equal(el('healthNow').hidden, true);
+  assert.match(text('diagnosis'), /match terakhir.*FPS.*Panas saat main.*Batas layar XOS.*50%.*120 FPS/);
   data.gaming = base.gaming;
   data.monitor = base.monitor; data.status = base.status;
   el('doctor').close(); await settle(); assert(following('stream home 3'));
