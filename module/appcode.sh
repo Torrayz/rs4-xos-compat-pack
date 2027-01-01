@@ -9,6 +9,7 @@ ac_bat=/sys/class/power_supply/battery
 ac_online=/sys/class/power_supply/charger/online
 ac_light=/sys/class/leds/lcd-backlight/brightness
 ac_game=/dev/rs4-ml-focus/game
+ac_gate=/sys/devices/platform/charger/tran_aichg_disable_charger
 ac_zones=/sys/class/thermal
 ac_board=
 ac_prof=/data/misc/profiles
@@ -28,9 +29,14 @@ ac_save() {
 # Automatic compilation can wait until fast charging has tapered. Check
 # before asking ART for the list and again between apps, never mid-compile.
 ac_rest() {
-    local amps zone pcb
+    local amps zone pcb temp
     [ "$(<"$ac_online")" = 1 ] && [ "$(<"$ac_light")" = 0 ] &&
-        [ ! -s "$ac_game" ] && [ "$(<"$ac_bat/capacity")" -ge 20 ] || return 1
+        [ -r "$ac_gate" ] && [ "$(<"$ac_gate")" = 0 ] &&
+        [ ! -e "$ac_set/boot.try" ] && [ ! -s "$ac_game" ] &&
+        [ "$(<"$ac_bat/health")" = Good ] && [ "$(<"$ac_bat/capacity")" -ge 20 ] || return 1
+    temp=$(<"$ac_bat/temp") || return 1
+    case "$temp" in ''|*[!0-9]*|????*) return 1 ;; esac
+    [ "$temp" -gt 0 ] && [ "$temp" -lt 400 ] || return 1
     amps=$(<"$ac_bat/current_now") || return 1
     case "${amps#-}" in ''|*[!0-9]*|??????????*) return 1 ;; esac
     [ "$amps" -ge -100000 ] && [ "$amps" -lt 1000000 ] || return 1
@@ -92,7 +98,7 @@ ac_work() {
     (set -o pipefail; ac_pending) > "$ac_run/list" || return 1
     while read -r size name path; do
         case " ${2:-$name} " in *" $name "*) ;; *) continue ;; esac
-        [ "$1" != auto ] || ac_rest || return 0
+        [ "$1" != auto ] || { ac_wanted && ac_rest; } || return 0
         ac_cool && [ "$tried" -lt "$ac_most" ] || return 0
         tried=$((tried+1))
         if ac_compile "$name"; then ready=$((ready+1)); fi

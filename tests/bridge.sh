@@ -9,6 +9,7 @@ code=$(sed '/^enabled || exit 0$/,$d' module/bridge.sh)
 eval "$code"
 mkdir -p "$tmp/run" "$tmp/bat" "$tmp/chg" "$tmp/proc/50"
 run=$tmp/run bat=$tmp/bat chg=$tmp/chg gate=$tmp/gate online=$tmp/online light=$tmp/light proc=$tmp/proc
+bootPending=$tmp/boot.try appPref=$tmp/appcode
 dvchg=$tmp/divider
 mkdir "$dvchg"; echo 3 > "$dvchg/current_now"
 echo P5 > "$chg/Charging_mode"; echo 2:1 > "$chg/chgspeed_ctl"; echo 0 > "$chg/Thermal_throttle"
@@ -216,41 +217,40 @@ restAfter=0; echo '10301 game 9' > "$gameFile"; real_evaluate; rested 1 37; rm "
 : > "$tmp/rest"; echo 450 > "$bat/temp"; restAfter=0; real_evaluate; rested 0 39
 echo 380 > "$bat/temp"; restAfter=0; real_evaluate; rested 1 40
 grep -q 'baterai 38,0 °C, dicas, layar mati' "$run/rest" || bad 40
+echo 1 > "$gate"; restAfter=0; real_evaluate; rested 1 externalBypass
+: > "$gate"; real_evaluate; rested 1 unknownGate
+echo 0 > "$gate"; echo off > "$appPref"; real_evaluate; rested 1 disabled
+rm "$appPref"
 # Self-heal restarts dead workers only while idle, spaced and capped per boot.
 mkdir -p "$tmp/wk" "$tmp/focusRun" "$tmp/widgetRun" "$proc/60" "$proc/61" "$tmp/empty"
 printf '#!/system/bin/sh\necho focus >> "%s/healed"\n' "$tmp" > "$tmp/wk/focus.sh"
 printf '#!/system/bin/sh\necho widget >> "%s/healed"\n' "$tmp" > "$tmp/wk/widget.sh"
-echo sum > "$tmp/widget.sum"
 dir=$tmp/wk; focusRun=$tmp/focusRun; widgetRun=$tmp/widgetRun; widgetPref=$tmp/widget.sum
 : > "$tmp/healed"; good; echo 0 > "$light"; echo 0 > "$gate"; echo 0 > "$online"
 gm=0; owner=; rm -f "$gameFile"; game=0
-healNext=0; healFocus=0; healWidget=0
-echo 500 > "$light"; real_evaluate; wait; [ ! -s "$tmp/healed" ] || bad 41
-echo 0 > "$light"; real_evaluate; wait
-[ "$(cat "$tmp/healed")" = focus ] && grep -q 'Mesin gaming dimulai ulang (percobaan 1/3)' "$run/heal" &&
-    [ "$healFocus" = 1 ] && [ $((healNext-SECONDS)) -ge 590 ] || bad 42
-printf '%s\0' "$dir/focus.sh" > "$proc/60/cmdline"; echo 60 > "$focusRun/pid"
-healNext=0; : > "$tmp/healed"; real_evaluate; wait
-[ "$(cat "$tmp/healed")" = widget ] && grep -q 'Widget dimulai ulang (percobaan 1/3)' "$run/heal" &&
-    [ "$healWidget" = 1 ] || bad 43
-printf '%s\0' "$dir/widget.sh" > "$proc/61/cmdline"; echo 61 > "$widgetRun/pid"
-healNext=0; : > "$tmp/healed"; real_evaluate; wait; [ ! -s "$tmp/healed" ] || bad 44
-rm -f "$focusRun/pid"; healFocus=0; healNext=0; : > "$tmp/healed"; i=0
-while [ $i -lt 4 ]; do healNext=0; real_evaluate; wait; i=$((i+1)); done
-[ "$(wc -l < "$tmp/healed")" = 3 ] && [ "$healFocus" = 3 ] &&
-    grep -q 'percobaan 3/3' "$run/heal" || bad 45
-# Exhausted focus attempts do not block a dead widget from one try.
-rm -f "$widgetRun/pid"; healNext=0; healWidget=0; : > "$tmp/healed"; real_evaluate; wait
-[ "$(cat "$tmp/healed")" = widget ] && [ "$healWidget" = 1 ] && [ "$healFocus" = 3 ] || bad "self-heal widget after focus cap"
-printf '%s\0' "$dir/widget.sh" > "$proc/61/cmdline"; echo 61 > "$widgetRun/pid"
-printf '%s\0' "$dir/focus.sh" > "$proc/60/cmdline"; echo 60 > "$focusRun/pid"
-echo 1 > "$gate"; healFocus=0; healNext=0; : > "$tmp/healed"; real_evaluate; wait
-[ ! -s "$tmp/healed" ] || bad 46
-# A dead widget is not restarted when no widget is installed.
-printf '%s\0' "$dir/focus.sh" > "$proc/60/cmdline"; echo 60 > "$focusRun/pid"
-rm -f "$widgetRun/pid" "$widgetPref"; healWidget=0; healNext=0; : > "$tmp/healed"
-real_evaluate; wait; [ ! -s "$tmp/healed" ] && [ "$healWidget" = 0 ] || bad "self-heal widget absent"
-echo 0 > "$gate"
+global() { echo "$game"; }
+tryHeal() { ticks "$1" 0; selfHeal; wait; [ "$(wc -l < "$tmp/healed")" = "$2" ] || bad "heal $1"; }
+echo 500 > "$light"; tryHeal 50 0
+echo 0 > "$light"; echo 480 > "$bat/temp"; tryHeal 51 0
+echo 380 > "$bat/temp"; echo 1 > "$gate"; tryHeal 52 0
+echo 0 > "$gate"; echo game > "$gameFile"; tryHeal 53 0
+rm "$gameFile"; : > "$bootPending"; tryHeal 54 0; rm "$bootPending"
+game=1; tryHeal 55 0; game=0
+mkdir "$proc/60/fd" "$proc/61/fd"
+for x in "$focusRun" "$widgetRun"; do : > "$x/lock"; done
+ln -s "$focusRun/lock" "$proc/60/fd/0"; ln -s "$widgetRun/lock" "$proc/61/fd/0"
+echo 60 > "$focusRun/pid"; printf '%s\0' /system/bin/sh "$dir/focus.sh" --guard > "$proc/60/cmdline"
+workerAlive "$focusRun" focus.sh && bad guard
+(exec < "$focusRun/lock"; flock -n 0 || exit 1; tryHeal 58 0) || bad locked
+printf '%s\0' /system/bin/sh "$dir/focus.sh" > "$proc/60/cmdline"; tryHeal 60 0
+printf '%s\0' /system/bin/sh /other/focus.sh > "$proc/60/cmdline"
+tryHeal 100 1; grep -q 'menunggu verifikasi' "$run/heal" || bad premature
+tryHeal 130 1; grep -q 'belum terverifikasi' "$run/heal" || bad verify
+tryHeal 699 1; tryHeal 700 2; tryHeal 1899 2; tryHeal 1900 3; tryHeal 5000 3
+grep -q 'Periksa manual' "$run/heal" || bad capped
+echo sum > "$widgetPref"; tryHeal 5100 4
+printf '%s\0' /system/bin/sh "$dir/widget.sh" run > "$proc/61/cmdline"; echo 61 > "$widgetRun/pid"
+tryHeal 5130 4; grep -q 'Widget berjalan kembali' "$run/heal" || bad healed
 # Weekly health check piggybacks on bridge while charging, cool and idle.
 mkdir -p "$tmp/hl" "$tmp/health"
 printf '#!/system/bin/sh\necho "$2" >> "%s/health_calls"\n' "$tmp" > "$tmp/hl/smart.sh"
@@ -269,32 +269,25 @@ hgood; owner=abc; healthAfter=0; healthAuto; wait; [ "$(hcount)" = 1 ] || bad 53
 hgood; echo '10301 game 9' > "$gameFile"; gm=1; healthAfter=0; healthAuto; wait; [ "$(hcount)" = 1 ] || bad 54
 hgood; healthAfter=0; healthAuto; wait; [ "$(hcount)" = 2 ] || bad 55
 # A fresh stored summary avoids starting smart.sh again.
-now=$(date +%s); echo 'ringkasan' > "$healthDir/$now.txt"
+now=$(date +%s); echo 'ringkasan' > "$healthDir/$now.txt"; echo "$now" > "$healthDir/weekly"
 hgood; healthAfter=0; healthAuto; wait; [ "$(hcount)" = 2 ] || bad "health fresh summary"
-# Charging recovery compares the settled pre-unplug sample with reconnect.
-dir=$tmp/empty; good; echo 4000000 > "$bat/voltage_now"; echo 2000 > "$chg/ADC_Charging_Current"
-echo 0 > "$gate"; owner=; gm=0; game=0; rm -f "$gameFile" "$run/charge_before" "$run/charge_recover"
-crOnline= crPrev= crBefore= crSample=0 crCheck=0; : > "$calls"
-SECONDS=3000; real_evaluate
-[ -n "$crPrev" ] && [ "$crSample" = 3030 ] && [ "$crOnline" = 1 ] || bad 56
-echo 2600000 > "$bat/current_now"; SECONDS=3020; real_evaluate
-[ "${crPrev%%\|*}" = 2500000 ] || bad 57
-echo 0 > "$online"; real_evaluate
-[ -s "$run/charge_before" ] && [ "$(<"$run/charge_before")" = "$crPrev" ] || bad 58
-echo 1 > "$online"; echo 1200000 > "$bat/current_now"; echo 390 > "$bat/temp"
-echo 1000 > "$chg/ADC_Charging_Current"; echo Hiper > "$chg/Charging_mode"; echo 1:1 > "$chg/chgspeed_ctl"
-SECONDS=3060; real_evaluate
-[ "$crCheck" = 3090 ] && [ ! -e "$run/charge_recover" ] || bad 59
-SECONDS=3089; real_evaluate; [ ! -e "$run/charge_recover" ] || bad 60
-echo 1 > "$gate"; SECONDS=3090; chargeRecovery
-grep -q '^[0-9][0-9]/[0-9][0-9] [0-9][0-9]:[0-9][0-9] · Sambung ulang: baterai 2500 mA→1200 mA (-1300 mA)' "$run/charge_recover" &&
-    grep -q 'arus baterai lebih rendah' "$run/charge_recover" &&
-    grep -q 'arus adaptor lebih rendah' "$run/charge_recover" &&
-    grep -q 'jeda 0→1' "$run/charge_recover" &&
-    grep -q 'jeda pengisian aktif' "$run/charge_recover" &&
-    grep -q 'mode P5→Hiper' "$run/charge_recover" &&
-    grep -q 'speed 2:1→1:1' "$run/charge_recover" || bad 61
-echo 0 > "$gate"
-[ ! -e "$run/charge_before" ] && [ "$crCheck" = 0 ] && [ "$(<"$chg/Charging_mode")" = Hiper ] &&
-    [ "$(<"$chg/chgspeed_ctl")" = 1:1 ] && [ "$(<"$online")" = 1 ] && [ ! -s "$calls" ] || bad 62
+# Simulated boottime, including suspend. A single dip must not win the median.
+dir=$tmp/empty; good; echo -900 > "$chg/ADC_Charging_Current"; echo 0 > "$gate"; : > "$calls"
+crOnline=; crBefore=; crReport=; crDirty=0
+sample() { ticks "$1" 0; echo "$3" > "$bat/current_now"; chargeRecovery "$2"; chargePublish; }
+window() { sample "$1" 1 0; sample $(($1+30)) 1 "$2"; sample $(($1+60)) 1 -1200000; sample $(($1+90)) 1 "$2"; }
+window 100 0; sample 210 0 0; sample 240 1 0; sample 270 1 1500000; sample 300 1 -300000
+[ ! -s "$run/charge_recover" ] || bad early
+sample 330 1 1500000
+grep -q '0→1500 mA.*kembali masuk' "$run/charge_recover" && ! grep -q 'adaptor' "$run/charge_recover" || bad median
+sample 350 0 0; echo 1 > "$gate"; window 380 0
+grep -q 'jeda 0→1.*tidak dinilai' "$run/charge_recover" && [ "$(<"$gate")" = 1 ] || bad pause
+sample 490 0 0; echo 0 > "$gate"; window 30000 1000000
+[ ! -s "$run/charge_recover" ] || bad stale
+sample 30100 0 0; echo 90 > "$bat/capacity"; window 30130 0
+grep -q 'batas cas' "$run/charge_recover" || bad nearCap
+sample 30230 0 0; echo 1 > "$chg/Thermal_throttle"; window 30260 0
+grep -q 'pembatasan suhu' "$run/charge_recover" || bad thermal
+sample 30360 0 0; echo bad > "$chg/ADC_Charger_Voltage"; window 30400 0
+[ ! -s "$run/charge_recover" ] && [ ! -s "$calls" ] || bad invalid
 echo 'Bypass: engage, help from battery, retry, limits, ownership and panel loop OK'

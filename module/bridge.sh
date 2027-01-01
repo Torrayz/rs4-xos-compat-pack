@@ -38,6 +38,8 @@ focusRun=/dev/rs4-ml-focus
 widgetRun=/dev/rs4-widget
 widgetPref=/data/adb/rs4-compat-settings/widget.sum
 healthDir=/data/adb/rs4-compat-settings/health
+bootPending=/data/adb/rs4-compat-settings/boot.try
+appPref=/data/adb/rs4-compat-settings/appcode
 gameFile=/dev/rs4-ml-focus/game
 groups=/sys/fs/cgroup/apps
 reservePref=/data/adb/rs4-compat-settings/reserve
@@ -53,15 +55,16 @@ state=
 reported=
 verifyAt=0
 poll=30
-healNext=0
-healFocus=0
-healWidget=0
 healthAfter=0
 crOnline=
-crPrev=
 crBefore=
-crSample=0
-crCheck=0
+crLast=0
+crUnplug=0
+crFirst=
+crSecond=
+crWindow=
+crReport=
+crDirty=0
 
 note() { rs_log "${2:-I}" RS4XArenaBypass "$1"; }
 # A persistent condition is one event, not a log entry every two seconds.
@@ -440,8 +443,16 @@ panelAlive() {
 coolNow() {
     local t=
     [ -r "$bat/temp" ] && IFS= read -r t < "$bat/temp" || return 1
-    case "$t" in ''|*[!0-9]*) return 1 ;; esac
+    case "$t" in ''|*[!0-9]*|????*) return 1 ;; esac
     [ "$t" -gt 0 ] && [ "$t" -lt 400 ]
+}
+# owner only identifies our own request. Another owner, an unreadable gate,
+# a pending boot or a foreground transition must also veto background work.
+idleSafe() {
+    [ "$gm" = 0 ] && [ -z "$owner" ] && [ ! -s "$gameFile" ] &&
+        [ "$(<"$light")" = 0 ] && [ "$(<"$gate")" = 0 ] &&
+        [ ! -e "$bootPending" ] && enabled && coolNow &&
+        [ "$(<"$bat/health")" = Good ]
 }
 # Once a day, while charging with the screen off, cool and with no game, let
 # appcode.sh prepare apps that lost their compiled code. A separate process
@@ -449,154 +460,184 @@ coolNow() {
 # asking is worthwhile. A hot phone is skipped and checked again later.
 restTask() {
     local t= now=
-    [ "$SECONDS" -ge "$restAfter" ] && [ "$(<"$online")" = 1 ] && [ "$(<"$light")" = 0 ] || return 0
-    [ "$gm" = 0 ] && [ ! -s "$gameFile" ] && [ -z "$owner" ] || return 0
-    coolNow || return 0
+    [ "$SECONDS" -ge "$restAfter" ] && [ "$(<"$online")" = 1 ] && idleSafe || return 0
+    [ ! -s "$appPref" ] || [ "$(<"$appPref")" != off ] || return 0
     [ -f "$dir/appcode.sh" ] || return 0
     restAfter=$((SECONDS+1800))
     IFS= read -r t < "$bat/temp" || t=0
     now=$(date '+%d/%m %H:%M') || now=-
-    printf '%s\n' "$now · siapkan aplikasi otomatis (baterai $((t/10)),$((t%10)) °C, dicas, layar mati)" > "$run/rest" 2>/dev/null
+    printf '%s\n' "$now · permintaan penyiapan (baterai $((t/10)),$((t%10)) °C, dicas, layar mati). Hasil di log aplikasi." > "$run/rest" 2>/dev/null
     /system/bin/sh "$dir/appcode.sh" auto </dev/null >/dev/null 2>&1 &
 }
-# Self-healing for the existing workers. Only while idle outside a game, with
-# at most three attempts per worker per boot and ten minutes between attempts.
+# The existing workers keep their own lock on stdin. A guard has a different
+# argument list, and a reused PID need not have anything to do with RS4.
 workerAlive() {
-    local id= part=
+    local id= shell= script= arg= extra=
     [ -r "$1/pid" ] && IFS= read -r id < "$1/pid" || return 1
-    case "$id" in ''|*[!0-9]*|0|1) return 1 ;; esac
-    [ -r "$proc/$id/cmdline" ] || return 1
-    while IFS= read -r -d '' part; do
-        [ "$part" != "$dir/$2" ] || return 0
-    done < "$proc/$id/cmdline"
-    return 1
+    case "$id" in ''|*[!0-9]*|0|1|????????*) return 1 ;; esac
+    [ "$proc/$id/fd/0" -ef "$1/lock" ] || return 1
+    {
+        IFS= read -r -d '' shell && IFS= read -r -d '' script || return 1
+        [ "$shell" = /system/bin/sh ] && [ "$script" = "$dir/$2" ] || return 1
+        if [ "$2" = widget.sh ]; then IFS= read -r -d '' arg && [ "$arg" = run ] || return 1; fi
+        ! IFS= read -r -d '' extra
+    } < "$proc/$id/cmdline" 2>/dev/null
+}
+healNote() {
+    local now=
+    now=$(date '+%d/%m %H:%M') || now=-
+    printf '%s\n' "$now · $1" > "$run/heal.new" && mv -f "$run/heal.new" "$run/heal"
+    note "Pemulihan pekerja: $1" "$2"
+}
+# The bridge already owns a singleton flock. Store the budget in tmpfs so
+# restarting the bridge does not reset it. Verify on the next idle wake.
+healRecord() {
+    printf '%s %s %s\n' "$count" "$due" "$1" > "$record.new" && mv -f "$record.new" "$record"
+}
+healWorker() {
+    local folder=$1 script=$2 name=$3 record="$run/heal.$2" count=0 due=0 state=idle up rest
+    [ -f "$dir/$script" ] || return 1
+    if [ -e "$record" ]; then
+        read -r count due state < "$record" || return 1
+        case "$count" in [1-3]) ;; *) return 1 ;; esac
+        case "$due" in ''|*[!0-9]*|??????????*) return 1 ;; esac
+        case "$state" in pending|done) ;; *) return 1 ;; esac
+    fi
+    if workerAlive "$folder" "$script"; then
+        if [ "$state" = pending ]; then
+            healRecord done && healNote "$name berjalan kembali, PID dan identitas cocok ($count/3)." S
+        fi
+        return 1
+    fi
+    read -r up rest < "$proc/uptime" || return 1
+    up=${up%%.*}
+    case "$up" in ''|*[!0-9]*|??????????*) return 1 ;; esac
+    if [ "$state" = pending ]; then
+        [ "$up" -ge $((due - (600 << (count-1)) + 15)) ] || return 1
+        healRecord done || return 1
+        if [ "$count" = 3 ]; then healNote "$name gagal terverifikasi (3/3). Periksa manual di Log diagnostik." E
+        else healNote "$name belum terverifikasi ($count/3). Menunggu jeda berikutnya." W; fi
+    fi
+    [ "$count" -lt 3 ] && [ "$up" -ge "$due" ] || return 1
+    # Do not spend a try on a still-held lock (including journal recovery).
+    [ ! -e "$folder/lock" ] || flock -n 0 < "$folder/lock" || return 1
+    [ "$(global transsion_game_mode)" = 0 ] && idleSafe || return 1
+    case "$(<"$online")" in
+        0) ;;
+        1) readCurrent && [ "$amps" -ge -100000 ] && [ "$amps" -lt 1000000 ] || return 1 ;;
+        *) return 1 ;;
+    esac
+    count=$((count+1))
+    due=$((up + (600 << (count-1))))
+    healRecord pending || return 1
+    healNote "$name: percobaan $count/3, menunggu verifikasi." I
+    idleSafe || return 1
+    case "$script" in
+        widget.sh) [ -s "$widgetPref" ] || return 1
+            /system/bin/sh "$dir/widget.sh" run </dev/null >/dev/null 2>&1 & ;;
+        focus.sh) /system/bin/sh "$dir/focus.sh" </dev/null >/dev/null 2>&1 & ;;
+    esac
+    return 0
 }
 selfHeal() {
-    local gateNow= name= script= count= now=
-    [ "$(<"$light")" = 0 ] && [ "$gm" = 0 ] && [ ! -s "$gameFile" ] && [ -z "$owner" ] || return 0
-    [ -r "$gate" ] && IFS= read -r gateNow < "$gate" || return 0
-    [ "$gateNow" = 0 ] || return 0
-    [ "$SECONDS" -ge "$healNext" ] || return 0
-    if ! workerAlive "$focusRun" focus.sh && [ "$healFocus" -lt 3 ] && [ -f "$dir/focus.sh" ]; then
-        healFocus=$((healFocus+1)); count=$healFocus; name="Mesin gaming"; script=focus.sh
-    elif ! workerAlive "$widgetRun" widget.sh && [ "$healWidget" -lt 3 ] && [ -f "$dir/widget.sh" ] && [ -s "$widgetPref" ]; then
-        healWidget=$((healWidget+1)); count=$healWidget; name="Widget"; script=widget.sh
-    else
-        return 0
-    fi
-    healNext=$((SECONDS+600))
-    now=$(date '+%d/%m %H:%M') || now=-
-    printf '%s\n' "$now · $name dimulai ulang (percobaan $count/3)" > "$run/heal" 2>/dev/null
-    note "Pemulihan pekerja: $name dimulai ulang (percobaan $count/3)" W
-    if [ "$script" = widget.sh ]; then
-        /system/bin/sh "$dir/$script" run </dev/null >/dev/null 2>&1 &
-    else
-        /system/bin/sh "$dir/$script" </dev/null >/dev/null 2>&1 &
-    fi
-    return 0
+    local amps=
+    idleSafe || return 0
+    healWorker "$focusRun" focus.sh "Mesin gaming" && return 0
+    [ ! -s "$widgetPref" ] || healWorker "$widgetRun" widget.sh Widget || :
 }
 # Automatic weekly health summary. Only while charging with the screen off,
 # cool, no game and no bypass request. The smart.sh side rechecks conditions
 # and rate-limits persisted checks to once every seven days.
 healthAuto() {
     local f= base= latest= now= age=
-    [ "$SECONDS" -ge "$healthAfter" ] && [ "$(<"$online")" = 1 ] && [ "$(<"$light")" = 0 ] || return 0
-    [ "$gm" = 0 ] && [ ! -s "$gameFile" ] && [ -z "$owner" ] || return 0
-    [ -r "$gate" ] && [ "$(<"$gate")" = 0 ] || return 0
+    [ "$SECONDS" -ge "$healthAfter" ] && [ "$(<"$online")" = 1 ] && idleSafe || return 0
     [ -f "$dir/smart.sh" ] || return 0
-    coolNow || return 0
     healthAfter=$((SECONDS+1800))
     # Do not start smart.sh while a recent summary is still fresh; it checks
     # the same seven-day limit after reading the files, this only saves a fork.
-    for f in "$healthDir"/[0-9]*.txt; do
-        [ -f "$f" ] || continue
-        base=${f##*/}; base=${base%.txt}
-        case "$base" in ''|*[!0-9]*) continue ;; esac
-        latest=$base
-    done
-    if [ -n "$latest" ]; then
-        now=$(date +%s 2>/dev/null) || now=0
-        case "$now" in ''|*[!0-9]*) now=0 ;; esac
-        age=$((now-latest))
-        [ "$age" -ge 604800 ] || return 0
+    # Only smart.sh writes this hint, after committing a weekly summary.
+    if [ -s "$healthDir/weekly" ] && read -r latest < "$healthDir/weekly"; then
+        case "$latest" in *[!0-9]*) ;; 1?????????|20????????)
+            now=${EPOCHREALTIME%%.*}
+            if [ -s "$healthDir/$latest.txt" ] && [ "$now" -ge "$latest" ] &&
+                [ $((now-latest)) -lt 604800 ]; then return 0; fi ;;
+        esac
     fi
     /system/bin/sh "$dir/smart.sh" health auto </dev/null >/dev/null 2>&1 &
 }
-# Charging recovery: keep the last settled reading while charging, save it
-# when the cable is unplugged, and compare it with the reading after the cable
-# returns. Reading only; nothing is switched or requested from the charger.
-chargeSnap() {
-    local bcur= bvolt= temp= vbus= adc= mode= speed= thermal= gateNow=
-    [ -r "$bat/current_now" ] && IFS= read -r bcur < "$bat/current_now"
-    [ -r "$bat/voltage_now" ] && IFS= read -r bvolt < "$bat/voltage_now"
-    [ -r "$bat/temp" ] && IFS= read -r temp < "$bat/temp"
-    [ -r "$chg/ADC_Charger_Voltage" ] && IFS= read -r vbus < "$chg/ADC_Charger_Voltage"
-    [ -r "$chg/ADC_Charging_Current" ] && IFS= read -r adc < "$chg/ADC_Charging_Current"
-    [ -r "$chg/Charging_mode" ] && IFS= read -r mode < "$chg/Charging_mode"
-    [ -r "$chg/chgspeed_ctl" ] && IFS= read -r speed < "$chg/chgspeed_ctl"
-    [ -r "$chg/Thermal_throttle" ] && IFS= read -r thermal < "$chg/Thermal_throttle"
-    [ -r "$gate" ] && IFS= read -r gateNow < "$gate"
-    printf '%s|%s|%s|%s|%s|%s|%s|%s|%s' "${bcur:-?}" "${bvolt:-?}" "${temp:-?}" "${vbus:-?}" "${adc:-?}" \
-        "${mode:-?}" "${speed:-?}" "${thermal:-?}" "${gateNow:-?}"
+# No command substitutions around functions in this path: mksh would fork.
+# Compare median battery current from three settled samples on each side.
+# Voltage, level, temperature, mode and driver pause are end-of-window facts.
+chargeWindow() {
+    local amps= v= t= pct= pause= mode= thermal= key a b c x
+    readCurrent && read -r v < "$chg/ADC_Charger_Voltage" &&
+        read -r t < "$bat/temp" && read -r pct < "$bat/capacity" &&
+        read -r pause < "$gate" && read -r thermal < "$chg/Thermal_throttle" &&
+        read -r mode < "$chg/Charging_mode" || return 1
+    case "$v" in ''|*[!0-9]*|??????*) return 1 ;; esac
+    case "$t" in ''|*[!0-9]*|????*) return 1 ;; esac
+    case "$pct" in [0-9]|[0-9][0-9]|100) ;; *) return 1 ;; esac
+    case "${amps#-}" in ?????????*) return 1 ;; esac
+    case "$pause" in 0|1) ;; *) return 1 ;; esac
+    case "$mode" in ''|*[!A-Za-z0-9_.-]*|?????????????????*) return 1 ;; esac
+    case "$thermal" in ''|*[!0-9]*|????*) return 1 ;; esac
+    [ "$v" -ge 4200 ] && [ "$v" -le 22000 ] && [ "$t" -gt 0 ] && [ "$t" -lt 700 ] || return 1
+    key="$pause $thermal $mode"
+    if [ "${crSecond#* }" != "$key" ]; then crFirst= crSecond= crWindow=; fi
+    c=$((amps/1000))
+    if [ -n "$crFirst" ]; then
+        a=${crFirst%% *} b=${crSecond%% *}
+        if [ "$a" -gt "$b" ]; then x=$a; a=$b; b=$x; fi
+        [ "$c" -ge "$b" ] || b=$c
+        [ "$a" -le "$b" ] || b=$a
+        crWindow="$b $v $t $pct $key"
+    fi
+    crFirst=$crSecond crSecond="$((amps/1000)) $key"
+}
+chargeCompare() {
+    local b v t pct g heat mode other reason
+    set -- $crBefore
+    b=$1 v=$2 t=$3 pct=$4 g=$5 heat=$6 mode=$7
+    set -- $crWindow
+    if [ "$g" != 0 ] || [ "$5" != 0 ]; then reason="jeda driver, arus tidak dinilai"
+    elif [ "$heat" != 0 ] || [ "$6" != 0 ]; then reason="pembatasan suhu charger, arus tidak dinilai"
+    elif [ "$pct" -ge 79 ] || [ "$4" -ge 79 ]; then reason="mendekati kemungkinan batas cas, arus tidak dinilai"
+    elif [ "$mode" != "$7" ] || [ "$t" -ge 420 ] || [ "$3" -ge 420 ]; then reason="mode berubah atau baterai panas, arus tidak dinilai"
+    elif [ "$b" -le 100 ] && [ "$1" -gt 100 ]; then reason="arus kembali masuk ke baterai"
+    elif [ "$b" -gt 100 ] && [ "$1" -lt -100 ]; then reason="arus baterai berbalik; periksa beban dan suhu"
+    else reason="perbandingan sesaat, beban HP bisa berbeda"; fi
+    crReport="Sambung ulang · median 3 sampel baterai $b→$1 mA · VBUS $v→$2 mV · $((t/10)),$((t%10))→$(($3/10)),$(($3%10)) °C · $pct→$4% · mode $mode→$7 · jeda $g→$5 · $reason"
+    crBefore= crDirty=1
 }
 chargeRecovery() {
-    local now= report= on=
-    [ -r "$online" ] && IFS= read -r on < "$online" || on=
-    case "$on" in 0|1) ;; *) return 0 ;; esac
-    if [ "$crOnline" = 1 ] && [ "$on" = 0 ]; then
-        if [ -n "$crPrev" ] && [ -d "$run" ]; then
-            printf '%s\n' "$crPrev" > "$run/charge_before.tmp" 2>/dev/null &&
-                mv -f "$run/charge_before.tmp" "$run/charge_before" 2>/dev/null
+    local on=$1 up rest
+    [ "$on" != 0 ] || [ "$crOnline" != 0 ] || return 0
+    read -r up rest < "$proc/uptime" || return 0
+    up=${up%%.*}
+    case "$up" in ''|*[!0-9]*) return 0 ;; esac
+    if [ "$on" != "$crOnline" ]; then
+        if [ "$on" = 0 ] && [ "$crOnline" = 1 ] && [ $((up-crLast)) -le 60 ]; then
+            crUnplug=$up crBefore=$crWindow
+        elif [ "$on" != 1 ] || [ "$crOnline" != 0 ] || [ $((up-crUnplug)) -gt 180 ]; then
+            crBefore=
         fi
-        crCheck=0 crBefore=
-    elif [ "$crOnline" = 0 ] && [ "$on" = 1 ] && [ -s "$run/charge_before" ]; then
-        crCheck=$((SECONDS+30))
+        crOnline=$on crLast=$up crFirst= crSecond= crWindow=
+        if [ "$on" != 1 ]; then crReport= crDirty=1; fi
+        return 0
     fi
-    crOnline=$on
-    if [ "$crCheck" -gt 0 ] && [ "$SECONDS" -ge "$crCheck" ]; then
-        [ -n "$crBefore" ] || { [ -s "$run/charge_before" ] && IFS= read -r crBefore < "$run/charge_before"; }
-        if [ -n "$crBefore" ]; then
-            now=$(date '+%d/%m %H:%M') || now=-
-            report=$(printf '%s\n%s\n' "$crBefore" "$(chargeSnap)" | awk -F'|' '
-                function ma(x) { return (x ~ /^-?[0-9]+$/) ? int(x/1000) " mA" : "?" }
-                function millivolt(x) { return (x ~ /^-?[0-9]+$/) ? int(x/1000) " mV" : "?" }
-                function raw(x, unit) { return (x ~ /^-?[0-9]+$/) ? x unit : "?" }
-                function temp(x) { return (x ~ /^[0-9]+$/) ? int(x/10) "," (x%10) " °C" : "?" }
-                function diff(prev, cur, div, unit, d) {
-                    if (prev !~ /^-?[0-9]+$/ || cur !~ /^-?[0-9]+$/) return "?"
-                    d = int((cur - prev) / div)
-                    return (d >= 0 ? "+" : "") d unit
-                }
-                {
-                    for (i = 1; i <= 9; i++) a[NR, i] = $i
-                }
-                END {
-                    text = "Sambung ulang: baterai " ma(a[1,1]) "→" ma(a[2,1]) " (" diff(a[1,1], a[2,1], 1000, " mA") ") · " \
-                        millivolt(a[1,2]) "→" millivolt(a[2,2]) " · suhu " temp(a[1,3]) "→" temp(a[2,3]) " · adaptor " \
-                        raw(a[1,5], " mA") "→" raw(a[2,5], " mA") " / " raw(a[1,4], " mV") "→" raw(a[2,4], " mV") " · jeda " \
-                        a[1,9] "→" a[2,9] " · mode " a[1,6] "→" a[2,6]
-                    if (a[1,7] != a[2,7] || a[1,8] != a[2,8])
-                        text = text " · speed " a[1,7] "→" a[2,7] " thermal " a[1,8] "→" a[2,8]
-                    if (a[2,1] ~ /^-?[0-9]+$/ && a[1,1] ~ /^-?[0-9]+$/ && a[2,1] + 100000 < a[1,1])
-                        text = text " · arus baterai lebih rendah"
-                    if (a[2,5] ~ /^[0-9]+$/ && a[1,5] ~ /^[0-9]+$/ && a[2,5] + 200 < a[1,5])
-                        text = text " · arus adaptor lebih rendah"
-                    if (a[2,9] == 1 && a[1,9] == 0)
-                        text = text " · jeda pengisian aktif"
-                    printf "%s", text
-                }')
-            if [ -n "$report" ]; then
-                printf '%s\n' "$now · $report" > "$run/charge_recover.tmp" 2>/dev/null &&
-                    mv -f "$run/charge_recover.tmp" "$run/charge_recover" 2>/dev/null
-            fi
-        fi
-        crBefore= crCheck=0
-        rm -f "$run/charge_before"
-    fi
-    if [ "$on" = 1 ] && { [ "$crSample" -le 0 ] || [ "$SECONDS" -ge "$crSample" ]; }; then
-        crPrev=$(chargeSnap)
-        crSample=$((SECONDS+30))
-    fi
+    [ "$on" = 1 ] && [ $((up-crLast)) -ge 30 ] || return 0
+    if [ $((up-crLast)) -gt 60 ]; then crBefore= crFirst= crSecond= crWindow=; fi
+    crLast=$up
+    if ! chargeWindow; then crBefore= crFirst= crSecond= crWindow=; return 0; fi
+    if [ -n "$crBefore" ] && [ -n "$crWindow" ]; then chargeCompare; fi
+}
+chargePublish() {
+    [ "$crDirty" = 1 ] || return 0
+    if [ -n "$crReport" ]; then
+        printf '%s\n' "$crReport" > "$run/charge_recover.tmp" &&
+            mv -f "$run/charge_recover.tmp" "$run/charge_recover" || return 0
+    else rm -f "$run/charge_recover"; fi
+    crDirty=0
 }
 # Piggyback on existing wakes. No charging writes, no inference from one
 # negative sample, and no stale alert after a disconnect or an XOS pause.
@@ -681,13 +722,14 @@ reserveCheck() {
     else note "Otomasi: penghemat pada $level% belum terkonfirmasi. Periksa Kontrol." W; fi
 }
 evaluate() {
-    local amps
+    local amps on
     poll=30
     # Also outside games: the panel can keep spinning while the phone charges.
     readSettings
-    if [ "$(<"$online")" = 1 ]; then panelCheck; chargeSample
+    on=$(<"$online") || on=
+    if [ "$on" = 1 ]; then panelCheck; chargeSample
     else chargeReset "charger terputus"; panelUnknown "charger terputus"; spinAt=; spinHigh=0; spinFixes=0; spinWarn=0; fi
-    chargeRecovery
+    chargeRecovery "$on"
     if ! gameOn; then
         if [ "$gm" = 0 ]; then
             status "Siaga: menunggu game"
@@ -695,7 +737,7 @@ evaluate() {
         else
             waitBypass "status game XArena tidak terbaca" W
         fi
-        hold=0; reserveCheck; restTask; selfHeal; healthAuto; return
+        hold=0; chargePublish; reserveCheck; restTask; selfHeal; healthAuto; return
     fi
     poll=5
     if [ "$sw" != 1 ]; then
