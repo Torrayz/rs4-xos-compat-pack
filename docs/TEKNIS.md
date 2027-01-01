@@ -223,7 +223,6 @@ layar 120 Hz. MLBB tetap terbuka selama perpindahan.
   PSS seluruh proses SmartPanel 70–71 MiB pada dua pembacaan.
 - Baterai tetap 66% selama bypass terverifikasi. Setelah keluar, `gate=0` dan arus baterai kembali
   +4,93 A sekitar 20 detik kemudian. Kedua governor kembali `schedutil`, profil MediaTek `thermal.conf`.
-  Gangguan [PE50 #10](https://github.com/Torrayz/rs4-xos-compat-pack/issues/10) tidak muncul pada sesi ini.
 
 Ulangi pembukaan pertama pada boot berikutnya untuk verifikasi kedua. Uji mode lain mengikuti
 [panduan pengujian perangkat](BUILD.md#uji-di-hp-sungguhan).

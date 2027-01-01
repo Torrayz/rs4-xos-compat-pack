@@ -15,7 +15,7 @@ Pantau daftar centang di [issue #12](https://github.com/Torrayz/rs4-xos-compat-p
 - **Smart Frame Pacing** — cari lonjakan waktu antarframe yang membuat game terasa patah meski rata-rata FPS tinggi.
 - **Smart App Optimizer** — tandai aplikasi latar yang berulang kali sibuk bersamaan dengan penurunan FPS.
 - **Smart Network Advisor** — bandingkan ping dan kestabilan SIM 1, SIM 2 dan Wi-Fi dari sesi sebelumnya. Pemilihan jaringan tetap manual.
-- **Smart Charging Recovery** — catat arus baterai, tegangan dan arus adaptor, suhu serta status bypass sebelum dan sesudah kabel disambungkan ulang. Gunakan untuk menyelidiki [issue #10](https://github.com/Torrayz/rs4-xos-compat-pack/issues/10).
+- **Smart Charging Recovery** — bandingkan arus baterai, tegangan dan arus adaptor, suhu serta status bypass sebelum dan sesudah kabel disambungkan ulang.
 - **Smart Performance Score** — rangkum kelancaran, kestabilan FPS, suhu dan konsumsi baterai per pertandingan. Tampilkan dasar penilaian dan tandai data yang kurang.
 - **Smart Maintenance** — tunda pekerjaan pemeliharaan sampai HP dingin, dicas, layar mati dan tidak ada game aktif.
 
