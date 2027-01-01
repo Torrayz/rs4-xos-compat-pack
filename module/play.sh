@@ -64,6 +64,21 @@ net_now() {
     case "$(<"$pl_proc/net/route")" in *ccmni*) net=data ;; esac
     return 0
 } 2>/dev/null
+# Physical SIM slot (1 or 2) carrying the default mobile data. The
+# subscription id is used only for the lookup and is never kept or printed.
+data_slot() {
+    dumpsys -t 2 isub </dev/null 2>/dev/null | awk '
+        $1=="Logical" && $2=="SIM" && $3=="slot" && $4~/^[01]:$/ && $5~/^subId=[0-9]+$/ {
+            slot=$4; sub(/:$/, "", slot)
+            id=$5; sub(/^subId=/, "", id)
+            map[id]=slot+1
+        }
+        $1~/^defaultDataSubId=/ {
+            sub(/^[[:space:]]*defaultDataSubId=/, "")
+            if ($0 in map) print map[$0]
+            exit
+        }'
+}
 
 # Android's own switch for games and calls: no Wi-Fi power saving, no scans.
 # Measured on this phone against the router, see docs/TEKNIS.md.

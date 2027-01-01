@@ -923,7 +923,13 @@ session_facts() {
     if [ -s "$tb_clean" ]; then read -r clean < "$tb_clean"; fi
     if [ -s "$tb_run/ping" ]; then read -r p_mid p_high p_count rest < "$tb_run/ping"; fi
     net_now
-    echo "D|$st_scale|$net|${st_level:-0}|${level:-0}|$((100*st_plugged/(st_samples>0?st_samples:1)))|$((st_drains>0?st_ma/st_drains:0))|$heat|$clean|$p_mid|$p_high|$p_count|$st_profile"
+    local line="D|$st_scale|$net|${st_level:-0}|${level:-0}|$((100*st_plugged/(st_samples>0?st_samples:1)))|$((st_drains>0?st_ma/st_drains:0))|$heat|$clean|$p_mid|$p_high|$p_count|$st_profile"
+    if [ "$net" = data ] && command -v data_slot >/dev/null 2>&1; then
+        local slot=
+        slot=$(data_slot 2>/dev/null)
+        case "$slot" in 1|2) line="$line|$slot" ;; esac
+    fi
+    echo "$line"
 }
 # Written once when leaving the game: at most 60 points, thirty sessions kept.
 history_save() {

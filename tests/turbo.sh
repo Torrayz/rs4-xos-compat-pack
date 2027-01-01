@@ -176,6 +176,12 @@ grep -q '^H|[0-9]*|[0-9]*|[0-9]*-[0-9]*:3 [0-9]*-[0-9]*:3$' "$tb_hist/100" || { 
 [ "$(grep '^D|' "$tb_hist/100")" = 'D|100|wifi|60|60|0|500|open|on|0|0|0|custom' ] || { cat "$tb_hist/100"; exit 1; }
 fixed=80; st_name=; turbo_begin; echo 40 > "$tb_power/battery/capacity"; echo -900000 > "$tb_power/battery/current_now"; one; echo 1 > "$tb_power/charger/online"; echo -90000 > "$tb_power/battery/current_now"; one; echo 0 > "$tb_power/charger/online"; echo 300000 > "$tb_power/battery/current_now"; one; echo -700000 > "$tb_power/battery/current_now"; one
 echo '35 95 210' > "$tb_run/ping"; echo stock > "$tb_pref"; [ "$(session_facts)" = 'D|80|wifi|60|40|25|800|stock|on|35|95|210|custom' ] || { session_facts; exit 1; }
+# Data sessions add the physical SIM slot only when the helper knows it.
+net_now() { net=data; }; data_slot() { echo 2; }
+[ "$(session_facts)" = 'D|80|data|60|40|25|800|stock|on|35|95|210|custom|2' ] || { session_facts; exit 1; }
+net_now() { net=wifi; }; [ "$(session_facts)" = 'D|80|wifi|60|40|25|800|stock|on|35|95|210|custom' ] || { session_facts; exit 1; }
+net_now() { net=data; }; data_slot() { echo ''; }; [ "$(session_facts)" = 'D|80|data|60|40|25|800|stock|on|35|95|210|custom' ] || { session_facts; exit 1; }
+unset -f data_slot; net_now() { net=wifi; }
 echo open > "$tb_pref"; rm "$tb_run/ping"; turbo_stop; fixed=100; st_id=100
 printf '%s\n' '@30-60 8ms=3500 50ms=2 300ms=1' '@60-90 8ms=3600' '@90-121 8ms=3500 49ms=9' '@121-150 8ms=3000 1000ms=1' > "$tb_run/frames"
 [ "$(frames_spans)" = 'H|30|150|30-60:3 121-150:1' ] || { frames_spans; exit 1; }
