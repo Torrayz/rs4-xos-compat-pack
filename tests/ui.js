@@ -5,7 +5,8 @@ import * as css from 'css-tree';
 
 const dir = 'module/', ui = dir + 'webroot/';
 const [html, style] = await Promise.all(['index.html', 'style.css'].map(f => Bun.file(ui + f).text()));
-const code = (await Promise.all([...html.matchAll(/<script src="([\w.-]+)" defer>/g)].map(([, f]) => Bun.file(ui + f).text()))).join('\n');
+const scripts = [...html.matchAll(/<script src="((?:ui\/)?[\w.-]+)" defer>/g)].map(m => m[1]);
+const code = (await Promise.all(scripts.map(f => Bun.file(ui + f).text()))).join('\n');
 const errors = [];
 css.parse(style, { onParseError: e => errors.push(`${e.line}: ${e.message}`) });
 assert.deepEqual(errors, []);

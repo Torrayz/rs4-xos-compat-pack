@@ -24,6 +24,28 @@ cp LICENSE "$work/pack/"
 (
     cd "$work/pack"
     grep -qx 'live=/data/adb/modules/rs4_compat_pack' bridge.sh
+    # index.html is the single source of load order. Fold only the consecutive
+    # ui/ scripts after app.js into that file, keeping WebView requests flat.
+    (
+        cd webroot
+        part='^[[:space:]]*<script src="(ui/[a-z0-9-]+[.]js)" defer></script>$'
+        extend=0
+        while IFS= read -r line || [[ -n $line ]]; do
+            if [[ $line =~ $part ]]; then
+                file=${BASH_REMATCH[1]}
+                [[ $extend == 1 && -f $file && $(head -n 1 "$file") == "'use strict';" ]] ||
+                    { echo "Urutan atau isi skrip WebUI tidak sesuai: $file" >&2; exit 1; }
+                tail -n +2 "$file" >> app.js
+                rm "$file"
+            else
+                extend=0
+                if [[ $line == *'<script src="app.js" defer></script>' ]]; then extend=1; fi
+                printf '%s\n' "$line"
+            fi
+        done < index.html > index.packed
+        rmdir ui  # fail on any unlisted source
+        mv index.packed index.html
+    )
     find . -type d -exec chmod 755 {} +
     find . -type f -exec chmod 644 {} +
     chmod 755 *.sh
