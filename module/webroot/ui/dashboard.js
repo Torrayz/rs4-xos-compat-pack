@@ -70,8 +70,11 @@ function renderReady(fields, match) {
   const level = parseInt(fields.get('Baterai'), 10);
   const battery = number('Suhu baterai'), board = number('Suhu papan'), ram = number('RAM tersedia');
   const engine = fields.get('Mesin gaming') || '';
-  // At the pace of the last match on battery. The last two percent do not count.
-  const pace = match?.facts?.drain, hours = pace > 100 ? number('Kapasitas') * (level - 2) / 100 / pace : NaN;
+  // A few unplugged samples in a mixed session cannot predict a whole match.
+  // Keep the old D-only estimate for pre-Smart battery sessions.
+  const legacy = match?.facts?.plugged === 0 && match.context === undefined && !match.invalid && !match.peakSamples && !match.frames;
+  const pace = legacy ? match.facts.drain : batteryPace(match);
+  const hours = pace > 100 ? number('Kapasitas') * (level - 2) / 100 / pace : NaN;
   const enough = Number.isFinite(hours) ? `Cukup sekitar ${span(Math.max(5, Math.round(hours * 6) * 10) * 60)} main` : 'Cukup untuk main';
   const grade = (value, note, wait) => !Number.isFinite(value) ? 1 : value >= wait ? 2 : value >= note ? 1 : 0;
   checks = [

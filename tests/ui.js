@@ -2,6 +2,7 @@
 import { Window } from 'happy-dom';
 import { strict as assert } from 'node:assert';
 import * as css from 'css-tree';
+import { battery, mixed, briefCharge, changedPause, checkPower } from './ui/power.js';
 
 const dir = 'module/', ui = dir + 'webroot/';
 const [html, style] = await Promise.all(['index.html', 'style.css'].map(f => Bun.file(ui + f).text()));
@@ -121,6 +122,12 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
   assert.equal(await ready({}), 'Siap good Semua aman'); assert.equal(await ready({ Baterai: '29% • 0 mA' }), 'Bisa main warm 1 catatan'); assert.equal(await ready({ Baterai: '30% • 0 mA' }), 'Siap good Semua aman');
   // Time left at the pace of the last match on battery: 4900 mAh, 58 of 60 percent, 580 mA.
   data.status = base.status.replace(/M\|1798041000[^]*/, 'M|1798041000|com.dts.freefiremax|Seimbang|5|59|60|0|44|38|0|0|0|0|0|40|0|60|10|700|0\nD|100|wifi|80|75|0|580|open|on|0|0|0'); await press('refresh'); await press('ready'); assert.match(el('summary').textContent, /Baterai 60%Cukup sekitar 4 jam 50 mnt main/); el('details').close();
+  for (const record of [battery, briefCharge, mixed, briefCharge.replace('V|1|0', 'V|1|?')]) {
+    data.status = `${plain(base.status)}\n${record}`;
+    await press('refresh'); await press('ready');
+    assert.equal(text('summary').includes('Cukup sekitar'), record === battery);
+    el('details').close();
+  }
   assert.equal(await ready({ Baterai: '12% • 0 mA' }), 'Tunggu hot 1 catatan'); assert.equal(await ready({ 'Suhu baterai': '43.5 °C' }), 'Tunggu hot 1 catatan'); assert.equal(await ready({ 'RAM tersedia': '1200 MB' }), 'Bisa main warm 1 catatan'); assert.equal(await ready({ 'Mesin gaming': 'Belum berjalan' }), 'Tunggu hot 1 catatan');
   assert.equal(await ready({ Baterai: '12% • 0 mA', Charger: 'Terhubung', 'Sakelar bypass': 'Mati' }), 'Bisa main warm 1 catatan');
   await press('ready'); assert(el('details').open); assert.equal(el('summary').children.length, 5); el('details').close(); data.status = base.status;
@@ -271,12 +278,24 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
     const plugged = s => s.replace('60|0|700', '60|100|0').replace('144|0|144|0|0|0', '144|144|0|0|0|0');
     assert.equal(smart.matchScore(one(plugged(fresh))).weight, 90);
     assert.match(smart.gameReport(plugged(fresh)).map(n => n.textContent).join(), /\/90 · .*tanpa konsumsi/);
+    checkPower(smart);
+    assert.equal(await see([mixed]), 'Daya campuran · 90/90 |  |  | true');
+    assert.match(text('adviceText'), /120 FPS saat target 120 FPS.*tidak dinilai/);
+    await click(rows()[0]);
+    assert.match(sheet.textContent, /72 dari 144 sampel.*30 mencatat permintaan jeda.*700 mA · 72 sampel.*90\/90.*35,0\/35/);
+    assert(!/Data kurang|Arus baterai|NaN|undefined/.test(sheet.textContent));
+    el('details').close();
+    assert.equal(await see([changedPause]), 'Jeda pengisian berubah · 90/90 |  |  | true');
     const options = [session(4, 93, 48, 100), session(3, 94, 45, 100), session(2, 118, 3, 80), session(1, 119, 2, 80)];
     const plan = (sessions, live = 100) => {
       const list = smart.parseHistory(sessions.join('\n'));
       return smart.adaptivePlan(list[0], list, live ? new Map([[list[0].app, live]]) : new Map());
     };
     assert.equal(plan(options).value, 80);
+    const switched = options.map(s => s.replace('60|0|700', '60|50|700').replace('144|0|144|0|0|0', '144|72|72|30|0|0'));
+    assert.equal(plan(switched), null, 'sesi campuran tidak sebanding meski proporsinya sama');
+    await see(switched);
+    assert(el('proof').hidden && el('adviceDo').hidden);
     await see(options); assert.equal(text('adviceDo'), 'Coba resolusi 80%');
     const start = calls.length;
     await press('adviceDo'); data.gaming = put(data.gaming, { 'Pilihan XArena': 'Seimbang' }); await press('askYes');
@@ -452,6 +471,9 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
   data.gaming = `${base.gaming}\nM|1798050100|MLBB|Performa|5|59|60|0|47|38|0|0|0|0|0\nT|300|0|150|0|1|120`;
   await pick('doctorTabs', 'coach'); assert.equal(el('healthNow').hidden, true);
   assert.match(text('diagnosis'), /match terakhir.*FPS.*Panas saat main.*Batas layar XOS.*50%.*120 FPS/);
+  data.gaming = mixed;
+  await press('doctorRead');
+  assert.match(text('diagnosis'), /90\/90 · Sangat baik · tanpa konsumsi.*Daya campuran.*72 dari 144 sampel.*Perkiraan ditahan.*tidak dipakai untuk membandingkan/);
   data.gaming = base.gaming;
   data.monitor = base.monitor; data.status = base.status;
   el('doctor').close(); await settle(); assert(following('stream home 3'));

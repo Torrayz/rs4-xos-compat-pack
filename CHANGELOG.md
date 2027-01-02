@@ -12,6 +12,8 @@
   - **Gaming**: skor performa beserta bobot dan cakupan, FPS pada target puncak, jeda frame per fase,
     perkiraan suhu papan dan pola aktivitas latar. Saran adaptif membandingkan satu perubahan di sesi sebanding.
     Perubahan resolusi dan profil panas meminta konfirmasi. Detail di **RS4 Doctor · Game**.
+  - **Daya campuran**: sesi dengan charger cabut-pasang atau permintaan jeda berubah tetap bisa mendapat
+    skor dari 90 poin tanpa menilai konsumsi. Riwayat dan RS4 Doctor menampilkan rincian poin dan sampel daya.
   - **Jaringan**: sesi data baru mencatat slot SIM 1/2 tanpa menyimpan nomor langganan; Wi-Fi, SIM 1 dan SIM 2
     dibandingkan lewat median P50 dan sebaran P90−P50 dari estimasi RTT TCP. Pemilihan jaringan tetap manual.
   - **Pengisian dan pemeliharaan**: laporan **Pemulihan cas** membandingkan arus, tegangan, suhu, mode dan jeda
