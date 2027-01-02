@@ -263,9 +263,15 @@ turbo_stop; floor 37 13; turbo_begin; one; floor 11 14; echo stock > "$tb_pref";
 one; floor 11 16; echo 37 > "$tmp/gpu/custom_boost_gpu_freq"; gpu 99 1003000; one; [ "$gf_state" = off ] || exit 1
 echo 20 > "$tmp/gpu/custom_boost_gpu_freq"; gpu 99 600000; one; one; floor 20 17; turbo_stop; floor 20 18
 echo 11 > "$tmp/gpu/custom_boost_gpu_freq"; : > "$tb_run/gpu"; gf_state=off; ( gpu_floor off ); floor 37 19; [ ! -e "$tb_run/gpu" ] || exit 1
-# Frame times: enabled after 30 s, read and cleared, always switched off again.
-: > "$tmp/sf"; st_name=; turbo_begin; one; [ ! -s "$tmp/sf" ] || exit 1; fr_next=$SECONDS; one; grep -q -- '-clear -enable' "$tmp/sf" || exit 1
-fr_next=$SECONDS; one; [ "$(wc -l < "$tb_run/frames")" = 1 ] && [ "$(frames_sum)" = '63 3' ] || { frames_sum; exit 1; }
+# Frame times: advance the fixture clock, not the deadline. Two ticks in
+# the same real second have zero span and must not produce a histogram.
+: > "$tmp/sf"; st_name=; turbo_begin; one
+[ ! -s "$tmp/sf" ] || exit 1
+SECONDS=$fr_next; one
+grep -q -- '-clear -enable' "$tmp/sf" || exit 1
+SECONDS=$fr_next; one
+[ "$(wc -l < "$tb_run/frames")" = 1 ] && [ "$(frames_sum)" = '63 3' ] ||
+    { echo "Histogram SurfaceFlinger: harus 63 3, terbaca $(frames_sum)"; exit 1; }
 session_pause; tail -n 1 "$tmp/sf" | grep -q -- '-disable -clear' && [ ! -e "$tb_run/frametime" ] || exit 1; turbo_stop
 # Voice changer: only the exact XOS value is replaced, and only our own undone.
 af() { [ "$(<"$tmp/af")" = "$1" ] || { echo "voice $2: $(<"$tmp/af")"; exit 1; }; }

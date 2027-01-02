@@ -49,11 +49,29 @@ cp LICENSE "$work/pack/"
     find . -type d -exec chmod 755 {} +
     find . -type f -exec chmod 644 {} +
     chmod 755 *.sh
-    # Only the top-level entry points are executable. Source-only helpers
-    # below them are covered by the same syntax check and files.sha256.
+    # A syntactically valid script can still point at a helper left out of
+    # the ZIP. Check literal dot imports before writing the manifest.
+    shopt -s globstar
+    scripts=(**/*.sh)
+    awk '
+        FNR == 1 { present[FILENAME] = 1 }
+        $1 == "." {
+            path = $2
+            if (sub(/^("\$dir|[.])\//, "", path)) {
+                sub(/"$/, "", path)
+                used[path] = FILENAME
+            }
+        }
+        END {
+            for (path in used) if (!(path in present)) {
+                print used[path] ": pustaka tidak ditemukan: " path
+                failed = 1
+            }
+            exit failed
+        }
+    ' "${scripts[@]}"
     if [ -x /system/bin/sh ]; then
-        shopt -s globstar
-        for script in **/*.sh; do /system/bin/sh -n "$script"; done
+        for script in "${scripts[@]}"; do /system/bin/sh -n "$script"; done
     fi
     # customize.sh may be deleted by the installer after extraction.
     find . -type f ! -name customize.sh | sort | xargs sha256sum > ../files.sha256

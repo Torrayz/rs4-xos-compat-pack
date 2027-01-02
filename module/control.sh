@@ -514,7 +514,9 @@ dir=$(pwd -P)
 . ./journal.sh || exit 1
 . ./play.sh || exit 1
 # Other controls (including HUD taps) need none of the game engine.
-case "${1:-}:${2:-}" in do:clean) . ./lib/idle-apps.sh || exit 1 ;; esac
+if [ "${1:-}" = do ] && [ "${2:-}" = clean ]; then
+    . ./lib/idle-apps.sh || exit 1
+fi
 [ -d "$pl_run" ] || mkdir -p "$pl_run" || exit 1
 case "${1:-}" in
     status) ct_status ;;

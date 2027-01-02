@@ -80,7 +80,7 @@ wg_bypass() {
     : > "$wg_run/asked"
     case "$(cmd settings --user 0 get global game_bypass_charging </dev/null 2>/dev/null)" in 1) bypass=on ;; *) bypass=off ;; esac
 }
-# The newest match, three lines as turbo.sh wrote them.
+# The newest match: only M/P/D rows from gaming/history.sh.
 wg_match() {
     local file last= row
     match= trace= facts=
