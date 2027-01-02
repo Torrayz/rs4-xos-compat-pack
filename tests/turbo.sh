@@ -5,6 +5,7 @@ set -eu
 cd "${0%/*}/.."
 tmp=$(mktemp -d "${TMPDIR:?}/rs4-turbo.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
+dir=$PWD/module
 . ./module/turbo.sh
 mkdir -p "$tmp/run" "$tmp/k" "$tmp/power/battery" "$tmp/power/charger"
 tb_power=$tmp/power; echo 60 > "$tb_power/battery/capacity"; echo -500000 > "$tb_power/battery/current_now"; echo 0 > "$tb_power/charger/online"

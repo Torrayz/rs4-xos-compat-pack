@@ -31,7 +31,10 @@ ask 'layar virtual' '[ -s "$T/vd/id" ]'; D=$(cat "$T/vd/id")
 sed -i -e "s|^run=/dev/rs4-[a-z-]*|run=$T/run|" -e "s|^cpu_run=.*|cpu_run=$T/run|" -e "s|^tb_run=.*|tb_run=$T/run|" -e "s|^pl_run=.*|pl_run=$T/run|" -e "s|^pl_set=.*|pl_set=$T/set|" -e "s|^tb_hist=.*|tb_hist=$T/hist|" \
     -e "s|\"-Drs4.run=\$pl_run\"|\"-Drs4.run=\$pl_run\" -Drs4.display=$D|" -e "s|^shade_flag() .*|shade_flag() { echo \"\$1\" >> $T/shade; }|" -e "s|^shade_shown() {|shade_shown() { return 1; }; was_shown() {|" -e "s|cmd statusbar \"\$what\" |echo \"\$what\" >> $T/opened; : |" -e 's|^clean_apps() {|clean_apps() { :; }; was_clean() {|' "$T"/*.sh
 # Performance in the private copy, whatever XArena is set to on this phone.
-sed -i "s|cmd settings --user 0 get secure transsion_game_function_mode </dev/null|echo 2|" "$T/focus.sh"; grep -q 'case "$(echo 2)" in' "$T/focus.sh" || bad 'salinan uji' 'focus.sh berubah'
+engine=$T/gaming/engine.sh
+[ -f "$engine" ] || engine=$T/focus.sh
+sed -i "s|cmd settings --user 0 get secure transsion_game_function_mode </dev/null|echo 2|" "$engine"
+grep -q 'case "$(echo 2)" in' "$engine" || bad 'salinan uji' 'pembaca XArena berubah'
 grep -q "rs4.display=$D" "$T/play.sh" && grep -q "$T/shade" "$T/play.sh" && grep -q "$T/opened" "$T/play.sh" && ! grep -qE 'cmd statusbar "|cmd statusbar expand' "$T/play.sh" || bad 'salinan uji' 'play.sh berubah'
 : > "$T/shade"; [ -z "$live" ] || kill -STOP "$live"
 sh "$T/focus.sh" </dev/null >/dev/null 2>&1 & w=$!

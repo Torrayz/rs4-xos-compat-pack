@@ -27,7 +27,12 @@ cp LICENSE "$work/pack/"
     find . -type d -exec chmod 755 {} +
     find . -type f -exec chmod 644 {} +
     chmod 755 *.sh
-    if [ -x /system/bin/sh ]; then for script in *.sh; do /system/bin/sh -n "$script"; done; fi
+    # Only the top-level entry points are executable. Source-only helpers
+    # below them are covered by the same syntax check and files.sha256.
+    if [ -x /system/bin/sh ]; then
+        shopt -s globstar
+        for script in **/*.sh; do /system/bin/sh -n "$script"; done
+    fi
     # customize.sh may be deleted by the installer after extraction.
     find . -type f ! -name customize.sh | sort | xargs sha256sum > ../files.sha256
     mv ../files.sha256 .

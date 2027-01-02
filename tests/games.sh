@@ -7,8 +7,10 @@ set -u
 cd "${0%/*}/.."
 tmp=$(mktemp -d "${TMPDIR:?}/rs4-games.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-code=$(sed -e '/^# Separate open file description/,$d' -e "s|^dir=.*|dir=$PWD/module|" module/focus.sh)
-eval "$code"
+export PATH=/system/bin
+umask 077
+dir=$PWD/module
+. "$dir/gaming/engine.sh" || exit 1
 run=$tmp/run light=$tmp/light fpsgo=$tmp/render proc=$tmp/proc groups=$tmp/groups auto_pref=$tmp/auto tb_run=$tmp/run
 mkdir -p "$run" "$proc" "$groups"; echo 500 > "$light"; : > "$run/owned"; : > "$tmp/asked"; : > "$tmp/did"
 pl_set=$tmp/set; mkdir "$pl_set"
