@@ -142,7 +142,7 @@ case "${1:-status}" in
     live|monitor|busy|profile|usage|session-start|session-stop) exec /system/bin/sh "$dir/monitor.sh" "$1" ;;
     # control.sh checks every name and value against its own lists.
     control) exec /system/bin/sh "$dir/control.sh" status ;;
-    set|hud|do|stop|power|games|scale) exec /system/bin/sh "$dir/control.sh" "$@" ;;
+    set|hud|do|stop|power|games|scale|renderer) exec /system/bin/sh "$dir/control.sh" "$@" ;;
     widget) exec /system/bin/sh "$dir/widget.sh" "${2:-status}" "${3:-}" ;;
     governor) exec /system/bin/sh "$dir/governor.sh" set "${2:-}" ;;
     kernel)

@@ -243,6 +243,7 @@ function framePacing(match) {
 
 function thermalForecast(match, peers = []) {
   const skip = text => ({ available: false, level: '', text });
+  if (match?.beforeRenderer) return skip('Renderer sudah diganti. Perlu sesi baru untuk memperkirakan suhu.');
   const points = match?.points || [], n = points.length;
   if (n < 9 || !(match.mins >= 8) || !points.every(([fps, low, board]) =>
     fps > 0 && low > 0 && low <= fps && board >= 15 && board <= 70))
@@ -276,7 +277,7 @@ function thermalForecast(match, peers = []) {
 }
 
 function appPatterns(history) {
-  const list = (history || []).filter(m => !m.invalid && m.app === history[0].app && m.mins >= 3 && m.reasons).slice(0, 15);
+  const list = (history || []).filter(m => !m.invalid && !m.beforeRenderer && m.app === history[0].app && m.mins >= 3 && m.reasons).slice(0, 15);
   const map = new Map();
   let bgMatches = 0, totalBg = 0;
   for (const m of list) {
@@ -308,7 +309,7 @@ function networkReport(history) {
   const groups = new Map(), seen = new Set();
   let skipped = 0;
   for (const m of history || []) {
-    if (m.app !== history[0].app || seen.has(m.id)) continue;
+    if (m.beforeRenderer || m.app !== history[0].app || seen.has(m.id)) continue;
     seen.add(m.id);
     const f = m.facts, key = observedPath(m);
     if (!key || m.invalid || m.mixed || m.mins < 3 || f.count < 20 || !f.ping) { skipped++; continue; }
@@ -341,7 +342,7 @@ function networkReport(history) {
 function comparableSession(a, b, key) {
   if (!a || !b || a.app !== b.app || a.goal !== b.goal || Math.min(a.mins, b.mins) * 2 < Math.max(a.mins, b.mins)) return false;
   for (const m of [a, b]) {
-    if (m.invalid || m.mixed || !stableTarget(m) || !powerGroup(m) || m.mins < 3 ||
+    if (m.invalid || m.mixed || m.beforeRenderer || !stableTarget(m) || !powerGroup(m) || m.mins < 3 ||
         !m.facts?.profile || ![60, 70, 80, 90, 100].includes(m.facts.scale) ||
         !['Hemat Daya', 'Seimbang', 'Performa', 'Ekstrem'].includes(m.mode) ||
         m.limits.unknown > .2 * m.limits.ticks || m.context.kernelUnknown + m.limits.kernel > m.limits.ticks ||

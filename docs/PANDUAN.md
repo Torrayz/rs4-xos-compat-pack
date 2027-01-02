@@ -204,6 +204,26 @@ RS4 menampilkan profil Android; ukuran gambar di dalam game belum diukur.
 - Berlaku setelah gamenya ditutup dan dibuka lagi.
 - Kembalikan kapan saja lewat **Asli**.
 
+## Renderer per game
+
+Keluar dari game, lalu buka **aplikasi RS4 → Gaming → Renderer per game**, tepat di bawah Resolusi game.
+Kalau game belum muncul, buka sekali dulu. Daftar ini hanya memuat game yang dikenali Android.
+
+| Pilihan | Kapan dipakai |
+|---|---|
+| **Bawaan** | Titik awal. Android memilih driver. Pilih lagi jika gambar bermasalah atau game gagal dibuka. |
+| **GLES Mali** | Gunakan driver OpenGL ES Mali secara langsung. Di RS4 hasilnya bisa sama dengan Bawaan. |
+| **ANGLE** | Coba jalur OpenGL ES lewat Vulkan. Sebagian game bisa lebih lancar, sebagian bisa lebih lambat. |
+
+Ketuk pilihan pada game yang kamu inginkan, periksa nama game, lalu konfirmasi. **Tutup game sepenuhnya dan buka
+lagi**. Kembali dari layar aplikasi terbaru bisa melanjutkan proses lama. Tombol ini hanya ada di aplikasi RS4.
+Vulkan asli dipilih oleh game. Skia untuk antarmuka Android bukan pilihan renderer game di sini.
+
+Tombol yang disorot adalah **pilihan tersimpan**. **Jejak GPU Android** bisa mencakup beberapa sesi atau bagian
+lain dari aplikasi. Kalau tertulis *belum ada data*, Android belum memberi bukti yang cukup.
+Untuk membandingkan, putar adegan yang sama pada resolusi, mode XArena dan kondisi daya yang sama.
+Periksa FPS serta jeda frame di Riwayat match.
+
 ## Otomatis saat main
 
 <img src="preview/otomatis.webp" alt="Sakelar otomatis saat main" width="250" align="right">

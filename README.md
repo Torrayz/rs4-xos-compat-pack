@@ -59,6 +59,7 @@ Angka di gambar adalah data contoh. Latar game dan wallpaper di gambar dibuat un
 | **Anti salah sentuh** | Telapak di sisi layar diabaikan chip sentuh saat HP mendatar. Punya XArena tidak sampai ke chip di RS4. Bawaannya mati |
 | **Saran match** | Membaca penyebab FPS turun, memberi satu langkah, lalu membandingkan hasil sebelum dan sesudahnya |
 | **Resolusi game** | Per game, memakai fitur resmi Android. Layar HP dan aplikasi lain tidak ikut berubah |
+| **[Renderer per game](docs/PANDUAN.md#renderer-per-game)** | Di aplikasi RS4 → Gaming: Bawaan, GLES Mali atau ANGLE (OpenGL ES lewat Vulkan). Berlaku setelah game dibuka ulang |
 | **Jaringan** | Wi-Fi latensi rendah selama main, dan pilihan mengutamakan data seluler untuk game |
 | **Bypass charging** | Sakelar XArena berfungsi di RS4: baterai berhenti diisi selama main |
 | **Perbaikan XOS** | NFC, tiga mode TranCharge 45 W, batas pengisian, dan model suara GVoice |
@@ -195,6 +196,7 @@ Semua diukur di satu HP, jadi angka di HP lain bisa berbeda. Cara ukurnya ada di
 **Yang belum terbukti:**
 
 - Pengaruh overlay dan resolusi terhadap FPS di dalam game belum diukur dengan perbandingan yang cukup.
+- Android berhasil mengganti driver [di game uji RS4](docs/BUILD.md#uji-di-hp-sungguhan). Kompatibilitas dan manfaat FPS perlu diuji di tiap game.
 - Game selain MLBB baru diuji dengan game buatan sendiri.
 - Widget baru diuji di launcher bawaan XOS 17. Launcher lain seharusnya bisa, tetapi letak kacanya mungkin tidak pas.
 - Anti salah sentuh: chip menerima perintahnya dan nilainya terbaca balik. Rasanya di tangan belum dinilai banyak orang.
@@ -204,10 +206,10 @@ Laporan dari HP lain sangat membantu.
 
 ## Mencopot
 
-Hapus dari manager, lalu restart. Setelan, riwayat, profil panas, dan aplikasi widget ikut terhapus, dan resolusi semua game
-dikembalikan.
-Kalau hanya mau berhenti sebentar, matikan modulnya lalu restart. Resolusi game yang pernah diubah tetap tersimpan di
-Android, jadi pilih **Asli** dulu.
+Hapus dari manager, lalu restart. Setelan, riwayat, profil panas, dan aplikasi widget ikut terhapus. RS4 mencoba
+mengembalikan resolusi dan driver game yang masih cocok dengan catatan perubahan miliknya.
+Kalau hanya mau berhenti sebentar, matikan modulnya lalu restart. Android tetap menyimpan pilihan per game.
+Untuk kembali ke pengaturan standar, pilih resolusi **Asli** dan renderer **Bawaan** dulu.
 
 ## Membangun sendiri
 

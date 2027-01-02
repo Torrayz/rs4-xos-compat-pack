@@ -6,7 +6,7 @@ cd "${0%/*}/.."
 tmp=$(mktemp -d "${TMPDIR:?}/rs4-control.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 dir=$PWD/module
-. ./module/journal.sh; . ./module/play.sh; . ./module/lib/idle-apps.sh; . ./module/control.sh
+. ./module/journal.sh; . ./module/play.sh; . ./module/lib/idle-apps.sh; . ./module/lib/renderer.sh; . ./module/control.sh
 pl_run=$tmp/run pl_set=$tmp/set pl_proc=$tmp/proc pl_net=$tmp/net ct_vm=$tmp/swap ct_io=$tmp/io ct_online=$tmp/online tb_mem=$tmp/mem
 mkdir "$pl_run" "$tmp/db"; echo 100 > "$ct_vm"; echo '[mq-deadline] kyber none' > "$ct_io"; echo 0 > "$ct_online"; : > "$tmp/calls"
 echo 'MemAvailable: 2048000 kB' > "$tb_mem"
@@ -233,7 +233,7 @@ try ct_hud on; try ct_set lock on; sleeper 4242 rs4-hud; grip_off; is "$(cat "$p
 rm "$pl_run/hud"; play_watch; is "$(cat "$pl_proc/tp_rotate")" 0 98j; [ ! -e "$pl_run/grip" ] || bad 98k catatan ''; echo 3 > "$pl_proc/tp_rotate"; echo 1 > "$pl_run/grip"; play_end; is "$(cat "$pl_proc/tp_rotate")" 0 98l; rm "$pl_proc/tp_rotate"
 # Games and their resolution. It belongs to one game: never to the screen, never to
 # another app, and the uninstaller knows whom to put back.
-all() { ct_games | grep -v '^Profil:' | tr '\n' '|'; }
+all() { ct_games | grep -E '^Layar |^Game:' | tr '\n' '|'; }
 is "$(all)" 'Layar asli: 720x1612|Game: com.game.one 100 1|' 100; try ct_scale com.game.one 80; is "$code$(cat "$pl_set/scaled")" 0com.game.one 101; is "$(all)" 'Layar asli: 720x1612|Game: com.game.one 80 1|' 102
 try ct_scale com.game.one 70; is "$(cat "$pl_set/scaled")" com.game.one 102b; try ct_scale com.game.one 100; is "$(all)" 'Layar asli: 720x1612|Game: com.game.one 100 1|' 103; [ ! -s "$pl_set/scaled" ] || bad 103b "$(cat "$pl_set/scaled")" kosong
 : > "$tmp/calls"; for app in com.user.app com.android.phone com.android.systemui; do try ct_scale $app 60; is "$code" 1 103c; has "$out" 'hanya untuk game' 103d; done; grep -qE 'game (set|reset)|window|density' "$tmp/calls" && bad 103e "$(cat "$tmp/calls")" 'tidak ada perubahan'

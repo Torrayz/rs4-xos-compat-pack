@@ -18,6 +18,7 @@ function load() {
   if (doctor.open) return readDoctor();
   const at = logs.open ? 'logs' : page, turn = ++loads;
   adviceReady = false;
+  el('drivers').disabled = true;
   el('adviceDo').disabled = true;
   stream++;
   if (document.hidden || suspended) return Promise.resolve();
@@ -44,6 +45,7 @@ function load() {
           notice(failed, true);
           if (at === 'gaming' && !failed && ['gaming', 'games', 'control'].every(k => received.has(k))) {
             adviceReady = true;
+            el('drivers').disabled = savingDriver;
             paintAdvice();
           }
           if (!failed) { stamp(); follow(); }

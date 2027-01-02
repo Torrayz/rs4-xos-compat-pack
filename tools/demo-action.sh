@@ -47,7 +47,8 @@ answer() {
             printf '%s\n' 'Animasi: 0.5' 'Hemat: off' 'Senyap: off' 'Pindai: off' 'Bypass: on' 'DNS: adguard' 'Layar: 120' 'Gelap: on' 'Warna: 112' 'Swap: 100' 'Penjadwal pilihan: mq-deadline kyber bfq none' 'Penjadwal: mq-deadline' 'Wi-Fi main: on' 'Senyap main: off' 'Data main: off' 'Kunci panel: on' 'Anti salah sentuh: off' 'Overlay: on' ;;
         widget) printf '%s\n' 'Widget: 1' 'Latar widget: glass' ;;
         logs) printf '%s\n' '1798639946000|I|RS4MLFocus|Siaga: menunggu game' '1798639947000|I|APK|Permintaan: open.home' ;;
-        games) printf '%s\n' 'Layar asli: 720x1612' 'Game: com.mobile.legends 80 1' 'Game: com.dts.freefireth 100 1' 'Game: com.tencent.ig 100 1' ;;
+        games) printf '%s\n' 'Layar asli: 720x1612' 'Game: com.mobile.legends 80 1' 'Game: com.dts.freefireth 100 1' 'Game: com.tencent.ig 100 1' \
+            'Driver RS4: ok' 'Renderer: com.mobile.legends default gles' 'Renderer: com.dts.freefireth native gles' 'Renderer: com.tencent.ig default unknown' ;;
         profile)
             printf '%s\n' 'Harian: schedutil' 'Pilihan0: sugov_ext schedutil reflex conservative powersave performance' 'CPU0: schedutil' 'Pilihan6: sugov_ext schedutil reflex conservative powersave performance' 'CPU6: schedutil' \
                 'Kernel: on' 'Kernel ket: Aktif. Pelacak RAM bawaan pabrik sudah dimatikan' 'Mesin: on' 'Mesin ket: Aktif. Kode Android siap pakai dibaca dari penyimpanan' 'Aplikasi: on' 'Aplikasi ket: Menunggu HP dicas dan layarnya mati' ;;

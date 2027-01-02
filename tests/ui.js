@@ -3,6 +3,7 @@ import { Window } from 'happy-dom';
 import { strict as assert } from 'node:assert';
 import * as css from 'css-tree';
 import { battery, mixed, briefCharge, changedPause, checkPower } from './ui/power.js';
+import { checkRenderer } from './ui/renderer.js';
 
 const dir = 'module/', ui = dir + 'webroot/';
 const [html, style] = await Promise.all(['index.html', 'style.css'].map(f => Bun.file(ui + f).text()));
@@ -55,6 +56,12 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
     if (a === 'widget') { data.widget = b === 'add' ? put(data.widget, { Widget: (parseInt(/^Widget: (.*)$/m.exec(data.widget)[1], 10) || 0) + 1 }) : b === 'remove' ? put(data.widget, { Widget: 'belum' }) : put(data.widget, { 'Latar widget': c }); return [0, 'OK ' + line]; }
     if (a === 'scale') data.games = data.games.replace(new RegExp(`^Game: ${b} \\d+`, 'm'), `Game: ${b} ${c}`)
       .replace(new RegExp(`^Profil: ${b} custom \\d+`, 'm'), `Profil: ${b} custom ${c}`);
+    if (a === 'renderer') {
+      const before = line.split(' ')[3];
+      if (!data.games.includes(`Renderer: ${b} ${before} `)) return [1, 'Pilihan Android berubah.'];
+      data.games = data.games.replace(`Renderer: ${b} ${before} `, `Renderer: ${b} ${c} `);
+      return [0, 'Tersimpan. Buka ulang game.'];
+    }
     if (a === 'set') data.control = put(data.control, { [shown[b]]: c });
     else if (a === 'hud' && /^(on|off)$/.test(b)) data.control = put(data.control, { Overlay: b });
     else if (a === 'governor') data.profile = put(data.profile, { Harian: b, CPU0: b, CPU6: b });
@@ -189,6 +196,7 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
     await pick(group, '80'); assert.match(text('askText'), /100% → 80%/); await press('askNo'); assert.equal(chosen(group), '100'); assert.equal(calls.length, n);
     await pick(group, '80'); await press('askYes'); assert.equal(calls.at(-1), 'scale com.mobile.legends 80'); assert.match(mlbb.textContent, /^Mobile LegendsSkala 80%/);
     fail = true; await pick(group, '60'); await press('askYes'); assert.equal(chosen(group), '80'); fail = false; }
+  await checkRenderer({ data, el, text, pick, press, chosen, calls, fail: value => { fail = value; } });
   // Advice: one step for the likeliest cause, and proof when something was changed
   { const keep = data.gaming, games = data.games, done = data.control;
     const M = (id, fps, low, why, tail = '40|3|70|10|700|0', mode = 'Performa', mins = 12) => `M|${id}|com.mobile.legends|${mode}|${mins}|${fps}|120|${low}|46|40|${why}|${tail}`;
@@ -214,6 +222,12 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
     assert.equal(await see([...capped, 'T|120|0|10|120|1|120']), 'Data kelancaran belum cukup |  |  | true');
     // GPU: try a lower resolution, wait for the match, then compare like with like
     const heavy = [session(1, 96, 44, 100), session(2, 98, 40, 100)];
+    await see(['Renderer sejak: com.mobile.legends 1', ...heavy]); assert(el('adviceDo').hidden);
+    await see(['Renderer sejak: com.mobile.legends 2', ...heavy]);
+    assert.equal(text('adviceTitle'), 'Renderer sudah diganti'); assert(el('adviceDo').hidden);
+    await see(['Renderer sejak: com.mobile.legends 2', ...heavy, session(3, 114, 9, 80)], 80);
+    assert(el('proof').hidden);
+    await see(['Renderer sejak: com.other.racer 2', ...heavy]); assert(!el('adviceDo').hidden);
     await see(heavy.slice(0, 1)); assert(el('adviceDo').hidden);
     await see(heavy, 100, { 'Sesi aktif': 1 }); assert(el('adviceDo').hidden);
     await see(heavy, 100, { Mode: 'Seimbang' }); assert(el('adviceDo').hidden);
@@ -322,6 +336,7 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
     const trend = fresh + '\nP|' + [43, 43, 44, 44, 44, 45, 45, 45, 46].map(t => `118,111,${t}`).join(' ');
     const forecast = smart.thermalForecast(one(trend));
     assert(forecast.available && forecast.projected > 45 && forecast.projected < 48);
+    assert.equal(smart.thermalForecast(one(`Renderer sejak: com.mobile.legends 5\n${trend}`)).available, false);
     for (const sample of [fresh + '\nP|120,120,40 119,119,47 60,60,54', trend.replace('unknown|wifi', 'mixed|wifi'),
       trend.replace('111,46', '111,60'), trend.replace('144|144|', '144|95|')])
       assert.equal(smart.thermalForecast(one(sample)).available, false);
@@ -330,10 +345,12 @@ for (const [reduced, plainExec] of [[true, false], [false, false], [true, true]]
     assert.equal(smart.appPatterns([bg(1)]).apps.length, 0);
     assert.equal(smart.appPatterns([bg(2), bg(1, true)]).apps.length, 0);
     assert.equal(smart.appPatterns([bg(2), bg(1)]).apps[0].hitches, 58);
+    assert.equal(smart.appPatterns([bg(2), { ...bg(1), beforeRenderer: true }]).apps.length, 0);
     const cellular = id => session(id, 115, 3, 100).replace('|wifi|80', '|data|80').replace('38|90|300|custom', '65|75|300|custom|2').replace('unknown|wifi', 'unknown|sim2');
     const net = [fresh, session(4, 115, 4, 100), cellular(3), cellular(2)];
     const report = smart.networkReport(smart.parseHistory(net.join('\n')));
     assert.equal(report.bestPing.key, 'wifi'); assert.equal(report.steadiest.key, 'sim2');
+    assert.equal(smart.networkReport(smart.parseHistory(['Renderer sejak: com.mobile.legends 2', ...net].join('\n'))).bestPing, null);
     for (const bad of [cellular(2).replace('75|300', '75|0'), cellular(2).replace('sim2', 'mixed'), cellular(2).replace('sim2', 'sim1'), cellular(2).replace('75|300', '75|6')])
       assert.equal(smart.networkReport(smart.parseHistory([...net.slice(0, 3), bad].join('\n'))).bestPing, null);
     const details = smart.gameReport(net.join('\n')).map(n => n.textContent).join(' ');

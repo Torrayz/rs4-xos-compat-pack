@@ -2,6 +2,9 @@
 
 ## v3.5 (dalam pengujian)
 
+- **Gaming → Renderer per game** di aplikasi RS4. Pilih Bawaan, GLES Mali atau ANGLE (OpenGL ES lewat Vulkan)
+  lalu buka ulang game. Jejak GPU Android ditampilkan terpisah dari pilihan tersimpan. Setelah mengganti driver,
+  perbandingan setelan dimulai dari sesi baru.
 - **Panel FPS saat main**: respons sentuhan dan jumlah usapan di Alat. Tampil mengatur ukuran, kepekatan,
   interval, peringatan dan visibilitas di rekaman. Mini memilih sampai empat info sesuai urutan ketuk.
   Tiga halaman kontrol digambar saat berubah. Membuka grafik FPS tidak lagi memanggil skrip kontrol.

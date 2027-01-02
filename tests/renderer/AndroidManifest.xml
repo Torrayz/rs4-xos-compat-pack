@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.rs4.driverprobe" android:versionCode="1" android:versionName="1">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+    <application android:label="Uji renderer RS4" android:appCategory="game" android:testOnly="true" android:allowBackup="false">
+        <receiver android:name=".DriverCheck" android:exported="true" android:permission="android.permission.DUMP"/>
+    </application>
+</manifest>

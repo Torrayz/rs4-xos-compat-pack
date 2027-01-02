@@ -93,6 +93,14 @@ if [ "$1" = gaming ]; then
     if [ -s /dev/rs4-xarena-bypass/rest ]; then echo "Pemeliharaan: $(</dev/rs4-xarena-bypass/rest)"; fi
     if [ -s /dev/rs4-xarena-bypass/heal ]; then echo "Pemulihan: $(</dev/rs4-xarena-bypass/heal)"; fi
     if [ -s /dev/rs4-xarena-bypass/charge_recover ]; then echo "Pemulihan cas: $(</dev/rs4-xarena-bypass/charge_recover)"; fi
+    # Gaming and Doctor share this one-shot read. Keep comparisons on the
+    # same side of a renderer change without sampling anything during play.
+    for file in /data/adb/rs4-compat-settings/renderer.*.pref; do
+        [ -s "$file" ] && read -r old driver since < "$file" || continue
+        case "$since" in ''|*[!0-9]*) continue ;; esac
+        file=${file%.pref}
+        echo "Renderer sejak: ${file##*/renderer.} $since"
+    done
     set --
     for file in /data/adb/rs4-compat-history/[0-9]*; do
         case "$file" in *[!0-9]) continue ;; esac
