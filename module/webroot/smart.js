@@ -125,12 +125,34 @@ const median = values => {
   const sorted = [...values].sort((a, b) => a - b), i = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[i] : (sorted[i - 1] + sorted[i]) / 2;
 };
-function powerGroup(m) {
-  const c = m.context;
-  if (!c || c.uncertain || Math.floor(100 * c.plugged / c.samples) !== m.facts?.plugged) return '';
+// D holds a rounded-down percentage. Use the exact V counters: even one
+// connected sample can make a session mixed while D still says 0%.
+function powerMode(m) {
+  const c = m?.context, f = m?.facts;
+  if (!c || !f || m.invalid || c.uncertain || Math.floor(100 * c.plugged / c.samples) !== f.plugged ||
+      (!c.drains && f.drain > 0)) return '';
   if (!c.plugged) return 'battery';
-  if (c.plugged !== c.samples) return '';
-  return c.pauses === c.samples ? 'pause' : c.pauses === 0 ? 'plugged' : '';
+  if (c.plugged < c.samples || (c.pauses && c.pauses < c.plugged)) return 'mixed';
+  return c.pauses ? 'pause' : 'plugged';
+}
+// A mixed session can describe its own performance. Even identical counts
+// do not tell us when the charger was present, so never pool two of them.
+function powerGroup(m) {
+  const mode = powerMode(m);
+  return mode === 'mixed' ? '' : mode;
+}
+function batteryPace(m, mode = powerMode(m)) {
+  if (mode !== 'battery' || m.context.drains < .8 * m.context.samples) return 0;
+  return m.facts.drain;
+}
+function mixedPowerInfo(m) {
+  if (powerMode(m) !== 'mixed') return null;
+  const { samples, plugged, pauses } = m.context;
+  const title = plugged < samples ? 'Daya campuran' : 'Jeda pengisian berubah';
+  const note = `Charger terhubung pada ${plugged} dari ${samples} sampel.` +
+    (pauses ? ` Dari sampel terhubung, ${pauses} mencatat permintaan jeda pengisian.` : '') +
+    (m.mixed ? ' Setelan game juga berubah.' : '');
+  return { title, note };
 }
 function fpsCoverage(m) {
   const g = m.peakSamples;
@@ -152,13 +174,18 @@ function matchScore(match) {
     return incomplete();
   }
   let sum = 0, weight = 0;
-  const add = (value, w, note) => { sum += clamp100(value) * w; weight += w; basis.push(note); };
-  add(100 - match.low, 35, `FPS <90% target di ${match.low}% sampel (35)`);
-  add(100 * match.fps / match.goal, 10, `Rata-rata ${match.fps}/${match.goal} FPS (10)`);
+  const add = (value, w, note) => {
+    const points = clamp100(value) * w;
+    sum += points;
+    weight += w;
+    basis.push(`${note} (${unit(points / 100, '', 1)}/${w})`);
+  };
+  add(100 - match.low, 35, `FPS <90% target di ${match.low}% sampel`);
+  add(100 * match.fps / match.goal, 10, `Rata-rata ${match.fps}/${match.goal} FPS`);
   const pacing = framePacing(match), lim = match.limits, c = match.context;
-  if (match.worst > 0) add(100 * match.worst / match.goal, 15, `1% terendah ${match.worst} FPS (15)`);
+  if (match.worst > 0) add(100 * match.worst / match.goal, 15, `1% terendah ${match.worst} FPS`);
   else missing.push('1% terendah');
-  if (pacing?.adequate) add(100 - pacing.perMin * 8, 15, `Patah ≥50 ms ${unit(pacing.perMin, '/mnt', 1)} (15)`);
+  if (pacing?.adequate) add(100 - pacing.perMin * 8, 15, `Patah ≥50 ms ${unit(pacing.perMin, '/mnt', 1)}`);
   else missing.push('cakupan histogram ≥70%');
   // A global XOS display request can be from a different scene. Never
   // subtract it from the score or use its denominator for kernel samples.
@@ -167,17 +194,19 @@ function matchScore(match) {
     const share = lim.kernel / known;
     const warm = Math.max(0, (match.board - 46) / 12, (match.batt - 40) / 8);
     add(100 - 50 * (Math.min(1, warm) + share), 15,
-      `Papan/baterai ${match.board}/${match.batt} °C, batas kernel ${limitShare(lim.kernel, known)} sampel terbaca (15)`);
+      `Papan/baterai ${match.board}/${match.batt} °C, batas kernel ${limitShare(lim.kernel, known)} sampel terbaca`);
   } else missing.push('suhu atau batas kernel');
   if (!fpsCoverage(match)) missing.push('cakupan FPS');
-  const power = powerGroup(match);
-  if (power === 'battery' && c.drains >= .8 * c.samples && match.facts.drain > 0)
-    add(100 - Math.max(0, match.facts.drain - 400) / 11, 10, `Arus baterai ${match.facts.drain} mA (10)`);
-  else if (power !== 'pause' && power !== 'plugged') missing.push('konsumsi baterai');
+  const power = powerMode(match);
+  if (!power) missing.push('status charger atau jeda yang valid');
+  else if (power === 'battery') {
+    const drain = batteryPace(match, power);
+    if (drain > 0) add(100 - Math.max(0, drain - 400) / 11, 10, `Arus baterai ${drain} mA`);
+    else missing.push('konsumsi baterai');
+  }
   if (missing.length) return incomplete();
-  // A charger makes the drain unmeasurable. Show points out of 90 rather
-  // than awarding the missing ten or silently turning a 90 into 100/100.
-  if (weight < 100) missing.push('konsumsi baterai saat charger terhubung');
+  // Any charger use excludes the ten energy points. Only the grade is
+  // relative to the available weight, never the displayed points.
   const score = Math.round(sum / 100), percent = Math.round(sum / weight);
   return {
     score, grade: smartGrades.find(([min]) => percent >= min)[1] + (weight < 100 ? ' · tanpa konsumsi' : ''),
@@ -186,8 +215,9 @@ function matchScore(match) {
 }
 
 function scoreDetail(score) {
-  const basis = score.score === null ? '' : `Bobot terpakai ${score.weight}/100: ${score.basis.join('; ')}. `;
-  return basis + (score.missing.length ? `Data kurang: ${score.missing.join(', ')}.` : '');
+  if (score.score === null) return `Data kurang: ${score.missing.join(', ')}.`;
+  const note = score.weight === 90 ? 'Charger sempat terhubung, jadi konsumsi baterai tidak dinilai. ' : '';
+  return `${note}Rincian poin (dibulatkan): ${score.basis.join('; ')}.`;
 }
 function framePacing(match) {
   const late = match?.late;
@@ -407,6 +437,8 @@ function gameReport(output) {
   const score = matchScore(last);
   rows.push(finding(score.level, 'Skor performa match terakhir',
     `${score.score === null ? '' : `${score.score}/${score.weight} · `}${score.grade}. ${scoreDetail(score)}`));
+  const mixed = mixedPowerInfo(last);
+  if (mixed) rows.push(finding('', mixed.title, mixed.note));
   const forecast = thermalForecast(last, peers.filter(m => m.id !== last.id));
   rows.push(finding(forecast.level || '', 'Perkiraan suhu', forecast.available ? `${forecast.text} ${forecast.note}` : forecast.text));
   const pacing = framePacing(last);
@@ -425,9 +457,10 @@ function gameReport(output) {
   rows.push(finding('', 'Perbandingan jaringan', `${network.summary} ${network.note}` +
     (network.skipped ? ` ${network.skipped} sesi dilewati karena jalur atau sampel belum pasti.` : '')));
   // Doctor only requests history. Check live support and settings in Gaming.
-  rows.push(finding('', 'Adaptive Game Optimizer', diff?.sure ?
-    'Ada dua setelan dengan pembanding. Buka Gaming untuk memeriksa dukungan perangkat, skor dan saran.' :
-    'Keyakinan rendah. Perlu minimal dua match per setelan, target tetap, mode dan kondisi daya sebanding.'));
+  const advice = mixed ? 'Sesi ini tidak dipakai untuk membandingkan setelan karena kondisi daya berubah.' :
+    diff?.sure ? 'Ada dua setelan dengan pembanding. Buka Gaming untuk memeriksa dukungan perangkat, skor dan saran.' :
+    'Keyakinan rendah. Perlu minimal dua match per setelan, target tetap, mode dan kondisi daya sebanding.';
+  rows.push(finding('', 'Adaptive Game Optimizer', advice));
   if (fields.has('Pemeliharaan')) rows.push(finding('', 'Pemeliharaan terakhir', fields.get('Pemeliharaan')));
   if (fields.has('Pemulihan')) rows.push(finding('', 'Pemulihan pekerja', fields.get('Pemulihan')));
   if (fields.has('Pemulihan cas')) rows.push(finding('', 'Pemulihan pengisian', fields.get('Pemulihan cas')));

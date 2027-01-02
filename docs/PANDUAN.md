@@ -35,7 +35,7 @@ Di **Beranda → RS4 Doctor**, pilih satu pemeriksaan. Tekan panah untuk mengamb
 - **Tidur**: bagian waktu layar mati saat CPU tertidur, dari statistik baterai Android. Angka ini menggabungkan
   beberapa sesi, bukan pengukuran satu malam. Untuk satu periode, pakai **Monitor → Sesi baterai**.
 - **Game**: ringkasan hingga lima match sebanding, minimal tiga menit. Cek FPS saat target tertinggi, skor
-  (maksimal 100, atau 90 tanpa arus saat dicas), jeda frame dan perkiraan suhu papan dari akhir sesi. Riwayat
+  (maksimal 100, atau 90 jika charger sempat terhubung), jeda frame dan perkiraan suhu papan dari akhir sesi. Riwayat
   lama bisa belum cukup untuk skor. Aplikasi yang sibuk saat FPS turun belum tentu penyebabnya. Perbandingan
   Wi-Fi/SIM 1/SIM 2 memakai estimasi waktu bolak-balik TCP, bukan ping server game. Pemilihan jaringan tetap manual.
 - **Kesehatan**: ringkasan mingguan berisi baterai, pengisian, RAM/tekanan memori, sensor suhu dan indikator keausan
@@ -178,6 +178,14 @@ Kembali ke bawaan begitu game ditutup. Sakelarnya tidak muncul di RS4 dengan lay
 Setelah match minimal 3 menit, buka **Gaming**. Kartu ini membaca kondisi saat FPS turun dan memberi paling banyak
 **satu** langkah. Untuk saran adaptif perlu minimal dua match per setelan. Samakan game, target FPS, mode XArena,
 profil Android, respons sentuhan dan kondisi daya. Sesi campuran tidak dipakai untuk memilih setelan.
+
+**Kalau kamu cabut-pasang charger**, buka **Gaming → Riwayat match** atau **RS4 Doctor → Game**.
+Saat data cukup, **Daya campuran** tetap menilai FPS, jeda frame dan suhu dari 90 poin. Tidak ada
+pengurangan karena memakai charger. Sepuluh poin konsumsi hanya berlaku saat main sepenuhnya dengan baterai.
+Jika kabel tetap terpasang tetapi permintaan jeda berganti, tertulis **Jeda pengisian berubah**.
+Jumlah sampel menunjukkan berapa kali kondisi itu terbaca, bukan berapa kali kamu mencabut kabel.
+
+Jika ada tombol saran:
 
 1. Ketuk tombol sarannya, misalnya **Coba resolusi 80%**. Baca perubahan, lalu konfirmasi atau batalkan.
 2. Buka ulang gamenya dan main seperti biasa.

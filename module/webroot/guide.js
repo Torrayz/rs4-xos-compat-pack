@@ -70,6 +70,7 @@ function installGuides() {
     'Saran dari match terakhir': [
       'RS4 mencari petunjuk dari FPS, panas, beban GPU dan jaringan. Saran tidak mengubah pilihan sampai kamu menekan tombolnya.',
       'Cara membandingkan|Ubah satu hal saja. Mainkan game yang sama minimal tiga menit. Samakan mode, target FPS, respons sentuhan dan kondisi daya.',
+      'Daya campuran|Saat charger dicabut atau dipasang, skor performa tetap bisa muncul. RS4 melewati perbandingan setelan dan prediksi suhu untuk sesi itu.',
       'Adaptive|Minimal dua match per setelan. RS4 menahan saran bila hasilnya tumpang tindih. Baca perubahan sebelum menyetujui. Kembalikan pilihan sebelumnya di Gaming.',
     ],
     'Mode XArena': [
@@ -102,7 +103,8 @@ function installGuides() {
       'Di bawah target|Makin kecil makin stabil. Lobi, loading dan batas dari game juga bisa menurunkan angka.',
       'Target dan batas panas|60 dari target 60 dihitung lancar walau sebelumnya target 120. Lihat perubahan target, permintaan batas layar XOS dan batas CPU/GPU secara terpisah.',
       'Jaringan|P50 adalah nilai tengah waktu bolak-balik TCP. Selisih P90 dan P50 memberi gambaran variasinya. Angka ini berbeda dari ping di dalam game. SIM tetap kamu pilih sendiri.',
-      'Skor dan irama|Skor memakai FPS, 1% terendah, jeda ≥50 ms, suhu dan arus baterai. Saat dicas, nilai maksimum 90 tanpa komponen arus. Riwayat lama tetap terbaca meski datanya belum cukup untuk skor.',
+      'Skor dan irama|FPS, 1% terendah, jeda ≥50 ms dan suhu bernilai hingga 90 poin. Konsumsi baterai menyumbang hingga 10 poin hanya bila seluruh sesi tanpa charger dan arus cukup terukur.',
+      'Charger dan jeda|Hitungan menunjukkan sampel, bukan jumlah cabut-pasang. Arus saat kabel lepas hanya mewakili bagian itu. Permintaan jeda belum membuktikan bypass aktif.',
     ],
     'Fitur XArena': [
       'Periksa apa yang dilakukan modul saat game berjalan. Buka Aktivitas terakhir untuk melihat alasan bypass dilepas atau mode berubah.',

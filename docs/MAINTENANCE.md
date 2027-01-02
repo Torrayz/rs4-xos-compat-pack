@@ -39,6 +39,8 @@ Klik nama berkas untuk membuka sumber. Cari nama fungsi, bukan nomor baris yang 
 3. Bila data di disk benar tetapi hasil tampilan berbeda, ikuti `action.sh gaming` → `monitor.sh gaming` →
    `parseHistory()` → `matchScore()` atau `advise()`. Saran bisa sengaja ditahan saat kondisi tidak sebanding. Lihat
    [format riwayat](TEKNIS.md#riwayat-dan-saran-match) dan [syarat analisis](SMART.md).
+4. Skor `/90` setelah cabut-pasang charger itu normal. Jika kosong, cocokkan `V` dan `D` lewat
+   `powerMode()` dan cek `scoreDetail()`. Contoh data uji ada di [power.js](../tests/ui/power.js).
 
 ## Jalur eksekusi
 

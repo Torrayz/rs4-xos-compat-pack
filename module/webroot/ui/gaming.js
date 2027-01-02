@@ -33,6 +33,14 @@ function advise(match) {
   const tip = (level, title, text, action) => ({ level, title, text, action });
   if (!match) return tip('', 'Belum ada match', 'Main satu match, lalu buka lagi halaman ini.');
   if (match.mins < 3) return tip('', `${match.name} baru ${match.mins} menit`, 'Main minimal 3 menit supaya sarannya tepat.');
+  const mixed = mixedPowerInfo(match);
+  if (mixed) {
+    const score = matchScore(match);
+    if (score.score === null) return tip('', mixed.title, scoreDetail(score));
+    const peak = match.peakSamples;
+    return tip('', `${mixed.title} · ${score.score}/${score.weight}`,
+      `Rata-rata ${peak.fps} FPS saat target ${match.limits.peak} FPS. Konsumsi baterai tidak dinilai. Lihat rincian di Riwayat match.`);
+  }
   const { facts, reasons, why } = match, scale = scales.get(match.app);
   // A legacy sample may describe a dormant custom mode, not the one used.
   const comparable = facts?.profile && activeProfiles.get(match.app) === facts.profile &&

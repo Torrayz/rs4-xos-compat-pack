@@ -20,8 +20,26 @@ Pembaca melewati kolom tidak valid, menolak duplikasi untuk penilaian, dan memis
   Waktu pertama sampai terakhir pada `H` saja tidak menjamin histogram lengkap.
 - **Smart Performance Score.** Minimal 3 menit, 8 sampel FPS valid per menit, histogram memadai, 1% terendah,
   kedua suhu dan ≥80% siklus batas kernel terbaca. Skor menjumlahkan poin berikut, tiap komponen dibatasi
-  antara nol dan bobotnya. Saat charger terhubung sepanjang sesi dengan status jeda tetap, tampilkan `/90`
-  tanpa konsumsi. Bila sumber daya berubah atau arus tanpa charger tidak cukup terukur, tahan skor.
+  antara nol dan bobotnya. Rincian menampilkan poin yang diperoleh dan bobot maksimum tiap komponen.
+  Total dibulatkan setelah semua komponen dijumlahkan.
+
+  | Kondisi yang terbaca | Hasil |
+  | --- | --- |
+  | Seluruh sesi tanpa charger, arus keluar cukup terukur | `/100`, termasuk konsumsi |
+  | Charger terhubung sepanjang sesi, baik dengan maupun tanpa permintaan jeda | `/90`, tanpa konsumsi |
+  | Charger terhubung sebagian sesi atau permintaan jeda berubah | `/90`, tanpa konsumsi. Hanya untuk sesi itu |
+  | Status daya tidak pasti, catatan bertentangan, data inti kurang, atau arus tidak cukup pada sesi baterai saja | Skor ditahan beserta alasannya |
+
+  `powerMode()` mencocokkan jumlah sampel `V` dengan persentase bulat ke bawah di `D`. Satu dari 144
+  sampel terhubung tetap **daya campuran**, walaupun `D` menulis 0%. Angka jeda menghitung sampel
+  saat driver diminta menjeda pengisian. Angka itu tidak menunjukkan jumlah cabut-pasang, pemilik permintaan
+  atau durasi bypass. Riwayat tidak memuat urutan sumber daya, jadi FPS tidak dipisahkan per sumber.
+  Arus yang tercatat saat kabel lepas hanya mewakili bagian itu. WebUI tidak memakainya untuk menaksir
+  sisa waktu main dari sesi campuran.
+
+  `powerGroup()` hanya meloloskan kondisi daya tetap untuk perbandingan setelan dan perkiraan suhu.
+  Dua sesi campuran dengan proporsi yang sama belum tentu sebanding. Skor `/90` tidak dikonversi menjadi
+  poin dari 100; hanya kategori seperti **Baik** yang relatif terhadap bobot tersedia.
 
   | Komponen | Poin maksimum | Dasar |
   | --- | ---: | --- |
@@ -114,6 +132,7 @@ Pembaca melewati kolom tidak valid, menolak duplikasi untuk penilaian, dan memis
 
 - `tests/ui.js` memakai jawaban dari staging terpisah dan mensimulasikan penulisan. Tes mencakup skor,
   data lama/rusak, tren, perbandingan, kedua arah profil panas, pembatalan dan perubahan selama dialog.
+  `tests/ui/power.js` menguji sesi baterai, sambung singkat, perubahan jeda, arus parsial dan data yang bertentangan.
   `tests/turbo.sh`, `tests/bridge.sh`, `tests/apps.sh` dan `tests/smart.sh` memakai data uji tanpa root.
   Jalankan `bash tests/run.sh`, `bash build.sh` dan `git diff --check`.
 - **Uji ulang log lama**, bukan laga dengan kandidat: dari 613 sampel FPS dalam 52 menit, 560 bertarget 120.

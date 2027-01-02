@@ -30,6 +30,8 @@ function parseHistory(output) {
     const [kind, ...p] = line.split('|');
     if (seen.has(kind)) { m.invalid = true; continue; }
     seen.add(kind);
+    // Distinguish an unreadable V from an older record with D alone.
+    if (kind === 'V') m.context = null;
     if (kind === 'T' && p.length === 6 && p.every(natural)) {
       const [ticks, kernel, xos, unknown, drops, peak] = p.map(Number);
       if (ticks && kernel <= ticks && xos + unknown <= ticks && drops <= ticks && peak >= m.goal && peak <= 999)
@@ -173,7 +175,15 @@ function showMatch(match) {
   const facts = match.facts;
   if (facts) {
     parts.push(factRow(facts.profile ? 'Skala Android' : 'Skala lama · belum pasti', !facts.scale ? 'Belum diketahui' : facts.scale === 100 ? 'Asli' : `${facts.scale}%`));
-    parts.push(factRow('Baterai', `${facts.from}% → ${facts.to}%${facts.drain > 0 ? ` · ${facts.drain} mA tanpa charger` : ` · charger ${facts.plugged}% sampel`}`));
+    const charge = `${facts.from}% → ${facts.to}%`, mixed = mixedPowerInfo(match);
+    if (mixed) {
+      parts.push(factRow('Baterai', charge), node('small', `${mixed.title}. ${mixed.note}`, 'note'));
+      if (facts.drain > 0) parts.push(factRow('Arus keluar tanpa charger', `${facts.drain} mA · ${match.context.drains} sampel`));
+    } else if (match.context !== undefined && !powerMode(match)) {
+      parts.push(factRow('Baterai', `${charge} · daya belum pasti`));
+    } else {
+      parts.push(factRow('Baterai', `${charge} · ${facts.drain > 0 ? `${facts.drain} mA tanpa charger` : `charger ${facts.plugged}% sampel`}`));
+    }
     const net = networkLabels[observedPath(match)] || 'Jalur belum pasti';
     parts.push(factRow(net, facts.ping ? `RTT TCP P50/P90 ${facts.ping}/${facts.high} ms` : 'RTT tidak terukur'));
   }
