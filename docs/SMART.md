@@ -7,7 +7,7 @@ Analisis berjalan di HP. Buka **Gaming** untuk saran dan **RS4 Doctor → Game**
 
 ## Riwayat dan kelancaran
 
-`turbo.sh` menyimpan hingga 30 ringkasan dan 5 log rinci. [Format riwayat](TEKNIS.md#riwayat-dan-saran-match)
+`gaming/history.sh` menyimpan hingga 30 ringkasan dan 5 log rinci. [Format riwayat](TEKNIS.md#riwayat-dan-saran-match)
 mempertahankan baris lama. `D` dapat diakhiri slot SIM, sedangkan `V`, `F`, `G` dan `A` adalah baris tambahan
 berversi. Tidak ada penulisan ulang riwayat lama. Header `M` yang rusak tetap memutus sesi sebelumnya.
 Pembaca melewati kolom tidak valid, menolak duplikasi untuk penilaian, dan memisahkan data hilang dari nol.
@@ -47,7 +47,7 @@ Pembaca melewati kolom tidak valid, menolak duplikasi untuk penilaian, dan memis
 
 ## Saran dan jaringan
 
-- **Adaptive Game Optimizer.** `advise()` di `app.js` memberi satu saran. `adaptivePlan()` di `smart.js`
+- **Adaptive Game Optimizer.** `advise()` di `webroot/ui/gaming.js` memberi satu saran. `adaptivePlan()` di `smart.js`
   membandingkan resolusi, profil panas MediaTek atau penutupan aplikasi latar, **satu perubahan** setiap kali.
   Syaratnya: game dan target tetap, mode XArena, sentuhan, profil Android dan daya sebanding, durasi berbeda
   paling banyak dua kali lipat, skor dengan bobot sama dan sedikitnya dua sesi per pilihan. Selisih median
@@ -75,7 +75,7 @@ Pembaca melewati kolom tidak valid, menolak duplikasi untuk penilaian, dan memis
 
 ## Pengisian dan pekerjaan saat siaga
 
-- **Smart Charging Recovery.** `bridge.sh` memakai siklus yang ada, tanpa menulis ke driver. Satu sampel
+- **Smart Charging Recovery.** `charging/recovery.sh` memakai siklus `bridge.sh`, tanpa menulis ke driver. Satu sampel
   setiap ≥30 detik saat terhubung, tiga sampel dengan mode, kecepatan, status jeda dan pembatasan yang sama
   di tiap sisi sambung ulang. Bandingkan median arus **baterai** dan nilai akhir VBUS, suhu, kapasitas,
   mode dan jeda. `ADC_Charging_Current` tidak dipakai sebagai arus adaptor. Jeda pengambilan >60 detik,
@@ -83,7 +83,7 @@ Pembaca melewati kolom tidak valid, menolak duplikasi untuk penilaian, dan memis
   pasangan. Sambung ulang di antara dua siklus bisa terlewat. Dekat batas cas XOS, saat jeda driver, baterai
   panas, mode berbeda atau pembatasan suhu aktif, arus tidak dinilai. Hasil diterbitkan di luar game.
 - **Self-Healing Engine.** Saat layar mati, suhu papan dan baterai <40 °C, kesehatan baterai `Good`, tanpa
-  game, permintaan bypass maupun boot tertunda, `bridge.sh` memeriksa `focus.sh` dan `widget.sh run`.
+  game, permintaan bypass maupun boot tertunda, `charging/idle.sh` memeriksa `focus.sh` dan `widget.sh run`.
   Widget memerlukan aplikasi terpasang dan `widget.sum`. Pemeriksaan memakai PID, seluruh argumen cmdline
   dan fd 0 yang menunjuk lock pekerja. Lock masih dipegang berarti tunggu. Paling banyak tiga percobaan
   per pekerja per boot, jeda 10 lalu 20 menit. Anggaran di `/dev` bertahan jika bridge dimulai ulang.
@@ -98,6 +98,10 @@ Pembaca melewati kolom tidak valid, menolak duplikasi untuk penilaian, dan memis
   `manual` bisa dijalankan tanpa charger, di luar game dan bypass. `report` hanya membaca. Data disimpan di
   `/data/adb/rs4-compat-settings/health/` dengan `flock`, berkas 0600 dan penggantian atomik. Maksimal 12
   ringkasan mingguan valid; `manual.txt` terpisah dan tidak mengganti jadwal maupun pembanding mingguan.
+
+  `health/check.sh` mengatur syarat, urutan dan penilaian. `health/store.sh` memvalidasi laporan, membaca
+  pembanding mingguan dan mengatur retensi. Hanya pemeriksaan baru yang memuat `health/power.sh`
+  (baterai dan pengisian) serta `health/system.sh` (memori, sensor dan UFS).
 
   Bandingkan siklus, suhu dan kapasitas bila satuannya konsisten. Selisih kapasitas >15% dari desain,
   desain di luar 3.000–6.000 mAh atau penghitung siklus yang turun perlu verifikasi. `Good` bukan persentase

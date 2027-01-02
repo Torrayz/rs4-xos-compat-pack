@@ -10,17 +10,22 @@ Untuk yang ingin tahu cara kerjanya, atau ingin memindahkan bagian tertentu ke H
 
 ## Susunan
 
+Lihat [peta perbaikan](MAINTENANCE.md) untuk mencari gejala, sumber log, fungsi dan tes terkait.
+
 | Berkas | Tugas |
 | --- | --- |
-| `focus.sh` | Mesin gaming: mengenali game, mengikuti mode XArena, mengembalikan semuanya |
-| `cpu.sh`, `turbo.sh`, `play.sh` | Bagian yang dipakai mesin gaming: governor, panas dan riwayat, hal lain yang datang dan pergi bersama game |
+| `focus.sh`, `gaming/engine.sh` | Siklus dan pengaman mesin gaming, deteksi game, mode XArena, pemulihan |
+| `cpu.sh`, `turbo.sh`, `play.sh` | Governor, keputusan performa dan pengaturan selama game aktif |
+| `gaming/thermal.sh`, `gaming/resources.sh`, `gaming/mlbb.sh` | Profil dan batas panas, PM QoS, RAM, GPU serta sinkronisasi TranUSF |
+| `gaming/samples.sh`, `gaming/history.sh` | FPSGO, histogram, beban, konteks, pencatatan sesi dan riwayat |
 | `xos-game.sh` | Pemetaan MLBB ke profil Performa bawaan XOS saat boot, pemeriksaan aturan TranUSF sesuai permintaan |
-| `bridge.sh` | Bypass charging |
+| `bridge.sh`, `charging/` | Siklus bypass dan pengaman, SmartPanel, pemulihan cas, pekerjaan saat siaga |
 | `hud.dex` | Overlay. Sumbernya di `hud/src` |
 | `widget.sh`, `widget.apk` | Widget beranda dan penerima privat untuk sinkronisasi MLBB. Sumber aplikasinya di `widget/` |
 | `journal.sh` | Catatan kejadian modul dan pengambilan log privat APK saat diminta |
-| `smart.sh` | Asisten RS4: SIM, tidur dan game saat diminta; kesehatan manual atau mingguan saat siaga |
+| `smart.sh`, `health/` | Asisten RS4: SIM, tidur dan game saat diminta; kesehatan manual atau mingguan saat siaga |
 | `control.sh`, `action.sh`, `monitor.sh` | Yang dipanggil WebUI dan tombol overlay |
+| `lib/` | Pemilihan aplikasi menganggur dan pengukuran RAM pekerja saat diminta |
 | `bootguard.sh` | Pengaman boot |
 | `activate.sh`, `map.sh`, `tabs.sh`, `limit-init.sh`, `*.policy` | TranCharge dan batas pengisian |
 | `voice.sh`, `apply.sh` | Model suara GVoice |
@@ -160,8 +165,9 @@ partisi ROM, pemuatan ulang paksa, atau proses pemantau tambahan.
 
 Bedakan pilihan **tersimpan**, berkas **disiapkan**, aturan **dimuat** dan profil **terpilih saat main**.
 `Mesin gaming` membaca `thermal_engine config` saat diminta, memeriksa kedua rute dan ambang layar.
-Saat pemetaan disiapkan, `turbo.sh` memakai sampel `thermal_engine state` sekitar lima detik setelah
-masuk MLBB di Seimbang/Performa. Pemeriksaan berbagi jeda 15 detik dengan pencatatan saat batas berubah.
+Saat pemetaan disiapkan, `turbo.sh` memanggil `usf_snapshot()` di `gaming/mlbb.sh` untuk membaca
+`thermal_engine state` sekitar lima detik setelah masuk MLBB di Seimbang/Performa. Pemeriksaan berbagi
+jeda 15 detik dengan pencatatan saat batas berubah.
 Catatan berisi nama aturan dan kecocokan game, bukan nama aplikasi lain.
 
 **Sinkronisasi setelah reboot ([#11](https://github.com/Torrayz/rs4-xos-compat-pack/issues/11)).**
@@ -323,7 +329,8 @@ profil dan skala sebelumnya. Saat mencopot modul, hanya pulihkan jika profil dan
 
 ## Riwayat dan saran match
 
-Satu berkas per sesi, 30 sesi terakhir. Kembali ke game yang sama dalam 3 menit melanjutkan sesi, kecuali resolusinya berbeda.
+`gaming/history.sh` menyimpan satu berkas per sesi, 30 sesi terakhir. Kembali ke game yang sama dalam 3 menit
+melanjutkan sesi, kecuali resolusinya berbeda. WebUI membacanya lewat `webroot/ui/history.js`.
 
 | Baris | Isi |
 | --- | --- |
@@ -355,7 +362,8 @@ Lihat [SMART.md](SMART.md) untuk syarat data, penilaian, hasil uji, dan biaya. A
 WebUI saat dibuka. `route_sample()` membaca rute pada awal, saat pembacaan histogram dan akhir sesi. Saat keluar,
 `internet_path()` memverifikasi jaringan aktif. Nomor langganan hanya dipakai sementara untuk memetakan slot.
 
-`bridge.sh` menyimpan catatan pemulihan cas, permintaan pemeliharaan dan verifikasi pekerja di
+Di dalam `bridge.sh`, `charging/recovery.sh` dan `charging/idle.sh` menyimpan catatan pemulihan cas,
+permintaan pemeliharaan dan verifikasi pekerja di
 `/dev/rs4-xarena-bypass/{charge_recover,rest,heal}`. `journal.sh` menyediakan `rs_worker_pid()` untuk
 diagnostik dan pemulihan. `smart.sh health report` hanya membaca. `manual` dan `auto` memakai lock bersama,
 validasi akhir dan penggantian atomik dalam `/data/adb/rs4-compat-settings/health/`. Hanya `auto` memperbarui
