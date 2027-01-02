@@ -86,6 +86,7 @@ bash tests/run.sh
 | Berkas | Yang diuji |
 | --- | --- |
 | `settings.sh` | Semua kontrol, kunci panel, resolusi khusus game, dan pemulihan setelah HP mati mendadak |
+| `renderer.sh` | Dua daftar driver simulasi: pilihan per game, urutan paket, konflik penyunting, penolakan dari overlay, gagal tulis dan pemulihan saat dicopot |
 | `games.sh` | Unity, Unreal, mesin tak dikenal, dan game Android biasa dikenali dan dibantu dengan cara yang sama |
 | `turbo.sh` | Pengalihan CPU/GPU, pemulihan stabil, cas sambil main, RAM, voice changer, riwayat match, simulasi mode TranUSF tertinggal dan verifikasi profil MLBB |
 | `xos.sh` | Rute Performa MLBB dan fallback, kesamaan tabel suhu, syarat boot dan pembacaan konfigurasi XOS. Tanpa mount |
@@ -100,6 +101,30 @@ bash tests/run.sh
 | `ui.js` | Seluruh WebUI, tiga putaran. Membaca jawaban asli HP lewat root, semua penulisan disimulasikan |
 
 ## Uji di HP sungguhan
+
+**Renderer:** `bash tests/driver-device.sh` dari Termux di RS4 dengan `ecj` dan `dx`, tanpa root. Tiga proses
+terpisah memberikan daftar paket dan pilihan simulasi ke `GraphicsEnvironment` XOS. Masing-masing membuat
+permukaan EGL 4 × 4 di luar layar, menggambar, membaca piksel dan memeriksa `GL_RENDERER` serta galat GLES.
+Pada build 000470054, Bawaan dan GLES Mali memberikan OpenGL ES 3.2; ANGLE memberikan OpenGL ES 3.1
+lewat Vulkan 1.1.177. Uji ini tidak menulis setelan Android, memasang APK atau mengukur FPS game.
+
+**Uji integrasi renderer** (opsional, root). Jalankan dengan game tertutup, bypass tidak aktif dan kedua daftar
+driver Android masih kosong. Siapkan cadangan setelan terlebih dulu. Gunakan APK hasil kompilasi sendiri:
+
+```sh
+mkdir -p ~/uji
+bash tests/app.sh renderer ~/uji
+su -M -c "sh '$PWD/tests/driver-game.sh' '$HOME/uji'"
+```
+
+`driver-game.sh` memasang sementara `local.rs4.driverprobe`, APK `testOnly` berkategori game tanpa aktivitas
+layar. Salinan pengontrol memakai direktori setelan RS4 tersendiri. Uji menulis entri Android **hanya untuk
+paket uji**, membuka proses baru lewat penerima siaran, memeriksa renderer dan piksel, lalu memulihkan
+pilihan dan menghapus APK. Pada RS4 build 000470054, empat PID berbeda menjalankan urutan **Bawaan → ANGLE →
+GLES Mali → Bawaan**. Ketiga pilihan menghasilkan piksel `ff00ffff` tanpa galat. Ini menguji pemilihan
+driver oleh Android, bukan FPS atau stabilitas pertandingan.
+
+Untuk pengujian lapangan, lihat [Renderer per game](PANDUAN.md#renderer-per-game).
 
 Untuk [#11](https://github.com/Torrayz/rs4-xos-compat-pack/issues/11), ulangi pada dua boot dengan
 **Performa XOS untuk MLBB** aktif, APK RS4 1.2.3 terpasang dan Performa sudah tersimpan. Catat mode

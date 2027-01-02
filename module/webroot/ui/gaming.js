@@ -32,6 +32,7 @@ function compare(list) {
 function advise(match) {
   const tip = (level, title, text, action) => ({ level, title, text, action });
   if (!match) return tip('', 'Belum ada match', 'Main satu match, lalu buka lagi halaman ini.');
+  if (match.beforeRenderer) return tip('', 'Renderer sudah diganti', `Tutup ${match.name} sepenuhnya lalu buka lagi. Main satu match sebelum mengubah setelan lain.`);
   if (match.mins < 3) return tip('', `${match.name} baru ${match.mins} menit`, 'Main minimal 3 menit supaya sarannya tepat.');
   const mixed = mixedPowerInfo(match);
   if (mixed) {
@@ -207,6 +208,7 @@ function renderGames(output) {
   const list = [...output.matchAll(/^Game: ([\w.]+) (\d+) ([01])$/gm)];
   const profiles = new Map([...output.matchAll(/^Profil: ([\w.]+) (\w+) (\d+)$/gm)].map(([, app, mode, saved]) => [app, { mode, saved: Number(saved) }]));
   const fields = parse(output), size = (fields.get('Layar diubah') || fields.get('Layar asli') || '').replace('x', ' × ');
+  renderDrivers(output, list, fields.get('Driver RS4'));
   // Proof on the spot that nothing stays behind: the size of the screen itself.
   el('screenSize').textContent = !size ? 'Hanya untuk game.' : fields.has('Layar diubah') ? `Layar HP sedang ${size}, diubah oleh aplikasi lain.` : `Hanya untuk game. Layar HP tetap ${size}.`;
   scales.clear();

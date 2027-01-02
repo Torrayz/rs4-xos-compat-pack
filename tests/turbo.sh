@@ -154,6 +154,15 @@ st_name=; turbo_begin; i=0; while [ $i -lt 60 ]; do turbo_update relaxed 150; i=
 st_from=$((SECONDS-300)); turbo_stop; session_pause; grep -q '• 5 mnt •' "$tb_run/last_session"
 turbo_begin; [ "$st_ticks" = 60 ] || exit 1; turbo_update relaxed 150
 st_from=$((SECONDS-240)); turbo_stop; session_pause; grep -q '• 9 mnt •' "$tb_run/last_session"
+(
+    echo 'absent angle 1798895001' > "$tmp/renderer.$title.pref"
+    turbo_begin; [ "$st_ticks" = 0 ] || exit 1
+    turbo_update relaxed 150; turbo_stop; session_pause
+    turbo_begin; [ "$st_ticks" = 1 ] || exit 1
+    echo 'absent native 1798895041' > "$tmp/renderer.$title.pref"
+    turbo_begin; [ "$st_ticks" = 0 ] || exit 1
+    rm "$tmp/renderer.$title.pref"
+)
 st_paused=$((SECONDS-181)); turbo_begin; [ "$st_ticks" = 0 ] && [ "$cl_step" = wait ] || exit 1
 session_pause; title=other; turbo_begin; [ "$st_ticks" = 0 ] || exit 1; turbo_stop
 # So does another resolution: the game was started again, and is measured anew.

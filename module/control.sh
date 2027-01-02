@@ -3,6 +3,7 @@
 # list and is read back after it was written. What Android does not remember by
 # itself is saved here and set again after a reboot.
 # Usage: control.sh status | set NAME VALUE | games | scale PACKAGE PERCENT
+#        renderer PACKAGE CHOICE PREVIOUS
 #        play [KEY VALUE [GAME_PID]] | hud [on|off|set KEY VALUE|demo|stop|reset]
 #        shade on|off|open SIDE | do clean|cache|trim|prepare | stop PACKAGE | power HOW | boot
 ct_vm=/proc/sys/vm/swappiness
@@ -449,21 +450,41 @@ ct_scaled() {
 # The size of the screen, then "package percent supported" for every installed
 # game listed in XArena or played before. Percent is 100 without an override.
 ct_games() {
-    local app scale installed modes nl='
+    local app scale installed modes file rd_rows= rd_stats= nl='
 '
     installed=$nl$(cmd package list packages --user 0 </dev/null 2>/dev/null)$nl
     cmd window size </dev/null 2>/dev/null | sed -n 's/^Physical size: /Layar asli: /p; s/^Override size: /Layar diubah: /p'
+    rd_policy
+    echo "Driver RS4: $rd_state"
+    case "$rd_state" in ok|native|features|global) rd_stats=$(rd_observed) ;; esac
     {
-        cmd settings --user 0 list global </dev/null 2>/dev/null | sed -n 's/^game_space_\([a-zA-Z][a-zA-Z0-9_.]*\)=1$/\1/p'
+        for app in $rd_games; do echo "$app"; done
         sed -n 's/^M|[0-9]*|\([a-zA-Z][a-zA-Z0-9_]*\.[a-zA-Z0-9_.]*\)|.*/\1/p' /data/adb/rs4-compat-history/[0-9]* 2>/dev/null
+        for file in "$pl_set"/renderer.*.pref; do
+            [ -s "$file" ] || continue
+            file=${file%.pref}
+            echo "${file##*/renderer.}"
+        done
     } | sort -u | while read -r app; do
         case "$installed" in *"${nl}package:$app$nl"*) ;; *) continue ;; esac
         if ct_is_game "$app"; then
             game_scale "$app" "$modes" || scale=0
             echo "Game: $app $scale 1"
             echo "Profil: $app $gameMode $stored"
+            [ "$rd_state" = invalid ] || rd_describe "$app"
         else echo "Game: $app 0 0"; fi
     done
+}
+ct_renderer() {
+    local modes
+    [ "$#" = 3 ] && ct_name "$1" || ct_fail "Nama game tidak dikenal."
+    case "$2" in default|native|angle) ;; *) ct_fail "Renderer tidak dikenal." ;; esac
+    case "$3" in default|native|angle) ;; *) ct_fail "Perbarui pilihan renderer." ;; esac
+    [ ! -s "$pl_run/game" ] || ct_fail "Keluar dari game dulu."
+    cmd package path --user 0 "$1" </dev/null 2>/dev/null | grep -q '^package:' || ct_fail "Game tidak terpasang."
+    ct_is_game "$1" || ct_fail "Renderer hanya untuk game yang dikenali Android."
+    mkdir -p "$pl_set" || ct_fail "Penyimpanan tidak tersedia."
+    rd_change "$@" 0<>"$pl_set/renderer-lock"
 }
 ct_scale() {
     local scale modes old oldMode saved previous record expected
@@ -517,6 +538,10 @@ dir=$(pwd -P)
 if [ "${1:-}" = do ] && [ "${2:-}" = clean ]; then
     . ./lib/idle-apps.sh || exit 1
 fi
+case "${1:-}" in
+    games|renderer)
+        . ./lib/renderer.sh || exit 1 ;;
+esac
 [ -d "$pl_run" ] || mkdir -p "$pl_run" || exit 1
 case "${1:-}" in
     status) ct_status ;;
@@ -534,6 +559,7 @@ case "${1:-}" in
     stop) ct_stop "${2:-}" ;;
     power) ct_power "${2:-}" ;;
     games) ct_games ;;
+    renderer) shift; ct_renderer "$@" ;;
     scale) ct_scale "${2:-}" "${3:-}" ;;
     boot)
         # Same wait as governor.sh: the property may be absent in late_start.

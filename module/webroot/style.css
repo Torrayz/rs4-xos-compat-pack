@@ -183,6 +183,10 @@ meter::-webkit-meter-optimum-value { border-radius: 7px; background: linear-grad
 #modeCard { padding: 16px 2px 0; } #modeText { min-height: 2.8em; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; align-items: center; margin-top: 10px; font-size: .8rem; color: var(--muted); }
 .game + .game { margin-top: 18px; } .game .line { margin-bottom: 9px; }
+#drivers { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+#drivers .game + .game { padding-top: 15px; border-top: 1px solid var(--line); }
+#drivers .seg { margin-top: 10px; }
+#drivers .seg button { min-height: 44px; }
 #history .badge { width: 46px; font-weight: 760; color: var(--tone); background: color-mix(in oklab, var(--tone) 16%, transparent); }
 #history .spark svg { width: 62px; height: 30px; margin: 0; }
 

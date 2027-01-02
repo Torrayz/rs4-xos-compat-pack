@@ -53,6 +53,7 @@ vc_until=0
 st_name=
 st_controls=
 st_scale=100
+st_renderer=
 st_paused=0
 
 session_controls() {
@@ -80,16 +81,20 @@ turbo_begin() {
     ld_total=0 ld_idle=0 ld_row=0 ld_up=0
     ld_panel=$(pidof com.transsion.smartpanel)
     case "$ld_panel" in *[!0-9]*) ld_panel= ;; esac
-    # Another resolution needs a fresh start of the game: that is a new session.
+    # Even a quick relaunch after a driver or resolution change starts a new
+    # measurement. Only read RS4's marker here, never query the GPU in play.
+    local renderer= record=${tb_pref%/*}/renderer.$title.pref
+    if [ -s "$record" ]; then renderer=$(<"$record"); fi
     game_scale "$title" || scale=0
-    if [ "$st_name" = "$title" ] && [ "$st_scale" = "$scale" ] && [ $((SECONDS-st_paused)) -le 180 ]; then
+    if [ "$st_name" = "$title" ] && [ "$st_scale" = "$scale" ] && [ "$st_renderer" = "$renderer" ] &&
+        [ $((SECONDS-st_paused)) -le 180 ]; then
         [ "$st_profile" = "${gameMode:-unknown}" ] || st_mixed=1
         # play_begin resets the RTT summary, so a resumed segment cannot
         # represent the whole match.
         if [ -n "$st_route" ]; then st_route=mixed; fi
         return 0
     fi
-    st_profile=${gameMode:-unknown}
+    st_profile=${gameMode:-unknown} st_renderer=$renderer
     st_controls= st_mixed=0 st_scene=unknown st_route= st_heat=open st_clean=on
     if [ -s "$tb_pref" ]; then read -r st_heat < "$tb_pref"; fi
     if [ -s "$tb_clean" ]; then read -r st_clean < "$tb_clean"; fi

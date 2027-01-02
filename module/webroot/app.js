@@ -70,6 +70,7 @@ const hitchCauses = [
 ];
 const titles = {
   'com.mobile.legends': 'Mobile Legends', 'com.dts.freefireth': 'Free Fire', 'com.dts.freefiremax': 'Free Fire MAX', 'com.tencent.ig': 'PUBG Mobile',
+  'com.tencent.igfit': 'PUBGM FLASH',
   'com.miHoYo.GenshinImpact': 'Genshin Impact', 'com.activision.callofduty.shooter': 'Call of Duty Mobile', 'com.garena.game.codm': 'Call of Duty Mobile',
   'com.riotgames.league.wildrift': 'Wild Rift', 'com.roblox.client': 'Roblox', 'com.mojang.minecraftpe': 'Minecraft', 'com.levelinfinite.sgameGlobal': 'Honor of Kings',
   android: 'Sistem Android', 'com.android.systemui': 'Tampilan sistem', 'com.google.android.gms': 'Layanan Google Play', 'com.termux': 'Termux',
@@ -88,6 +89,7 @@ const news = [
   'Tidur: hitung waktu istirahat dan pemakaian baterai saat layar mati.',
   'Game: cari pola suhu, FPS dan ping dari pertandingan sebelumnya.',
   'Gaming: dorongan CPU dan GPU mengikuti batas XOS. Riwayat membedakan batas layar, batas kernel dan target FPS.',
+  'Gaming → Renderer per game: pilih Bawaan, GLES Mali atau ANGLE untuk game OpenGL ES.',
   'Kontrol → Otomasi: hemat pada 15% dan tema malam khusus RS4.',
 ];
 // What two sessions can be compared by, and how each value reads.

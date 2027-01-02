@@ -14,6 +14,7 @@
   <script src="ui/dashboard.js" defer></script>
   <script src="ui/history.js" defer></script>
   <script src="ui/gaming.js" defer></script>
+  <script src="ui/renderer.js" defer></script>
   <script src="ui/devices.js" defer></script>
   <script src="ui/monitor.js" defer></script>
   <script src="ui/navigation.js" defer></script>
@@ -203,6 +204,12 @@
       <h2>Resolusi game</h2>
       <section class="card pad" id="games"><p class="empty">Membaca daftar game…</p></section>
       <p class="caption"><b id="screenSize">Hanya untuk game.</b> Android menyimpannya per game dan menolak aplikasi biasa, jadi layar HP tidak ikut mengecil, juga setelah game ditutup. GPU lebih ringan, gambar sedikit lebih lembut. Berlaku setelah gamenya dibuka ulang.</p>
+
+      <h2>Renderer per game</h2>
+      <fieldset class="card pad" id="drivers" aria-label="Driver OpenGL ES per game" disabled>
+        <p class="empty">Membaca driver Android…</p>
+      </fieldset>
+      <p class="caption" id="driverHint" aria-live="polite"></p>
 
       <h2>Otomatis saat main</h2>
       <section class="card">

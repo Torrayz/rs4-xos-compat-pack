@@ -72,6 +72,11 @@ Pembaca melewati kolom tidak valid, menolak duplikasi untuk penilaian, dan memis
   minimal 6 poin, rentang skor tidak tumpang tindih, FPS tidak turun dan porsi sampel FPS rendah tidak naik.
   Keyakinan tinggi perlu ≥4 sesi tiap sisi dan jarak antarrentang ≥6 poin.
 
+  Setelah pilihan renderer diubah di RS4, Gaming dan Doctor membaca waktu perubahan terakhir untuk game itu.
+  Sesi yang dimulai sebelum atau pada detik tersebut tetap punya riwayat dan skor, tetapi dilewati untuk
+  perbandingan setelan, pola aplikasi latar, jaringan dan perkiraan suhu. Jejak GPU Android tidak dipakai
+  sebagai bukti renderer per sesi.
+
   Untuk uji awal, dua sesi serupa dengan GPU penuh pada mayoritas sampel FPS rendah dapat menawarkan **uji**
   skala lebih kecil bila belum ada pembanding. Satu sesi tidak cukup untuk menaikkan resolusi. Tombol saran
   memerlukan data Gaming, kontrol dan dukungan game yang segar. Setelah konfirmasi, halaman membaca ulang

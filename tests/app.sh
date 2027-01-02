@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Builds one of the throwaway test apps into a folder of your choice, "game" for
-# tests/newgame.sh and live.sh, "host" for tests/home.sh:
+# tests/newgame.sh and live.sh, "host" for tests/home.sh, "renderer" for tests/driver-game.sh:
 #   pkg install aapt ecj dx openssl-tool zip bun && bash tests/app.sh game DIR
 # It is signed with a key made on the spot. TOOLS_PREFIX may point at a folder
 # with the bin, lib, share/dex and share/java of those packages.
 set -euo pipefail
-name=${1:?game or host}
+name=${1:?game, host or renderer}
 out=$(cd "${2:?folder}" && pwd)
 cd "$(dirname "$0")/$name"
 tools=${TOOLS_PREFIX:-${PREFIX:?Run in Termux}}

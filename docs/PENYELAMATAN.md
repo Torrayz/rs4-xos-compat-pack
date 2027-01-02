@@ -69,6 +69,7 @@ terhapus. Simpan `boot.img` itu di komputer **sebelum** memasang modul apa pun.
 | --- | --- |
 | Panel notifikasi tetap terkunci di luar game | Seharusnya lepas sendiri paling lambat 20 detik. Paksa: `su -c 'cmd statusbar send-disable-flag none'`, atau restart |
 | Resolusi game ingin dikembalikan | WebUI → Gaming → Resolusi game → **Asli**, atau `su -c 'cmd game reset NAMA.PAKET'` |
+| Game gagal dibuka atau gambar rusak setelah ganti driver | Keluar dari game → aplikasi RS4 → Gaming → Renderer per game → **Bawaan** untuk game itu. Tutup proses game sepenuhnya lalu buka lagi |
 | Hemat data atau Jangan ganggu tertinggal menyala | Modul mengembalikannya saat menyala lagi. Manual: Setelan Android |
 | Overlay menutupi tombol game | Geser, atau dorong ke tepi layar. Posisi awal: WebUI → Gaming → Sesuaikan |
 | HP terasa panas di game | Pakai mode Seimbang, atau matikan **Longgarkan batas panas** |

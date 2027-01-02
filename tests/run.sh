@@ -7,7 +7,7 @@
 set -u
 cd "$(dirname "$0")/.."
 failed=0
-for test in settings games turbo xos bridge cpu boot apps engine tracer card journal smart; do
+for test in settings renderer games turbo xos bridge cpu boot apps engine tracer card journal smart; do
     if output=$(/system/bin/sh "tests/$test.sh"); then
         printf '%s\n' "${output##*$'\n'}"
     else

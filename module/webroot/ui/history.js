@@ -4,6 +4,7 @@
 
 function parseHistory(output) {
   const list = [], ids = new Set();
+  const changed = new Map([...output.matchAll(/^Renderer sejak: ([\w.]+) (\d{1,10})$/gm)].map(([, app, time]) => [app, Number(time)]));
   const natural = p => /^\d{1,9}$/.test(p);
   const pkg = p => /^[a-zA-Z][\w]*(?:\.[a-zA-Z][\w]*)+$/.test(p);
   let m, seen;
@@ -23,6 +24,7 @@ function parseHistory(output) {
       ids.add(id);
       seen = new Set();
       m = { id, app, name: gameName(app), mode: part[3], mins, fps, goal, low, board, batt, why: numbers.slice(7, 12), worst, hitches, busy, full, mhz, floor, points: [] };
+      if (id <= (changed.get(app) || 0)) m.beforeRenderer = true;
       list.push(m);
       continue;
     }

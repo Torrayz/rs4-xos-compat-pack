@@ -327,10 +327,32 @@ yang tidak berkategori game Android menjawab `is not of game type`. `control.sh`
 Angka 0 dalam catatan berarti tidak terbaca. Setelah perubahan terkonfirmasi, `scaled` dan `scale.<paket>` menyimpan
 profil dan skala sebelumnya. Saat mencopot modul, hanya pulihkan jika profil dan skala masih cocok dengan milik RS4.
 
+## Renderer per game
+
+Ikon RS4 membuka WebUI modul. `ui/renderer.js` menggunakan jawaban `games` yang sudah diminta tab Gaming.
+`lib/renderer.sh` membaca dua daftar `Settings.Global` saat membaca XArena: `angle_gl_driver_selection_pkgs`
+dan `angle_gl_driver_selection_values`. Android mencari nama paket lalu memakai nilai pada indeks yang sama.
+`native` meminta GLES Mali, `angle` meminta ANGLE dan `default` atau entri yang tidak ada mengikuti Android.
+Pilihan ini berlaku saat proses baru disiapkan. API Vulkan asli tetap ditentukan game.
+
+- `rd_policy` memeriksa driver sistem, pustaka ANGLE, status game, paksaan global dan `angle_egl_features`
+  (daftar ketiga yang terikat indeks). Daftar rusak atau ganda ditolak. Dukungan ANGLE yang tidak terkonfirmasi
+  menonaktifkan pilihan itu. `rd_observed` membaca `dumpsys gpu --gpustats` sekali saat halaman dimuat
+  di luar sesi game.
+  Jejak didasarkan pada `angleInUse`, `createdGlesContext` dan `createdVulkanSwapchain`. Membuat perangkat
+  Vulkan saja belum membuktikan adanya gambar. Statistik per paket bukan identitas renderer satu match.
+- `control.sh renderer PAKET PILIHAN SEBELUM` memeriksa instalasi dan kategori game, lalu memeriksa pilihan lama
+  di bawah kunci khusus penulisan driver. `rd_commit` memeriksa kedua daftar sebelum dan sesudah perubahan. Android menyediakan
+  dua kunci terpisah, bukan satu transaksi. Jika penulisan gagal, `rd_rollback` mencoba mengembalikan pasangan
+  yang masih cocok dengan langkahnya. Konflik dilaporkan, bukan ditimpa. RS4 tidak menulis pilihan global semua aplikasi.
+- `renderer.<paket>.pref` mencatat nilai awal, nilai terakhir dan detik perubahan; `absent` berarti tanpa entri.
+  Saat dicopot, tugas pemulihan yang sudah ada membaca ulang daftar dan hanya memulihkan entri yang masih cocok.
+  `turbo_begin` membandingkan penanda lokal saat kembali ke game. Tidak ada pemeriksaan driver pada siklus frame.
+
 ## Riwayat dan saran match
 
 `gaming/history.sh` menyimpan satu berkas per sesi, 30 sesi terakhir. Kembali ke game yang sama dalam 3 menit
-melanjutkan sesi, kecuali resolusinya berbeda. WebUI membacanya lewat `webroot/ui/history.js`.
+melanjutkan sesi, kecuali resolusinya berbeda atau renderer diganti lewat RS4. WebUI membacanya lewat `webroot/ui/history.js`.
 
 | Baris | Isi |
 | --- | --- |

@@ -86,6 +86,14 @@ function installGuides() {
       'Asli sampai 60%|Angka lebih kecil meringankan GPU tetapi gambar lebih lembut. Persentase menunjukkan skala sisi, bukan target FPS.',
       'Saran|Mulai dari Asli. Bila GPU sering penuh, coba satu tingkat lebih rendah lalu buka ulang game. Pilihan Android belum membuktikan ukuran gambar di dalam game.',
     ],
+    'Renderer per game': [
+      'Pilihan ini berlaku untuk OpenGL ES setelah proses game dibuka ulang. Atur dari aplikasi RS4 sebelum bermain.',
+      'Bawaan|Ikuti pilihan Android. Pilih ini lagi bila game sulit dibuka atau gambar bermasalah.',
+      'GLES Mali|Kirim gambar OpenGL ES langsung ke driver Mali. Hasilnya bisa sama dengan Bawaan.',
+      'ANGLE|Terjemahkan OpenGL ES lewat Vulkan. FPS bisa naik atau turun. Vulkan asli hanya bisa dipilih bila gamenya menyediakan opsi itu.',
+      'Jejak GPU Android|Catatan penggunaan oleh aplikasi, bisa mencakup beberapa sesi. Tombol terpilih menunjukkan setelan tersimpan, bukan bukti renderer yang sedang dipakai.',
+      'Membandingkan|Tutup game sepenuhnya, buka lagi dan coba adegan yang sama. Pertahankan resolusi dan mode XArena. Saran setelan dimulai dari sesi baru.',
+    ],
     'Otomatis saat main': [
       'Pilihan ini menyertai sesi bermain. Pilih yang memang kamu perlukan.',
       'Kenali semua game|Mencari game yang belum masuk daftar XArena.',

@@ -26,8 +26,16 @@ quiet=
 # Our own note: the folders of apps may still be encrypted this early.
 widget=
 [ ! -s "$set/widget.sum" ] || widget=1
-if [ -n "$games$data$quiet$widget" ]; then
-    setsid /system/bin/sh -c '
+drivers= rendererLib=
+# KernelSU removes the module directory before Android starts. Load the
+# functions from the module now; pass user settings as data, never as code.
+case "$0" in */*) lib=${0%/*}/lib/renderer.sh ;; *) lib=./lib/renderer.sh ;; esac
+if [ -r "$lib" ] && . "$lib"; then
+    drivers=$(rd_records "$set")
+    [ -z "$drivers" ] || rendererLib=$(cat "$lib")
+fi
+if [ -n "$games$data$quiet$widget$drivers" ]; then
+    setsid /system/bin/sh -c "$rendererLib"'
         export PATH=/system/bin
         tries=0
         until [ "$(getprop sys.boot_completed)" = 1 ]; do
@@ -47,7 +55,8 @@ if [ -n "$games$data$quiet$widget" ]; then
         [ -z "$2" ] || cmd netpolicy set restrict-background false </dev/null
         [ -z "$3" ] || [ "$(cmd settings --user 0 get global zen_mode </dev/null)" != 1 ] || cmd notification set_dnd off </dev/null
         [ -z "$4" ] || cmd package uninstall --user 0 local.rs4.widget </dev/null
-    ' sh "$games" "$data" "$quiet" "$widget" </dev/null >/dev/null 2>&1 &
+        [ -z "$5" ] || rd_restore "$5"
+    ' sh "$games" "$data" "$quiet" "$widget" "$drivers" </dev/null >/dev/null 2>&1 &
 fi
 rm -rf /data/adb/rs4-compat-settings /data/adb/rs4-compat-history
 rm -f /data/vendor/thermal/rs4_game.conf /data/vendor/thermal/rs4_lite.conf
