@@ -33,16 +33,15 @@ ps() { printf '20 1\n21 20\n22 1\n23 %s\n24 23\n25 22\n' "$parent"; }
 worker_pid() {
     case "$2" in focus.sh) found=20 ;; bridge.sh) found=22 ;; widget.sh) [ "$widget" = 1 ] || return 1; found=23 ;; esac
 }
-measure=$(sed -n '/^if \[ "\$1" = memory \]; then$/,/^fi$/p' module/action.sh | sed "s@/proc/@$tmp/@g")
-set -- memory
+. ./module/lib/worker-memory.sh
 widget=1
 for parent in 20 1; do
-    (eval "$measure") > "$tmp/pss"
+    worker_memory "$tmp" > "$tmp/pss"
     grep -q 'Total RAM (PSS): 5,00' "$tmp/pss" && grep -q 'Pekerja widget: 2,00' "$tmp/pss" &&
         grep -q 'Mesin gaming: 2,00' "$tmp/pss" || bad pss
 done
 widget=0
-(eval "$measure") > "$tmp/pss"
+worker_memory "$tmp" > "$tmp/pss"
 grep -q 'Total RAM (PSS): 3,00' "$tmp/pss" && grep -q 'Pekerja widget: Tidak aktif' "$tmp/pss" || bad absent
 # Ignore the selected data SIM. Only validated, observed INTERNET paths
 # active since before the match are eligible. Never emit a subscription ID.
@@ -109,7 +108,15 @@ echo 0x00000005 > "$hr/sys/devices/platform/soc/11270000.ufshci/attributes/wb_li
 hdir=$hr/data/adb/rs4-compat-settings/health
 gm=0
 cmd() { [ "$*" = 'settings --user 0 get global transsion_game_mode' ] && echo "$gm"; }
-houts() { ( rs4_root=$hr rs4_now=$1; . ./module/smart.sh health "$2" ); }
+houts() {
+    (
+        export PATH=/system/bin
+        umask 077
+        dir=$PWD/module rs4_root=$hr rs4_now=$1
+        . "$dir/health/check.sh" || exit 1
+        health_run "$2"
+    )
+}
 [ -z "$(houts 1700000000 report)" ] || bad "health empty report"
 houts 1700000000 manual > "$tmp/h1" || bad "health manual rc"
 [ -s "$hdir/manual.txt" ] && grep -q '^Laporan: 0$' "$tmp/h1" || bad "health save"

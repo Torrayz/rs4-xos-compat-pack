@@ -5,9 +5,11 @@ set -u
 cd "${0%/*}/.."
 tmp=$(mktemp -d "${TMPDIR:?}/rs4-bridge.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-code=$(sed '/^enabled || exit 0$/,$d' module/bridge.sh)
-eval "$code"
-. ./module/journal.sh
+export PATH=/system/bin
+umask 077
+dir=$PWD/module live=$tmp/live
+. "$dir/journal.sh" || exit 1
+. "$dir/charging/bypass.sh" || exit 1
 mkdir -p "$tmp/run" "$tmp/bat" "$tmp/chg" "$tmp/proc/50"
 run=$tmp/run bat=$tmp/bat chg=$tmp/chg gate=$tmp/gate online=$tmp/online light=$tmp/light proc=$tmp/proc
 bootPending=$tmp/boot.try appPref=$tmp/appcode widgetDir=$tmp/widget-installed thermalZones=$tmp/zones

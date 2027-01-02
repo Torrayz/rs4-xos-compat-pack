@@ -371,23 +371,20 @@ ct_play() {
 # ---- tasks
 
 ct_clean() {
-    local app count=0 refused=0 before
+    local cl_count cl_refused before
     free_mb
     before=$mb
-    for app in $(idle_apps); do
-        if cmd activity kill --user 0 "$app" </dev/null >/dev/null 2>&1; then count=$((count+1))
-        else refused=$((refused+1)); fi
-    done
-    if [ "$count" = 0 ]; then
-        [ "$refused" = 0 ] || ct_fail "Tutup aplikasi latar: $refused permintaan ditolak."
+    request_idle_cleanup
+    if [ "$cl_count" = 0 ]; then
+        [ "$cl_refused" = 0 ] || ct_fail "Tutup aplikasi latar: $cl_refused permintaan ditolak."
         rs_event I Kontrol "Tidak ada aplikasi menganggur"
         echo "Tidak ada aplikasi menganggur"; return 0
     fi
     sleep 1
     free_mb
-    if [ "$refused" = 0 ]; then rs_event I Kontrol "Tutup aplikasi latar: $count permintaan diterima. RAM $before → $mb MB."
-    else rs_event W Kontrol "Tutup aplikasi latar: $count diterima, $refused ditolak. RAM $before → $mb MB."; fi
-    if [ "$mb" -gt "$before" ]; then echo "$count ditutup • RAM +$((mb-before)) MB"; else echo "$count aplikasi ditutup"; fi
+    if [ "$cl_refused" = 0 ]; then rs_event I Kontrol "Tutup aplikasi latar: $cl_count permintaan diterima. RAM $before → $mb MB."
+    else rs_event W Kontrol "Tutup aplikasi latar: $cl_count diterima, $cl_refused ditolak. RAM $before → $mb MB."; fi
+    if [ "$mb" -gt "$before" ]; then echo "$cl_count ditutup • RAM +$((mb-before)) MB"; else echo "$cl_count aplikasi ditutup"; fi
 }
 ct_do() {
     local before after result
@@ -516,7 +513,10 @@ case "$0" in */*) cd "${0%/*}" || exit 1 ;; esac
 dir=$(pwd -P)
 . ./journal.sh || exit 1
 . ./play.sh || exit 1
-. ./turbo.sh || exit 1
+# Other controls (including HUD taps) need none of the game engine.
+if [ "${1:-}" = do ] && [ "${2:-}" = clean ]; then
+    . ./lib/idle-apps.sh || exit 1
+fi
 [ -d "$pl_run" ] || mkdir -p "$pl_run" || exit 1
 case "${1:-}" in
     status) ct_status ;;

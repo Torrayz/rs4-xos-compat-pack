@@ -196,42 +196,8 @@ seen=/dev/rs4-ml-focus/seen
 . ./journal.sh || exit 1
 worker_pid() { rs_worker_pid "$1" "$2"; }
 if [ "$1" = memory ]; then
-    # Only on request: charge each shared page proportionally, and only
-    # inspect memory for the three verified worker trees, not all processes.
-    ml= bp= wg=
-    if worker_pid /dev/rs4-ml-focus focus.sh; then ml=$found; fi
-    if worker_pid /dev/rs4-xarena-bypass bridge.sh; then bp=$found; fi
-    if worker_pid /dev/rs4-widget widget.sh; then wg=$found; fi
-    ps -A -o PID,PPID | awk -v ml="$ml" -v bp="$bp" -v wg="$wg" '
-        function size(kb, s) {
-            s=sprintf("%.2f MiB", kb / 1024)
-            sub(/\./, ",", s)
-            return s
-        }
-        $1 ~ /^[0-9]+$/ {parent[$1]=$2}
-        END {
-            for (id in parent) {
-                p=id
-                while (p>1 && p!=ml && p!=bp && p!=wg && p in parent) p=parent[p]
-                if (p<=1 || (p!=ml && p!=bp && p!=wg)) continue
-                file="/proc/" id "/smaps_rollup"
-                while ((getline line < file)>0) {
-                    if (line !~ /^Pss:/) continue
-                    split(line, fields)
-                    total[p]+=fields[2]
-                    count++
-                    break
-                }
-                close(file)
-            }
-            if (!count) {print "Proses modul belum terdeteksi. Coba lagi."; exit 1}
-            print "Total RAM (PSS): " size(total[ml]+total[bp]+total[wg])
-            print "Mesin gaming: " (ml ? size(total[ml]) : "Tidak aktif")
-            print "Bypass XArena: " (bp ? size(total[bp]) : "Tidak aktif")
-            print "Pekerja widget: " (wg ? size(total[wg]) : "Tidak aktif")
-            print "Proses terukur: " count
-            print "PSS membagi RAM bersama secara proporsional. Angka ini hanya mencakup proses latar modul dan dapat berubah saat bermain."
-        }'
+    . "$dir/lib/worker-memory.sh" || exit 1
+    worker_memory /proc
     exit $?
 fi
 # $1: what to call it, $2: its folder, $3: its script.

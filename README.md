@@ -8,6 +8,7 @@
   <a href="docs/PANDUAN.md">Panduan</a> ·
   <a href="docs/XARENA.md">Fitur XArena</a> ·
   <a href="docs/TEKNIS.md">Teknis</a> ·
+  <a href="docs/MAINTENANCE.md">Peta perbaikan</a> ·
   <a href="CHANGELOG.md">Perubahan</a>
 </p>
 

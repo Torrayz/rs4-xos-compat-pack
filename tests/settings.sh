@@ -6,7 +6,7 @@ cd "${0%/*}/.."
 tmp=$(mktemp -d "${TMPDIR:?}/rs4-control.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 dir=$PWD/module
-. ./module/journal.sh; . ./module/play.sh; . ./module/turbo.sh; . ./module/control.sh
+. ./module/journal.sh; . ./module/play.sh; . ./module/lib/idle-apps.sh; . ./module/control.sh
 pl_run=$tmp/run pl_set=$tmp/set pl_proc=$tmp/proc pl_net=$tmp/net ct_vm=$tmp/swap ct_io=$tmp/io ct_online=$tmp/online tb_mem=$tmp/mem
 mkdir "$pl_run" "$tmp/db"; echo 100 > "$ct_vm"; echo '[mq-deadline] kyber none' > "$ct_io"; echo 0 > "$ct_online"; : > "$tmp/calls"
 echo 'MemAvailable: 2048000 kB' > "$tb_mem"

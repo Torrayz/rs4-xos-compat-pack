@@ -13,6 +13,15 @@ Hasilnya ada di `out/`: ZIP modul dan `SHA256SUMS`. Tanggal, urutan, dan izin be
 menghasilkan ZIP yang sama. Bandingkan dengan `SHA256SUMS` di halaman rilis. `build.sh` berhenti kalau sumber overlay atau
 widget lebih baru dari hasil kompilasinya, atau kalau versi dan kode versi paket tidak cocok dengan metadata build.
 
+Semua skrip `.sh` termasuk subfolder diperiksa dengan `sh -n` bila shell Android tersedia. Pustaka di
+`module/gaming/`, `charging/`, `health/` dan `lib/` ikut dalam manifest dan dibaca dengan `.` tanpa proses baru.
+Tulis pemuatan pustaka pada baris sendiri (`. "$dir/nama/fitur.sh"` atau `. ./nama/fitur.sh`) supaya
+build bisa menunjukkan pemanggilnya jika berkas hilang.
+Untuk WebUI, edit sumber di `module/webroot/`. Urutan berkas mengikuti `index.html`: letakkan potongan
+`ui/nama-fitur.js` berurutan tepat sesudah `app.js`, diawali `'use strict';` dan satu baris kosong.
+Build menyatukannya ke `app.js` di salinan sementara. Berkas hilang, ganda atau tidak terdaftar menggagalkan build.
+Lihat [peta perbaikan](MAINTENANCE.md) untuk mengetahui fungsi mana yang menangani tiap fitur.
+
 Manager membaca `update.json` langsung dari `main`. Selama pengembangan, taruh metadata versi berikutnya di
 `update.next.json`. Jika berkas itu ada, `build.sh` memeriksanya sebagai pengganti `update.json`. Setelah ZIP dan
 `SHA256SUMS` tersedia di halaman rilis dan tautan ZIP terverifikasi, jalankan `mv update.next.json update.json`,
@@ -66,8 +75,9 @@ Lihat [kernel/pageowner](../kernel/pageowner).
 
 ## Uji dengan data simulasi
 
-Tes shell dan overlay berjalan tanpa root. `ui.js` memakai root untuk membaca perangkat dan menyimulasikan
-perubahan dari WebUI.
+Tes shell dan overlay berjalan tanpa root. Jika Bun tersedia, `ui.js` memakai root untuk membaca perangkat
+dengan salinan skrip kandidat di `/dev/rs4-ui-test.*`. Salinan ini dibuang setelah pembacaan.
+`tests/ui/fixtures.js` menyediakan data awal; penulisan dari WebUI disimulasikan.
 
 ```sh
 bash tests/run.sh
@@ -79,8 +89,8 @@ bash tests/run.sh
 | `games.sh` | Unity, Unreal, mesin tak dikenal, dan game Android biasa dikenali dan dibantu dengan cara yang sama |
 | `turbo.sh` | Pengalihan CPU/GPU, pemulihan stabil, cas sambil main, RAM, voice changer, riwayat match, simulasi mode TranUSF tertinggal dan verifikasi profil MLBB |
 | `xos.sh` | Rute Performa MLBB dan fallback, kesamaan tabel suhu, syarat boot dan pembacaan konfigurasi XOS. Tanpa mount |
-| `smart.sh` | Pemisahan jalur SIM dan IMS, waktu tidur serta RAM pekerja |
-| `bridge.sh` | Bypass: arus, sakelar, charger, pengaman, kepemilikan XOS, pesan ganda, kegagalan dan hasil SmartPanel |
+| `smart.sh` | Jalur SIM dan IMS, tidur, RAM pekerja, pemeriksaan manual/mingguan, tren, sensor gagal dan retensi laporan |
+| `bridge.sh` | Bypass, sakelar, kepemilikan XOS, pengaman, SmartPanel, pemulihan cas dan pekerja, syarat tugas siaga |
 | `cpu.sh` | Pergantian governor dan pemulihannya, termasuk saat gagal di tengah |
 | `boot.sh` | Pengaman boot: dua boot gagal mematikan modul, restart biasa tidak |
 | `apps.sh`, `engine.sh`, `tracer.sh` | Penyiapan aplikasi, boot image, dan modul kernel |
